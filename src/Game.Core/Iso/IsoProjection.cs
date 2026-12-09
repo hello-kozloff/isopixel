@@ -1,0 +1,54 @@
+using System.Runtime.CompilerServices;
+
+namespace Game.Core.Iso;
+
+/// <summary>
+/// 2:1 isometric projection for a 64x32 tile diamond. World axes: +X goes down-right on screen, +Y goes
+/// down-left, +Z (level height) goes up. Screen space is in pixels at zoom 1, Y down, origin at world (0,0,0).
+/// Pure math, no GPU: unit-tested.
+/// </summary>
+public static class IsoProjection
+{
+    public const int TILE_WIDTH = 64;
+    public const int TILE_HEIGHT = 32;
+
+    /// <summary>Screen pixels of one floor level of height. Wall sprites are authored to this height.</summary>
+    public const int LEVEL_HEIGHT = 96;
+
+    private const float HALF_W = TILE_WIDTH / 2f;
+    private const float HALF_H = TILE_HEIGHT / 2f;
+
+    /// <summary>Projects a world position (tile units, Z in levels) to screen pixels.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static (float X, float Y) ToScreen(float x, float y, float z) =>
+        ((x - y) * HALF_W, (x + y) * HALF_H - z * LEVEL_HEIGHT);
+
+    /// <summary>Inverse of <see cref="ToScreen"/> on the plane of a given level height.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static (float X, float Y) ToWorld(float screenX, float screenY, float z)
+    {
+        var sy = screenY + z * LEVEL_HEIGHT;
+        var a = screenX / HALF_W; // x - y
+        var b = sy / HALF_H; // x + y
+        return ((a + b) * 0.5f, (b - a) * 0.5f);
+    }
+
+    /// <summary>
+    /// Draw order key: larger is nearer the viewer. Anything with a higher level is nearer than every
+    /// sprite on a lower level at the same tile; within a level it grows with x + y.
+    /// Ties between sprites of one tile are broken by the caller with <paramref name="layer"/> (0..15).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float DepthKey(float x, float y, int level, int layer) =>
+        level * DEPTH_PER_LEVEL + (x + y) * DEPTH_PER_DIAGONAL + layer * DEPTH_PER_LAYER;
+
+    /// <summary>Depth spans of the key; <see cref="DepthKey"/> must stay inside <see cref="DEPTH_RANGE"/>.</summary>
+    public const float DEPTH_PER_LAYER = 1f;
+
+    public const float DEPTH_PER_DIAGONAL = 16f;
+
+    public const float DEPTH_PER_LEVEL = 1_000_000f;
+
+    /// <summary>Largest key magnitude the renderer maps to the 0..1 depth range (float32 keeps 1 unit exact here).</summary>
+    public const float DEPTH_RANGE = 16_000_000f;
+}
