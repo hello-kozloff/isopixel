@@ -5,6 +5,8 @@ using Brutal.GlfwApi;
 using Brutal.ImGuiApi;
 using Brutal.ImGuiApi.Backends;
 using Brutal.Numerics;
+using Game.Core.Imaging;
+using Game.Core.Iso;
 using Game.Render;
 
 namespace Game.Client;
@@ -15,6 +17,11 @@ internal static class ClientApp
     /// Time excluded from steady-state allocation counts: startup, font atlas upload and JIT tier-up.
     /// Time-based because tier-up allocations scale with wall time, not frame count (seen with IMMEDIATE present).
     /// </summary>
+    private const int ATLAS_PAGE_SIZE = 2048;
+    private const int ATLAS_PAGES = 4;
+    private const int DEFAULT_SCENE_SIZE = 256;
+    private const int MIN_SPRITE_CAPACITY = 65536;
+
     private static readonly TimeSpan _warmup = TimeSpan.FromSeconds(2);
 
     public static int Run(ClientOptions options)
@@ -33,7 +40,21 @@ internal static class ClientApp
 
         using var context = new VulkanContext(window, options.Validation);
         using var glfwBackend = new GlfwBackend(window, GlfwBackend.ClientApi.Vulkan);
-        using var renderer = new FrameRenderer(context, window.FramebufferSize, options.PresentMode);
+
+        // Declared before the renderer: the atlas texture must outlive the frames that sample it.
+        using var texture = new TextureArray(context, ATLAS_PAGE_SIZE, ATLAS_PAGES);
+        var atlas = LoadTestAtlas(texture);
+        var sceneSize = options.StressSprites > 0 ? (int)Math.Ceiling(Math.Sqrt(options.StressSprites)) : DEFAULT_SCENE_SIZE;
+        var spriteCapacity = Math.Max(MIN_SPRITE_CAPACITY, sceneSize * sceneSize * 17 / 16 + 1024);
+        using var renderer = new FrameRenderer(context, texture, window.FramebufferSize, options.PresentMode, spriteCapacity);
+
+        var scene = new TestScene(atlas, sceneSize);
+        var camera = new IsoCamera();
+        var (centerX, centerY) = IsoProjection.ToScreen(sceneSize * 0.5f, sceneSize * 0.5f, 0);
+        camera.CenterX = centerX;
+        camera.CenterY = centerY;
+        camera.SetZoom(options.Zoom > 0 ? options.Zoom : (int)Math.Round(window.ContentScale.X));
+        var controller = new CameraController(window);
 
         var overlay = new DebugOverlay(context.Gpu, context.ValidationEnabled);
         var stats = new FrameStats();
@@ -52,9 +73,24 @@ internal static class ClientApp
 
             var frameStart = Stopwatch.GetTimestamp();
             var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            var period = Stopwatch.GetElapsedTime(lastFrameStart, frameStart).TotalMilliseconds;
 
             if (!renderer.BeginFrame(window.FramebufferSize))
                 continue;
+
+            var sceneStart = Stopwatch.GetTimestamp();
+            var framebuffer = window.FramebufferSize;
+            var deltaSeconds = (float)Math.Min(period, 100.0) / 1000f;
+            controller.Update(camera, deltaSeconds);
+            var (originX, originY) = camera.SnappedOrigin(framebuffer.X, framebuffer.Y);
+            var view = new SceneView(originX, originY, camera.Zoom);
+            var instances = renderer.Sprites.Begin(renderer.FrameSlot);
+            var seconds = Stopwatch.GetElapsedTime(runStart).TotalSeconds;
+            var written = scene.Build(instances, view, framebuffer.X, framebuffer.Y, seconds, options.StressSprites == 0, out var total);
+            renderer.Sprites.SetCount(written);
+            stats.SpritesDrawn = written;
+            stats.SpritesTotal = total;
+            var sceneMs = Stopwatch.GetElapsedTime(sceneStart).TotalMilliseconds;
 
             var platformStart = Stopwatch.GetTimestamp();
             glfwBackend.NewFrame();
@@ -64,19 +100,15 @@ internal static class ClientApp
             ImGui.NewFrame();
             // Recycle the scratch memory of interpolated ImGui strings once per frame (samples/Hello/HelloImGui.cs).
             ImString.SharedStorage.Reset();
-
-            overlay.Draw(stats, renderer, window.Size, window.FramebufferSize, window.ContentScale);
-
+            overlay.Draw(stats, renderer, camera, window.Size, window.FramebufferSize, window.ContentScale);
             ImGui.Render();
             var uiMs = Stopwatch.GetElapsedTime(uiStart).TotalMilliseconds;
-            renderer.EndFrame(ImGui.GetDrawData());
-
+            renderer.EndFrame(ImGui.GetDrawData(), view);
             var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
-            var period = Stopwatch.GetElapsedTime(lastFrameStart, frameStart).TotalMilliseconds;
             lastFrameStart = frameStart;
             frames++;
             var steady = Stopwatch.GetElapsedTime(runStart, frameStart) > _warmup;
-            stats.Record(frames, period, platformMs, uiMs, renderer.LastTimings, allocated, steady);
+            stats.Record(frames, period, platformMs, uiMs, sceneMs, renderer.LastTimings, allocated, steady);
 
             if (options.SmokeFrames > 0)
                 DriveSmokeRun(options, window, frames);
@@ -86,6 +118,15 @@ internal static class ClientApp
             Console.WriteLine(BuildReport(context, renderer, stats, frames));
 
         return VulkanContext.ValidationErrorCount == 0 ? 0 : 1;
+    }
+
+    private static SpriteAtlas LoadTestAtlas(TextureArray texture)
+    {
+        var atlas = new SpriteAtlas(texture);
+        var directory = Path.Combine(AppContext.BaseDirectory, "assets", "test");
+        foreach (var path in Directory.GetFiles(directory, "*.png").Order(StringComparer.Ordinal))
+            atlas.Add(Path.GetFileNameWithoutExtension(path), PngReader.Decode(File.ReadAllBytes(path)));
+        return atlas;
     }
 
     private static void DriveSmokeRun(ClientOptions options, GlfwWindow window, int frames)
@@ -110,6 +151,7 @@ internal static class ClientApp
         report.AppendLine(c, $"frames: {frames} (stats over last {stats.PeriodMs.Count})");
         report.AppendLine(c, $"period ms: avg {stats.PeriodMs.Average():F3} p99 {stats.PeriodMs.Percentile(0.99f):F3} max {stats.PeriodMs.Max():F3}");
         report.AppendLine(c, $"cpu work ms: avg {stats.CpuWorkMs.Average():F3} p99 {stats.CpuWorkMs.Percentile(0.99f):F3} max {stats.CpuWorkMs.Max():F3}");
+        report.AppendLine(c, $"sprites: {stats.SpritesDrawn} drawn of {stats.SpritesTotal} in scene, dropped {renderer.Sprites.Dropped}, capacity {renderer.Sprites.Capacity}, scene build ms avg {stats.SceneMs.Average():F3} p99 {stats.SceneMs.Percentile(0.99f):F3}");
         report.AppendLine(c, $"  platform ms: avg {stats.PlatformMs.Average():F3} p99 {stats.PlatformMs.Percentile(0.99f):F3}, ui build ms: avg {stats.UiMs.Average():F3} p99 {stats.UiMs.Percentile(0.99f):F3}, record ms: avg {stats.RecordMs.Average():F3} p99 {stats.RecordMs.Percentile(0.99f):F3}");
         report.AppendLine(c, $"submit ms: avg {stats.SubmitMs.Average():F3} p99 {stats.SubmitMs.Percentile(0.99f):F3}");
         report.AppendLine(c, $"fence wait ms avg {stats.FenceWaitMs.Average():F3}, acquire ms avg {stats.AcquireMs.Average():F3} p99 {stats.AcquireMs.Percentile(0.99f):F3}, present ms avg {stats.PresentMs.Average():F3}");

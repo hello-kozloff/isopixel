@@ -1,6 +1,7 @@
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using Brutal.VulkanApi;
+using Game.Core.Iso;
 using Game.Render;
 
 namespace Game.Client;
@@ -16,11 +17,11 @@ internal sealed class DebugOverlay(GpuInfo gpu, bool validation)
         VkPresentModeKHR.MailboxKHR,
     ];
 
-    public void Draw(FrameStats stats, FrameRenderer renderer, int2 windowSize, int2 framebufferSize, float2 contentScale)
+    public void Draw(FrameStats stats, FrameRenderer renderer, IsoCamera camera, int2 windowSize, int2 framebufferSize, float2 contentScale)
     {
         ImGui.SetNextWindowPos(new float2(12, 12), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowBgAlpha(0.85f);
-        if (ImGui.Begin("Isopixel M0"u8, ImGuiWindowFlags.AlwaysAutoResize))
+        if (ImGui.Begin("Isopixel M1"u8, ImGuiWindowFlags.AlwaysAutoResize))
         {
             ImGui.SeparatorText("GPU"u8);
             ImGui.Text($"{gpu.DeviceName} ({gpu.DeviceType})");
@@ -34,6 +35,10 @@ internal sealed class DebugOverlay(GpuInfo gpu, bool validation)
             ImGui.Text($"Platform {stats.PlatformMs.Average():F3}, UI {stats.UiMs.Average():F3}, record {stats.RecordMs.Average():F3} ms");
             ImGui.Text($"Fence {stats.FenceWaitMs.Average():F2}, acquire {stats.AcquireMs.Average():F2}, submit {stats.SubmitMs.Average():F2}, present {stats.PresentMs.Average():F3} ms");
             ImGui.PlotLines("period ms"u8, stats.PeriodMs.Values, stats.PeriodMs.OldestIndex, default, 0f, 40f, new float2(320, 60));
+
+            ImGui.SeparatorText("Scene"u8);
+            ImGui.Text($"Sprites {stats.SpritesDrawn} drawn of {stats.SpritesTotal}, dropped {renderer.Sprites.Dropped}, build {stats.SceneMs.Average():F3} ms");
+            ImGui.Text($"Zoom {camera.Zoom}x, center {camera.CenterX:F0}, {camera.CenterY:F0}");
 
             ImGui.SeparatorText("Allocations"u8);
             ImGui.Text($"Last frame {stats.LastFrameAllocatedBytes} B, steady total {stats.SteadyAllocatedBytes} B over {stats.SteadyFrames} frames");

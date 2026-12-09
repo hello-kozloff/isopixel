@@ -27,6 +27,13 @@ internal sealed class FrameStats
     /// <summary>GLFW platform backend NewFrame (input, cursor, monitors).</summary>
     public RollingSamples PlatformMs { get; } = new(HISTORY);
 
+    /// <summary>Scene build: culling and writing sprite instances into the mapped buffer, plus camera input.</summary>
+    public RollingSamples SceneMs { get; } = new(HISTORY);
+
+    public int SpritesDrawn { get; set; }
+
+    public int SpritesTotal { get; set; }
+
     /// <summary>ImGui frame building (input, widgets, ImGui.Render) on the main thread.</summary>
     public RollingSamples UiMs { get; } = new(HISTORY);
 
@@ -41,14 +48,15 @@ internal sealed class FrameStats
 
     public int SteadyFrames { get; private set; }
 
-    public void Record(int frame, double periodMs, double platformMs, double uiMs, in FrameTimings timings, long allocatedBytes, bool steadyState)
+    public void Record(int frame, double periodMs, double platformMs, double uiMs, double sceneMs, in FrameTimings timings, long allocatedBytes, bool steadyState)
     {
         PlatformMs.Add((float)platformMs);
         UiMs.Add((float)uiMs);
+        SceneMs.Add((float)sceneMs);
         RecordMs.Add((float)timings.RecordMs);
         SubmitMs.Add((float)timings.SubmitMs);
         PeriodMs.Add((float)periodMs);
-        CpuWorkMs.Add((float)(platformMs + uiMs + timings.RecordMs));
+        CpuWorkMs.Add((float)(platformMs + uiMs + sceneMs + timings.RecordMs));
         FenceWaitMs.Add((float)timings.FenceWaitMs);
         AcquireMs.Add((float)timings.AcquireMs);
         PresentMs.Add((float)timings.PresentMs);

@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Generates the original placeholder sprites in assets/test (RGBA8, non-interlaced PNG, stdlib only).
+
+Run: python3 eng/gen-test-sprites.py
+The art is procedural and deliberately plain: it exists to exercise the renderer (tile diamond fit, depth order,
+atlas packing), not to look good. Real content comes with the M7 content pipeline.
+"""
+import os
+import struct
+import zlib
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "test")
+
+
+def write_png(name, width, height, pixels):
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)  # filter: none
+        raw.extend(pixels[y * width * 4 : (y + 1) * width * 4])
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+    png += chunk(b"IEND", b"")
+    with open(os.path.join(OUT, name), "wb") as f:
+        f.write(png)
+
+
+def hash2(x, y, seed):
+    h = (x * 374761393 + y * 668265263 + seed * 2147483647) & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+    return (h ^ (h >> 16)) & 0xFFFF
+
+
+def canvas(w, h):
+    return [0] * (w * h * 4)
+
+
+def put(px, w, x, y, rgb, a=255):
+    i = (y * w + x) * 4
+    px[i : i + 4] = [rgb[0], rgb[1], rgb[2], a]
+
+
+def shade(rgb, k):
+    return tuple(max(0, min(255, int(c * k))) for c in rgb)
+
+
+def in_diamond(x, y, w, h, y0=0):
+    """Pixel center inside the 2:1 diamond spanning width w and height h starting at row y0."""
+    cx = w / 2.0
+    cy = y0 + h / 2.0
+    return abs(x + 0.5 - cx) / (w / 2.0) + abs(y + 0.5 - cy) / (h / 2.0) <= 1.0
+
+
+def floor_tile(name, base, seed, noise):
+    w, h = 64, 32
+    px = canvas(w, h)
+    for y in range(h):
+        for x in range(w):
+            if in_diamond(x, y, w, h):
+                n = (hash2(x, y, seed) % 100) / 100.0
+                k = 1.0 - noise + noise * 2 * n
+                edge = abs(x + 0.5 - w / 2.0) / (w / 2.0) + abs(y + 0.5 - h / 2.0) / (h / 2.0)
+                if edge > 0.93:
+                    k *= 0.8  # darker rim so tile borders read
+                put(px, w, x, y, shade(base, k))
+    write_png(name, w, h, px)
+
+
+def block(name, top, left, right):
+    """Cube whose footprint is one tile: 64 wide, 96 high walls plus the 32 high diamond = 128 tall."""
+    w, hgt, wall = 64, 128, 96
+    px = canvas(w, hgt)
+    for y in range(hgt):
+        for x in range(w):
+            if in_diamond(x, y, w, 32, 0):
+                put(px, w, x, y, shade(top, 0.9 + 0.1 * ((x // 4 + y // 4) % 2)))
+                continue
+            # side faces: below the top diamond's lower edges, down to the ground diamond's lower edges
+            t = abs(x + 0.5 - w / 2.0) / (w / 2.0)  # 0 center, 1 side
+            upper = 16 + 16 * t  # lower edge of the top diamond
+            lower = upper + wall
+            if upper <= y + 0.5 < lower:
+                base = left if x < w // 2 else right
+                brick = 0.9 + 0.1 * (((y // 8) + (x // 16)) % 2)
+                put(px, w, x, y, shade(base, brick))
+    write_png(name, w, hgt, px)
+
+
+def person(name):
+    w, h = 16, 40
+    px = canvas(w, h)
+    skin, shirt, pants = (230, 190, 150), (200, 60, 70), (50, 60, 110)
+    for y in range(h):
+        for x in range(w):
+            if 2 <= y < 10 and 4 <= x < 12:
+                put(px, w, x, y, skin)
+            elif 10 <= y < 26 and 3 <= x < 13:
+                put(px, w, x, y, shirt)
+            elif 26 <= y < 40 and 4 <= x < 12 and not (7 <= x < 9 and y > 32):
+                put(px, w, x, y, pants)
+    write_png(name, w, h, px)
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    floor_tile("grass_a.png", (88, 150, 70), 1, 0.10)
+    floor_tile("grass_b.png", (80, 140, 64), 2, 0.12)
+    floor_tile("grass_c.png", (96, 158, 76), 3, 0.08)
+    floor_tile("dirt.png", (130, 96, 64), 4, 0.15)
+    floor_tile("stone.png", (140, 140, 148), 5, 0.06)
+    block("block_brick.png", (190, 150, 120), (150, 90, 70), (120, 70, 55))
+    block("block_stone.png", (170, 170, 176), (120, 122, 130), (92, 94, 102))
+    person("person.png")
+
+
+main()

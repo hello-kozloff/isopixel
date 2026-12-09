@@ -40,6 +40,9 @@ public sealed unsafe class FrameRenderer : IDisposable
     private VkSemaphore[] _renderFinished = [];
     private VkFramebuffer[] _framebuffers = [];
 
+    // One per frame in flight: consecutive frames must not share a depth image without a barrier chain.
+    private readonly DepthTarget[] _depthTargets = new DepthTarget[FRAMES_IN_FLIGHT];
+
     private Swapchain _swapchain;
     private int2 _swapchainSourceSize;
     private VkPresentModeKHR _requestedPresentMode;
@@ -50,9 +53,10 @@ public sealed unsafe class FrameRenderer : IDisposable
     private double _acquireMs;
     private bool _disposed;
 
-    public FrameRenderer(VulkanContext context, int2 framebufferSize, VkPresentModeKHR presentMode)
+    public FrameRenderer(VulkanContext context, TextureArray atlas, int2 framebufferSize, VkPresentModeKHR presentMode, int spriteCapacity)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(atlas);
         _context = context;
         _requestedPresentMode = presentMode;
 
@@ -61,6 +65,8 @@ public sealed unsafe class FrameRenderer : IDisposable
         _overlayFormat = _swapchain.Format;
         _overlayPass = CreateOverlayPass(context.Device, _overlayFormat);
         CreatePerImageResources();
+        CreateDepthTargets();
+        Sprites = new SpriteRenderer(context, atlas, _swapchain.Format, FRAMES_IN_FLIGHT, spriteCapacity);
 
         var device = context.Device;
         for (var i = 0; i < FRAMES_IN_FLIGHT; i++)
@@ -100,6 +106,11 @@ public sealed unsafe class FrameRenderer : IDisposable
     public float4 ClearColor { get; set; } = new(0.055f, 0.06f, 0.07f, 1f);
 
     public Swapchain Swapchain => _swapchain;
+
+    public SpriteRenderer Sprites { get; }
+
+    /// <summary>Frame-in-flight slot of the frame being built: index for per-frame CPU-written resources.</summary>
+    public int FrameSlot => _frame;
 
     public ReadOnlySpan<VkPresentModeKHR> SupportedPresentModes => _swapchain.SupportedPresentModes;
 
@@ -168,7 +179,7 @@ public sealed unsafe class FrameRenderer : IDisposable
     }
 
     /// <summary>Records the scene and overlay passes, submits and presents. Call only after BeginFrame returned true.</summary>
-    public void EndFrame(ImDrawDataPtr drawData)
+    public void EndFrame(ImDrawDataPtr drawData, in SceneView view)
     {
         var start = Stopwatch.GetTimestamp();
         var commandBuffer = _commandBuffers[_frame];
@@ -177,13 +188,25 @@ public sealed unsafe class FrameRenderer : IDisposable
         commandBuffer.Reset();
         commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
 
+        var depth = _depthTargets[_frame];
         commandBuffer.PipelineBarrier(
-            VkPipelineStageFlags.ColorAttachmentOutputBit,
-            VkPipelineStageFlags.ColorAttachmentOutputBit,
+            VkPipelineStageFlags.ColorAttachmentOutputBit | VkPipelineStageFlags.EarlyFragmentTestsBit | VkPipelineStageFlags.LateFragmentTestsBit,
+            VkPipelineStageFlags.ColorAttachmentOutputBit | VkPipelineStageFlags.EarlyFragmentTestsBit,
             VkDependencyFlags.None,
             [],
             [],
             [
+                new VkImageMemoryBarrier
+                {
+                    SrcAccessMask = VkAccessFlags.DepthStencilAttachmentWriteBit,
+                    DstAccessMask = VkAccessFlags.DepthStencilAttachmentWriteBit | VkAccessFlags.DepthStencilAttachmentReadBit,
+                    OldLayout = VkImageLayout.Undefined,
+                    NewLayout = VkImageLayout.DepthAttachmentOptimal,
+                    SrcQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED,
+                    DstQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED,
+                    Image = depth.Image,
+                    SubresourceRange = DepthTarget.Range,
+                },
                 new VkImageMemoryBarrier
                 {
                     SrcAccessMask = VkAccessFlags.None,
@@ -198,7 +221,7 @@ public sealed unsafe class FrameRenderer : IDisposable
             ]
         );
 
-        // Scene pass (dynamic rendering). M0 only clears; world passes are recorded here from M1.
+        // Scene pass (dynamic rendering): sprites with depth test.
         var colorAttachment = new VkRenderingAttachmentInfo
         {
             ImageView = _swapchain.Views[_imageIndex],
@@ -207,6 +230,14 @@ public sealed unsafe class FrameRenderer : IDisposable
             StoreOp = VkAttachmentStoreOp.Store,
             ClearValue = new VkClearColorValue { Float32 = ClearColor },
         };
+        var depthAttachment = new VkRenderingAttachmentInfo
+        {
+            ImageView = depth.View,
+            ImageLayout = VkImageLayout.DepthAttachmentOptimal,
+            LoadOp = VkAttachmentLoadOp.Clear,
+            StoreOp = VkAttachmentStoreOp.DontCare,
+            ClearValue = new VkClearValue { DepthStencil = new VkClearDepthStencilValue { Depth = 0f } },
+        };
         commandBuffer.BeginRendering(
             new VkRenderingInfo
             {
@@ -214,8 +245,10 @@ public sealed unsafe class FrameRenderer : IDisposable
                 LayerCount = 1,
                 ColorAttachmentCount = 1,
                 ColorAttachments = &colorAttachment,
+                DepthAttachment = &depthAttachment,
             }
         );
+        Sprites.Record(commandBuffer, _frame, extent, view);
         commandBuffer.EndRendering();
 
         // Overlay pass: loads the scene, draws ImGui, final layout PresentSrcKHR.
@@ -278,6 +311,8 @@ public sealed unsafe class FrameRenderer : IDisposable
         var device = _context.Device;
         device.WaitIdle();
         _imgui.Dispose();
+        Sprites.Dispose();
+        DestroyDepthTargets();
         DestroyPerImageResources();
         device.DestroyRenderPass(_overlayPass, null);
         for (var i = 0; i < FRAMES_IN_FLIGHT; i++)
@@ -293,6 +328,7 @@ public sealed unsafe class FrameRenderer : IDisposable
     {
         _context.Device.WaitIdle();
         DestroyPerImageResources();
+        DestroyDepthTargets();
 
         var old = _swapchain;
         _swapchain = new Swapchain(_context, framebufferSize, _requestedPresentMode, old.Handle);
@@ -305,6 +341,7 @@ public sealed unsafe class FrameRenderer : IDisposable
             );
 
         CreatePerImageResources();
+        CreateDepthTargets();
         _needsRecreate = false;
         SwapchainRebuildCount++;
     }
@@ -332,6 +369,18 @@ public sealed unsafe class FrameRenderer : IDisposable
             );
             _renderFinished[i] = device.CreateSemaphore(new VkSemaphoreCreateInfo(), null);
         }
+    }
+
+    private void CreateDepthTargets()
+    {
+        for (var i = 0; i < FRAMES_IN_FLIGHT; i++)
+            _depthTargets[i] = new DepthTarget(_context, _swapchain.Extent);
+    }
+
+    private void DestroyDepthTargets()
+    {
+        foreach (var target in _depthTargets)
+            target?.Dispose();
     }
 
     private void DestroyPerImageResources()

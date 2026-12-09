@@ -3,13 +3,18 @@ using Brutal.VulkanApi;
 
 namespace Game.Client;
 
-/// <summary>Command line: --smoke-frames N, --smoke-resize, --present fifo|immediate, --validation, --no-validation.</summary>
-internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation)
+/// <summary>
+/// Command line: --smoke-frames N, --smoke-resize, --present fifo|immediate, --validation, --no-validation,
+/// --stress N (no culling, about N floor sprites in the world), --zoom Z.
+/// </summary>
+internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Zoom)
 {
     public static ClientOptions Parse(ReadOnlySpan<string> args)
     {
         var smokeFrames = 0;
         var smokeResize = false;
+        var stress = 0;
+        var zoom = 0;
         var presentMode = VkPresentModeKHR.FifoKHR;
 #if DEBUG
         var validation = true;
@@ -36,6 +41,12 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
                         var other => throw new ArgumentException($"Unknown present mode '{other}'", nameof(args)),
                     };
                     break;
+                case "--stress" when i + 1 < args.Length:
+                    stress = int.Parse(args[++i], CultureInfo.InvariantCulture);
+                    break;
+                case "--zoom" when i + 1 < args.Length:
+                    zoom = int.Parse(args[++i], CultureInfo.InvariantCulture);
+                    break;
                 case "--validation":
                     validation = true;
                     break;
@@ -47,6 +58,6 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
             }
         }
 
-        return new ClientOptions(smokeFrames, smokeResize, presentMode, validation);
+        return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, zoom);
     }
 }

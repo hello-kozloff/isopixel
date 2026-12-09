@@ -47,8 +47,8 @@ public static class IsoProjection
 
     public const float DEPTH_PER_DIAGONAL = 16f;
 
-    public const float DEPTH_PER_LEVEL = 1_000_000f;
+    public const float DEPTH_PER_LEVEL = 262_144f;
 
-    /// <summary>Largest key magnitude the renderer maps to the 0..1 depth range (float32 keeps 1 unit exact here).</summary>
-    public const float DEPTH_RANGE = 16_000_000f;
+    /// <summary>Largest key magnitude the renderer maps to the 0..1 depth range (8 levels; 1 unit stays above float32 depth epsilon near 1.0).</summary>
+    public const float DEPTH_RANGE = 2_097_152f;
 }

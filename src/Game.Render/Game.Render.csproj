@@ -4,6 +4,24 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
+  <!-- GLSL to SPIR-V with glslangValidator (Homebrew: brew install glslang), embedded as resources named
+       Game.Render.Shaders.<file>.spv. SPIR-V is validated by the driver and by the validation layers at run time. -->
+  <PropertyGroup>
+    <GlslangValidator Condition="'$(GlslangValidator)' == ''">glslangValidator</GlslangValidator>
+  </PropertyGroup>
+  <ItemGroup>
+    <ShaderSource Include="Shaders/*.vert;Shaders/*.frag;Shaders/*.comp" />
+  </ItemGroup>
+  <Target Name="CompileShaders" BeforeTargets="AssignTargetPaths" Inputs="@(ShaderSource)" Outputs="@(ShaderSource->'$(IntermediateOutputPath)shaders/%(Filename)%(Extension).spv')">
+    <MakeDir Directories="$(IntermediateOutputPath)shaders" />
+    <Exec Command="&quot;$(GlslangValidator)&quot; -V --target-env vulkan1.2 -o &quot;$(IntermediateOutputPath)shaders/%(ShaderSource.Filename)%(ShaderSource.Extension).spv&quot; &quot;%(ShaderSource.FullPath)&quot;" />
+  </Target>
+  <Target Name="EmbedShaders" AfterTargets="CompileShaders" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <EmbeddedResource Include="@(ShaderSource->'$(IntermediateOutputPath)shaders/%(Filename)%(Extension).spv')" LogicalName="Game.Render.Shaders.%(Filename)%(Extension).spv" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="../Game.Core/Game.Core.csproj" />
     <ProjectReference Include="../Game.World/Game.World.csproj" />
