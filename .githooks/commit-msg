@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Rejects commit messages containing long dashes (U+2014, U+2013). Enable with: git config core.hooksPath .githooks
+em=$'\xe2\x80\x94'
+en=$'\xe2\x80\x93'
+if LC_ALL=C grep -q -F -e "$em" -e "$en" "$1"; then
+  echo "commit-msg: long dash in message; use a hyphen, a colon, or rephrase" >&2
+  exit 1
+fi

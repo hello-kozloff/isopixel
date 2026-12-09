@@ -1,0 +1,18 @@
+<Project>
+  <ItemGroup>
+    <!-- Brutal.Core ships Roslyn analyzers (BRUTALCORE*), but BRUTAL packages depend on it with
+         exclude="Build,Analyzers", so only a direct reference brings them in. -->
+    <PackageReference Include="Ahwoo.BRUTAL.Core" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IsTestProject)' != 'true'">
+    <InternalsVisibleTo Include="Game.Tests" />
+  </ItemGroup>
+
+  <!-- Deterministic assemblies (World, Sim): compile-time ban on wall clock, unseeded randomness,
+       unordered parallelism and LINQ. Opt in with <GameDeterministic>true</GameDeterministic>. -->
+  <ItemGroup Condition="'$(GameDeterministic)' == 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(RepoRoot)eng/BannedSymbols.Deterministic.txt" />
+  </ItemGroup>
+</Project>

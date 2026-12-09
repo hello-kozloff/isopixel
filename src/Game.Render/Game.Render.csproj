@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Vulkan renderer: device, swapchain, passes, batching, shaders, camera. Reads world snapshots, never mutates them. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Game.Core/Game.Core.csproj" />
+    <ProjectReference Include="../Game.World/Game.World.csproj" />
+    <ProjectReference Include="../Game.Sim/Game.Sim.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ahwoo.BRUTAL.Glfw" />
+    <PackageReference Include="Ahwoo.BRUTAL.ImGui" />
+    <PackageReference Include="Ahwoo.BRUTAL.ImGui.Backends" />
+    <PackageReference Include="Ahwoo.BRUTAL.Logging" />
+    <PackageReference Include="Ahwoo.BRUTAL.Numerics" />
+    <PackageReference Include="Ahwoo.BRUTAL.Strings" />
+    <PackageReference Include="Ahwoo.BRUTAL.Vulkan" />
+    <PackageReference Include="Ahwoo.BRUTAL.Vulkan.Abstractions" />
+  </ItemGroup>
+</Project>

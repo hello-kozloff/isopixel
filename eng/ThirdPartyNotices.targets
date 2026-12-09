@@ -1,0 +1,22 @@
+<Project>
+  <!-- BRUTAL License v1.0: 2.3 ship NOTICE.txt alongside the product; 4.0 third-party licences live in each
+       package's LICENSES/ folder. Copies both for every NuGet package that contributes binaries to the output. -->
+  <Target Name="CopyThirdPartyNotices" AfterTargets="Build" Condition="'$(NuGetPackageRoot)' != ''">
+    <ItemGroup>
+      <_TpnAsset Include="@(RuntimeCopyLocalItems);@(NativeCopyLocalItems);@(RuntimeTargetsCopyLocalItems)" Condition="'%(NuGetPackageId)' != ''" />
+      <_TpnPackage Include="%(_TpnAsset.NuGetPackageId)" Version="%(_TpnAsset.NuGetPackageVersion)" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_TpnPackage)">
+      <Output TaskParameter="Filtered" ItemName="_TpnPackageUnique" />
+    </RemoveDuplicates>
+    <ItemGroup>
+      <_TpnPackageUnique>
+        <Dir>$(NuGetPackageRoot)$([System.String]::Copy('%(Identity)').ToLowerInvariant())/%(Version)/</Dir>
+      </_TpnPackageUnique>
+      <_TpnFile Include="%(_TpnPackageUnique.Dir)LICENSES/**/*;%(_TpnPackageUnique.Dir)LICENSE*;%(_TpnPackageUnique.Dir)THIRD-PARTY-NOTICES*" PackageId="%(_TpnPackageUnique.Identity)" />
+      <_BrutalNotice Include="$(NuGetPackageRoot)ahwoo.brutal.core/*/NOTICE.txt" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_TpnFile)" DestinationFiles="@(_TpnFile->'$(OutDir)licenses/%(PackageId)/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_BrutalNotice)" DestinationFiles="$(OutDir)NOTICE.txt" SkipUnchangedFiles="true" Condition="'@(_BrutalNotice)' != ''" />
+  </Target>
+</Project>

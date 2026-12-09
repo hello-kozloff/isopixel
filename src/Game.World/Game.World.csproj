@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Chunked world data, tiles, rooms, light and visibility data, edit commands. Pure logic, headless-testable. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GameDeterministic>true</GameDeterministic>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Game.Core/Game.Core.csproj" />
+  </ItemGroup>
+</Project>

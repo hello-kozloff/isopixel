@@ -1,0 +1,393 @@
+using System.Diagnostics;
+using Brutal.ImGuiApi;
+using Brutal.ImGuiApi.Backends;
+using Brutal.Numerics;
+using Brutal.VulkanApi;
+using Brutal.VulkanApi.Abstractions;
+
+namespace Game.Render;
+
+/// <summary>
+/// Frame loop: frames in flight, swapchain acquire/present with resize handling, a dynamic-rendering
+/// scene pass (clear only in M0) and an ImGui overlay pass.
+/// <para>
+/// The overlay uses a classic VkRenderPass because Brutal.ImGui.Backends VulkanBackend requires one
+/// (RendererBackends/VulkanBackend.cs: CreateInfo.RenderPass; its dynamic rendering path is not ported).
+/// The scene is drawn with dynamic rendering, then the overlay pass loads the result and transitions to present.
+/// </para>
+/// <para>
+/// Acquire and present call the raw function table: the generated wrappers throw VkResultError on
+/// VK_ERROR_OUT_OF_DATE_KHR (Generated/Extensions/VkDeviceExtensions.gen.cs), which is a normal resize event here.
+/// </para>
+/// </summary>
+public sealed unsafe class FrameRenderer : IDisposable
+{
+    public const int FRAMES_IN_FLIGHT = 2;
+
+    private const int IMGUI_DESCRIPTOR_POOL_SIZE = 16;
+
+    private readonly VulkanContext _context;
+    private readonly VkFormat _overlayFormat;
+    private readonly VkRenderPass _overlayPass;
+    private readonly VulkanBackend _imgui;
+
+    private readonly VkCommandPool[] _commandPools = new VkCommandPool[FRAMES_IN_FLIGHT];
+    private readonly CommandBuffer[] _commandBuffers = new CommandBuffer[FRAMES_IN_FLIGHT];
+    private readonly VkFence[] _inFlight = new VkFence[FRAMES_IN_FLIGHT];
+    private readonly VkSemaphore[] _imageAvailable = new VkSemaphore[FRAMES_IN_FLIGHT];
+
+    // Per swapchain image: present waits on the semaphore of the image it shows.
+    private VkSemaphore[] _renderFinished = [];
+    private VkFramebuffer[] _framebuffers = [];
+
+    private Swapchain _swapchain;
+    private int2 _swapchainSourceSize;
+    private VkPresentModeKHR _requestedPresentMode;
+    private bool _needsRecreate;
+    private int _frame;
+    private int _imageIndex;
+    private double _fenceWaitMs;
+    private double _acquireMs;
+    private bool _disposed;
+
+    public FrameRenderer(VulkanContext context, int2 framebufferSize, VkPresentModeKHR presentMode)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        _context = context;
+        _requestedPresentMode = presentMode;
+
+        _swapchain = new Swapchain(context, framebufferSize, presentMode, VkSwapchainKHR.NullHandle);
+        _swapchainSourceSize = framebufferSize;
+        _overlayFormat = _swapchain.Format;
+        _overlayPass = CreateOverlayPass(context.Device, _overlayFormat);
+        CreatePerImageResources();
+
+        var device = context.Device;
+        for (var i = 0; i < FRAMES_IN_FLIGHT; i++)
+        {
+            _commandPools[i] = device.CreateCommandPool(
+                new VkCommandPoolCreateInfo
+                {
+                    QueueFamilyIndex = context.QueueFamily,
+                    Flags = VkCommandPoolCreateFlags.ResetCommandBufferBit,
+                },
+                null
+            );
+            _commandBuffers[i] = device.AllocateCommandBuffer(
+                new VkCommandBufferAllocateInfo { CommandPool = _commandPools[i], Level = VkCommandBufferLevel.Primary }
+            );
+            _inFlight[i] = device.CreateFence(VkFenceCreateFlags.SignaledBit, null);
+            _imageAvailable[i] = device.CreateSemaphore(new VkSemaphoreCreateInfo(), null);
+        }
+
+        // Needs a live ImGui context (created by the host before the renderer).
+        _imgui = new VulkanBackend(
+            new VulkanBackend.CreateInfo
+            {
+                Device = device,
+                GraphicsQueue = context.Queue,
+                RenderPass = _overlayPass,
+                SubPass = 0,
+                MinImageCount = 2,
+                // Size of ImGui's vertex/index buffer ring: must cover the frames in flight.
+                ImageCount = FRAMES_IN_FLIGHT + 1,
+                SampleCount = VkSampleCountFlags._1Bit,
+                DescriptorPoolSize = IMGUI_DESCRIPTOR_POOL_SIZE,
+            }
+        );
+    }
+
+    public float4 ClearColor { get; set; } = new(0.055f, 0.06f, 0.07f, 1f);
+
+    public Swapchain Swapchain => _swapchain;
+
+    public ReadOnlySpan<VkPresentModeKHR> SupportedPresentModes => _swapchain.SupportedPresentModes;
+
+    public VkPresentModeKHR RequestedPresentMode => _requestedPresentMode;
+
+    public int SwapchainRebuildCount { get; private set; }
+
+    public FrameTimings LastTimings { get; private set; }
+
+    public void RequestPresentMode(VkPresentModeKHR mode)
+    {
+        if (mode == _requestedPresentMode)
+            return;
+        _requestedPresentMode = mode;
+        _needsRecreate = true;
+    }
+
+    /// <summary>
+    /// Waits for this frame slot, rebuilds the swapchain if needed and acquires an image.
+    /// Returns false when nothing should be drawn this iteration (minimized, or the swapchain was out of date).
+    /// </summary>
+    public bool BeginFrame(int2 framebufferSize)
+    {
+        if (framebufferSize.X <= 0 || framebufferSize.Y <= 0)
+            return false;
+
+        var device = _context.Device;
+        var fence = _inFlight[_frame];
+
+        var start = Stopwatch.GetTimestamp();
+        device.WaitForFence(fence, -1);
+        _fenceWaitMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+
+        if (_needsRecreate || framebufferSize != _swapchainSourceSize)
+            RecreateSwapchain(framebufferSize);
+
+        start = Stopwatch.GetTimestamp();
+        var imageIndex = 0;
+        var result = device.PInvoke.vkAcquireNextImageKHR.Invoke(
+            device.Handle,
+            _swapchain.Handle,
+            -1,
+            _imageAvailable[_frame],
+            VkFence.NullHandle,
+            &imageIndex
+        );
+        _acquireMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+
+        switch (result)
+        {
+            case VkResult.Success:
+                break;
+            case VkResult.SuboptimalKHR:
+                _needsRecreate = true; // Still presentable: draw this frame, rebuild before the next one.
+                break;
+            case VkResult.ErrorOutOfDateKHR:
+                _needsRecreate = true;
+                return false; // The fence was not reset, so the next BeginFrame does not deadlock.
+            default:
+                throw new VkResultError(result, $"vkAcquireNextImageKHR failed: {result}");
+        }
+
+        device.ResetFences([fence]);
+        _imageIndex = imageIndex;
+        return true;
+    }
+
+    /// <summary>Records the scene and overlay passes, submits and presents. Call only after BeginFrame returned true.</summary>
+    public void EndFrame(ImDrawDataPtr drawData)
+    {
+        var start = Stopwatch.GetTimestamp();
+        var commandBuffer = _commandBuffers[_frame];
+        var extent = _swapchain.Extent;
+
+        commandBuffer.Reset();
+        commandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
+
+        commandBuffer.PipelineBarrier(
+            VkPipelineStageFlags.ColorAttachmentOutputBit,
+            VkPipelineStageFlags.ColorAttachmentOutputBit,
+            VkDependencyFlags.None,
+            [],
+            [],
+            [
+                new VkImageMemoryBarrier
+                {
+                    SrcAccessMask = VkAccessFlags.None,
+                    DstAccessMask = VkAccessFlags.ColorAttachmentWriteBit,
+                    OldLayout = VkImageLayout.Undefined,
+                    NewLayout = VkImageLayout.ColorAttachmentOptimal,
+                    SrcQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED,
+                    DstQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED,
+                    Image = _swapchain.Images[_imageIndex],
+                    SubresourceRange = Swapchain.ColorRange,
+                },
+            ]
+        );
+
+        // Scene pass (dynamic rendering). M0 only clears; world passes are recorded here from M1.
+        var colorAttachment = new VkRenderingAttachmentInfo
+        {
+            ImageView = _swapchain.Views[_imageIndex],
+            ImageLayout = VkImageLayout.ColorAttachmentOptimal,
+            LoadOp = VkAttachmentLoadOp.Clear,
+            StoreOp = VkAttachmentStoreOp.Store,
+            ClearValue = new VkClearColorValue { Float32 = ClearColor },
+        };
+        commandBuffer.BeginRendering(
+            new VkRenderingInfo
+            {
+                RenderArea = new VkRect2D(extent),
+                LayerCount = 1,
+                ColorAttachmentCount = 1,
+                ColorAttachments = &colorAttachment,
+            }
+        );
+        commandBuffer.EndRendering();
+
+        // Overlay pass: loads the scene, draws ImGui, final layout PresentSrcKHR.
+        commandBuffer.BeginRenderPass(
+            new VkRenderPassBeginInfo
+            {
+                RenderPass = _overlayPass,
+                Framebuffer = _framebuffers[_imageIndex],
+                RenderArea = new VkRect2D(extent),
+            },
+            VkSubpassContents.Inline
+        );
+        _imgui.RenderDrawData(drawData, commandBuffer);
+        commandBuffer.EndRenderPass();
+
+        commandBuffer.End();
+        var recordMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+
+        start = Stopwatch.GetTimestamp();
+        var renderFinished = _renderFinished[_imageIndex];
+        _context.Queue.Submit(
+            [_imageAvailable[_frame]],
+            [VkPipelineStageFlags.ColorAttachmentOutputBit],
+            [commandBuffer],
+            [renderFinished],
+            _inFlight[_frame]
+        );
+        var submitMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+
+        start = Stopwatch.GetTimestamp();
+        var swapchainHandle = _swapchain.Handle;
+        var imageIndex = _imageIndex;
+        var presentInfo = new VkPresentInfoKHR
+        {
+            WaitSemaphoreCount = 1,
+            WaitSemaphores = &renderFinished,
+            SwapchainCount = 1,
+            Swapchains = &swapchainHandle,
+            ImageIndices = &imageIndex,
+        };
+        var queue = _context.Queue;
+        var result = queue.PInvoke.vkQueuePresentKHR.Invoke(queue.Handle, &presentInfo);
+        var presentMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+
+        if (result is VkResult.ErrorOutOfDateKHR or VkResult.SuboptimalKHR)
+            _needsRecreate = true;
+        else if (result != VkResult.Success)
+            throw new VkResultError(result, $"vkQueuePresentKHR failed: {result}");
+
+        LastTimings = new FrameTimings(_fenceWaitMs, _acquireMs, recordMs, submitMs, presentMs);
+        _frame = (_frame + 1) % FRAMES_IN_FLIGHT;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+
+        var device = _context.Device;
+        device.WaitIdle();
+        _imgui.Dispose();
+        DestroyPerImageResources();
+        device.DestroyRenderPass(_overlayPass, null);
+        for (var i = 0; i < FRAMES_IN_FLIGHT; i++)
+        {
+            device.DestroySemaphore(_imageAvailable[i], null);
+            device.DestroyFence(_inFlight[i], null);
+            device.DestroyCommandPool(_commandPools[i], null);
+        }
+        _swapchain.Dispose();
+    }
+
+    private void RecreateSwapchain(int2 framebufferSize)
+    {
+        _context.Device.WaitIdle();
+        DestroyPerImageResources();
+
+        var old = _swapchain;
+        _swapchain = new Swapchain(_context, framebufferSize, _requestedPresentMode, old.Handle);
+        old.Dispose();
+        _swapchainSourceSize = framebufferSize;
+
+        if (_swapchain.Format != _overlayFormat)
+            throw new NotSupportedException(
+                $"Swapchain format changed from {_overlayFormat} to {_swapchain.Format}; the overlay pass would need a rebuild"
+            );
+
+        CreatePerImageResources();
+        _needsRecreate = false;
+        SwapchainRebuildCount++;
+    }
+
+    private void CreatePerImageResources()
+    {
+        var device = _context.Device;
+        var count = _swapchain.ImageCount;
+        _framebuffers = new VkFramebuffer[count];
+        _renderFinished = new VkSemaphore[count];
+        for (var i = 0; i < count; i++)
+        {
+            var view = _swapchain.Views[i];
+            _framebuffers[i] = device.CreateFramebuffer(
+                new VkFramebufferCreateInfo
+                {
+                    RenderPass = _overlayPass,
+                    AttachmentCount = 1,
+                    Attachments = &view,
+                    Width = _swapchain.Extent.Width,
+                    Height = _swapchain.Extent.Height,
+                    Layers = 1,
+                },
+                null
+            );
+            _renderFinished[i] = device.CreateSemaphore(new VkSemaphoreCreateInfo(), null);
+        }
+    }
+
+    private void DestroyPerImageResources()
+    {
+        var device = _context.Device;
+        foreach (var framebuffer in _framebuffers)
+            device.DestroyFramebuffer(framebuffer, null);
+        foreach (var semaphore in _renderFinished)
+            device.DestroySemaphore(semaphore, null);
+        _framebuffers = [];
+        _renderFinished = [];
+    }
+
+    /// <summary>Render pass shape follows Brutal.ImGui.Backends VulkanBackend.Helpers.cs, with LoadOp Load to keep the scene.</summary>
+    private static VkRenderPass CreateOverlayPass(DeviceEx device, VkFormat format)
+    {
+        var attachment = new VkAttachmentDescription
+        {
+            Format = format,
+            Samples = VkSampleCountFlags._1Bit,
+            LoadOp = VkAttachmentLoadOp.Load,
+            StoreOp = VkAttachmentStoreOp.Store,
+            StencilLoadOp = VkAttachmentLoadOp.DontCare,
+            StencilStoreOp = VkAttachmentStoreOp.DontCare,
+            InitialLayout = VkImageLayout.ColorAttachmentOptimal,
+            FinalLayout = VkImageLayout.PresentSrcKHR,
+        };
+        var colorReference = new VkAttachmentReference { Attachment = 0, Layout = VkImageLayout.ColorAttachmentOptimal };
+        var subpass = new VkSubpassDescription
+        {
+            PipelineBindPoint = VkPipelineBindPoint.Graphics,
+            ColorAttachmentCount = 1,
+            ColorAttachments = &colorReference,
+        };
+        // Orders the overlay after the scene pass writes to the same image.
+        var dependency = new VkSubpassDependency
+        {
+            SrcSubpass = VK.SUBPASS_EXTERNAL,
+            DstSubpass = 0,
+            SrcStageMask = VkPipelineStageFlags.ColorAttachmentOutputBit,
+            DstStageMask = VkPipelineStageFlags.ColorAttachmentOutputBit,
+            SrcAccessMask = VkAccessFlags.ColorAttachmentWriteBit,
+            DstAccessMask = VkAccessFlags.ColorAttachmentReadBit | VkAccessFlags.ColorAttachmentWriteBit,
+        };
+
+        return device.CreateRenderPass(
+            new VkRenderPassCreateInfo
+            {
+                AttachmentCount = 1,
+                Attachments = &attachment,
+                SubpassCount = 1,
+                Subpasses = &subpass,
+                DependencyCount = 1,
+                Dependencies = &dependency,
+            },
+            null
+        );
+    }
+}

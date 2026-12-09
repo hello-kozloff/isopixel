@@ -1,0 +1,12 @@
+T:System.Random;Not stable across runtimes: use the seeded RNG from Game.Core
+P:System.DateTime.Now;Wall clock is nondeterministic: use the simulation tick
+P:System.DateTime.UtcNow;Wall clock is nondeterministic: use the simulation tick
+P:System.DateTime.Today;Wall clock is nondeterministic: use the simulation tick
+P:System.DateTimeOffset.Now;Wall clock is nondeterministic: use the simulation tick
+P:System.DateTimeOffset.UtcNow;Wall clock is nondeterministic: use the simulation tick
+P:System.Environment.TickCount;Wall clock is nondeterministic: use the simulation tick
+P:System.Environment.TickCount64;Wall clock is nondeterministic: use the simulation tick
+T:System.Diagnostics.Stopwatch;Timing belongs to the host, not to deterministic code
+M:System.Guid.NewGuid;Nondeterministic: derive ids from the seeded id allocator
+T:System.Threading.Tasks.Parallel;Unordered parallelism breaks determinism: use jobs with an ordered merge
+T:System.Linq.Enumerable;Allocates in hot paths: write explicit loops

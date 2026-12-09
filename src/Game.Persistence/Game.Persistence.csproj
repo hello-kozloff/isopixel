@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Chunk serialization, save format versioning, migrations. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Game.Core/Game.Core.csproj" />
+    <ProjectReference Include="../Game.World/Game.World.csproj" />
+    <ProjectReference Include="../Game.Sim/Game.Sim.csproj" />
+  </ItemGroup>
+</Project>

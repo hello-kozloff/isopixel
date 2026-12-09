@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Entities, systems, pathfinding, AI, fixed-step tick loop. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GameDeterministic>true</GameDeterministic>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Game.Core/Game.Core.csproj" />
+    <ProjectReference Include="../Game.World/Game.World.csproj" />
+  </ItemGroup>
+</Project>

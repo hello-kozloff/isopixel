@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Math helpers, ids, deterministic utilities, command and event types. No rendering, no I/O. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GameDeterministic>true</GameDeterministic>
+  </PropertyGroup>
+</Project>
