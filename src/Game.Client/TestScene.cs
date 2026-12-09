@@ -12,10 +12,12 @@ internal sealed class TestScene
     private readonly SpriteRegion[] _floors;
     private readonly SpriteRegion[] _blocks;
     private readonly SpriteRegion _person;
+    private readonly int _stack;
 
-    public TestScene(SpriteAtlas atlas, int size)
+    public TestScene(SpriteAtlas atlas, int size, int stack)
     {
         Size = size;
+        _stack = stack;
         _floors = [atlas.Get("grass_a"), atlas.Get("grass_b"), atlas.Get("grass_c"), atlas.Get("dirt"), atlas.Get("stone")];
         _blocks = [atlas.Get("block_brick"), atlas.Get("block_stone")];
         _person = atlas.Get("person");
@@ -70,7 +72,8 @@ internal sealed class TestScene
                     continue;
 
                 var hash = Hash(x, y);
-                Emit(output, ref count, ref total, _floors[hash % (uint)_floors.Length], sx - 32, sy, x, y, 0, 0);
+                for (var s = 0; s < _stack; s++)
+                    Emit(output, ref count, ref total, _floors[(hash + (uint)s) % (uint)_floors.Length], sx - 32, sy, x, y, 0, s & 3);
                 if (hash % 23 == 0)
                     Emit(output, ref count, ref total, _blocks[hash / 23 % (uint)_blocks.Length], sx - 32, sy - 96, x, y, 0, 4);
             }

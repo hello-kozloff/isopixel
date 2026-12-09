@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text;
 using Brutal.GlfwApi;
 using Brutal.ImGuiApi;
-using Brutal.ImGuiApi.Backends;
 using Brutal.Numerics;
 using Game.Core.Imaging;
 using Game.Core.Iso;
@@ -17,6 +16,8 @@ internal static class ClientApp
     /// Time excluded from steady-state allocation counts: startup, font atlas upload and JIT tier-up.
     /// Time-based because tier-up allocations scale with wall time, not frame count (seen with IMMEDIATE present).
     /// </summary>
+    private const string LOGO_SPRITE = "brutal_logo";
+    private static readonly TimeSpan _splashDuration = TimeSpan.FromSeconds(2.5);
     private const int ATLAS_PAGE_SIZE = 2048;
     private const int ATLAS_PAGES = 4;
     private const int DEFAULT_SCENE_SIZE = 256;
@@ -39,22 +40,26 @@ internal static class ClientApp
         ImGui.GetIO().IniFilename = null;
 
         using var context = new VulkanContext(window, options.Validation);
-        using var glfwBackend = new GlfwBackend(window, GlfwBackend.ClientApi.Vulkan);
+        using var platform = new ImGuiPlatform(window, options.StockImGuiPlatform);
 
         // Declared before the renderer: the atlas texture must outlive the frames that sample it.
         using var texture = new TextureArray(context, ATLAS_PAGE_SIZE, ATLAS_PAGES);
         var atlas = LoadTestAtlas(texture);
-        var sceneSize = options.StressSprites > 0 ? (int)Math.Ceiling(Math.Sqrt(options.StressSprites)) : DEFAULT_SCENE_SIZE;
-        var spriteCapacity = Math.Max(MIN_SPRITE_CAPACITY, sceneSize * sceneSize * 17 / 16 + 1024);
+        var sceneSize = options.StressSprites > 0 ? (int)Math.Ceiling(Math.Sqrt(options.StressSprites / (double)options.Stack)) : DEFAULT_SCENE_SIZE;
+        var spriteCapacity = Math.Max(MIN_SPRITE_CAPACITY, sceneSize * sceneSize * (options.Stack + 1) + 1024);
         using var renderer = new FrameRenderer(context, texture, window.FramebufferSize, options.PresentMode, spriteCapacity);
 
-        var scene = new TestScene(atlas, sceneSize);
+        var scene = new TestScene(atlas, sceneSize, options.Stack);
         var camera = new IsoCamera();
         var (centerX, centerY) = IsoProjection.ToScreen(sceneSize * 0.5f, sceneSize * 0.5f, 0);
         camera.CenterX = centerX;
         camera.CenterY = centerY;
         camera.SetZoom(options.Zoom > 0 ? options.Zoom : (int)Math.Round(window.ContentScale.X));
         var controller = new CameraController(window);
+        var logoRegion = atlas.Get(LOGO_SPRITE);
+        // Smoke runs measure the world, so they skip the splash.
+        var splash = options.Splash && options.SmokeFrames == 0;
+        var defaultClear = renderer.ClearColor;
 
         var overlay = new DebugOverlay(context.Gpu, context.ValidationEnabled);
         var stats = new FrameStats();
@@ -78,8 +83,27 @@ internal static class ClientApp
             if (!renderer.BeginFrame(window.FramebufferSize))
                 continue;
 
-            var sceneStart = Stopwatch.GetTimestamp();
             var framebuffer = window.FramebufferSize;
+            var splashing = splash && Stopwatch.GetElapsedTime(runStart) < _splashDuration;
+            if (splashing)
+            {
+                DrawSplash(renderer, logoRegion, framebuffer, out var splashView);
+                platform.NewFrame();
+                ImGui.NewFrame();
+                ImGui.Render();
+                renderer.EndFrame(ImGui.GetDrawData(), splashView);
+                lastFrameStart = frameStart;
+                continue;
+            }
+
+            if (splash)
+            {
+                splash = false;
+                renderer.ClearColor = defaultClear;
+                runStart = Stopwatch.GetTimestamp(); // Warmup and the person's animation start with the world, not the splash.
+            }
+
+            var sceneStart = Stopwatch.GetTimestamp();
             var deltaSeconds = (float)Math.Min(period, 100.0) / 1000f;
             controller.Update(camera, deltaSeconds);
             var (originX, originY) = camera.SnappedOrigin(framebuffer.X, framebuffer.Y);
@@ -93,7 +117,7 @@ internal static class ClientApp
             var sceneMs = Stopwatch.GetElapsedTime(sceneStart).TotalMilliseconds;
 
             var platformStart = Stopwatch.GetTimestamp();
-            glfwBackend.NewFrame();
+            platform.NewFrame();
             var platformMs = Stopwatch.GetElapsedTime(platformStart).TotalMilliseconds;
 
             var uiStart = Stopwatch.GetTimestamp();
@@ -123,10 +147,37 @@ internal static class ClientApp
     private static SpriteAtlas LoadTestAtlas(TextureArray texture)
     {
         var atlas = new SpriteAtlas(texture);
+        // BRUTAL license 2.2: the official logo, unaltered except for scaling (4096x896 shrunk 4x to fit a page).
+        var logo = PngReader.Decode(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "assets", "brand", "LOGO_BRUTAL_WHT.png")));
+        atlas.Add(LOGO_SPRITE, ImageScaling.BoxDownscale(logo, 4));
         var directory = Path.Combine(AppContext.BaseDirectory, "assets", "test");
         foreach (var path in Directory.GetFiles(directory, "*.png").Order(StringComparer.Ordinal))
             atlas.Add(Path.GetFileNameWithoutExtension(path), PngReader.Decode(File.ReadAllBytes(path)));
         return atlas;
+    }
+
+    /// <summary>The logo centered on black at the largest integer zoom that keeps it within 60% of the width.</summary>
+    private static void DrawSplash(FrameRenderer renderer, in SpriteRegion logo, int2 framebuffer, out SceneView view)
+    {
+        renderer.ClearColor = new float4(0f, 0f, 0f, 1f);
+        var zoom = Math.Max(1, (int)(framebuffer.X * 0.6f / logo.Width));
+        var instances = renderer.Sprites.Begin(renderer.FrameSlot);
+        instances[0] = new SpriteInstance
+        {
+            X = (framebuffer.X / (float)zoom - logo.Width) * 0.5f,
+            Y = (framebuffer.Y / (float)zoom - logo.Height) * 0.5f,
+            Width = logo.Width,
+            Height = logo.Height,
+            U0 = logo.U0,
+            V0 = logo.V0,
+            U1 = logo.U1,
+            V1 = logo.V1,
+            Layer = logo.Page,
+            Depth = 1f,
+            Tint = SpriteInstance.WHITE,
+        };
+        renderer.Sprites.SetCount(1);
+        view = new SceneView(0f, 0f, zoom);
     }
 
     private static void DriveSmokeRun(ClientOptions options, GlfwWindow window, int frames)

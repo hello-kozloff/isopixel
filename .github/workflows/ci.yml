@@ -21,6 +21,20 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      # Shaders are compiled to SPIR-V at build time (src/Game.Render/Game.Render.csproj).
+      - name: glslang (linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y glslang-tools
+      - name: glslang (windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          # Not verified yet: the repo had no remote when this was written. Fix the asset name if it changed.
+          gh release download main-tot --repo KhronosGroup/glslang --pattern 'glslang-main-windows-Release.zip' --dir "$RUNNER_TEMP/glslang"
+          unzip -q "$RUNNER_TEMP/glslang/glslang-main-windows-Release.zip" -d "$RUNNER_TEMP/glslang/out"
+          echo "$RUNNER_TEMP/glslang/out/bin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: ./build.sh
         shell: bash
 
@@ -33,5 +47,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - run: brew install glslang
       - run: ./build.sh
         shell: bash

@@ -49,6 +49,15 @@ internal sealed class DebugOverlay(GpuInfo gpu, bool validation)
             ImGui.Text($"{swapchain.Extent.Width}x{swapchain.Extent.Height}, {swapchain.ImageCount} images, {SurfaceSelection.PresentModeName(swapchain.PresentMode)}, rebuilds {renderer.SwapchainRebuildCount}");
             ImGui.Text($"Window {windowSize.X}x{windowSize.Y}, framebuffer {framebufferSize.X}x{framebufferSize.Y}, scale {contentScale.X:F2}");
 
+            if (ImGui.CollapsingHeader("Credits"u8))
+            {
+                // BRUTAL license 2.1: copyright notice on the credits screen.
+                ImGui.Text("BRUTAL game development framework is"u8);
+                ImGui.Text("Copyright (c) 2024 Ahwoo Limited."u8);
+                ImGui.Text("Built with BRUTAL under the BRUTAL License v1.0."u8);
+                ImGui.Text("www.ahwoo.com/brutal"u8);
+            }
+
             var selected = Array.IndexOf(_presentModes, renderer.RequestedPresentMode);
             if (ImGui.Combo("Present mode"u8, ref selected, "FIFO (vsync)\0IMMEDIATE\0MAILBOX\0\0"u8))
                 renderer.RequestPresentMode(_presentModes[selected]);

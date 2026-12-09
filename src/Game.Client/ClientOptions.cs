@@ -5,9 +5,10 @@ namespace Game.Client;
 
 /// <summary>
 /// Command line: --smoke-frames N, --smoke-resize, --present fifo|immediate, --validation, --no-validation,
-/// --stress N (no culling, about N floor sprites in the world), --zoom Z.
+/// --stress N (no culling, about N floor sprites in the world), --stack S (stress: S overlapping floor sprites per tile,
+/// so most of them are on screen), --zoom Z, --no-splash, --stock-imgui-platform (use Brutal's GlfwBackend.NewFrame, for comparison).
 /// </summary>
-internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Zoom)
+internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Stack, int Zoom, bool StockImGuiPlatform, bool Splash)
 {
     public static ClientOptions Parse(ReadOnlySpan<string> args)
     {
@@ -15,6 +16,9 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
         var smokeResize = false;
         var stress = 0;
         var zoom = 0;
+        var stack = 1;
+        var stockPlatform = false;
+        var splash = true;
         var presentMode = VkPresentModeKHR.FifoKHR;
 #if DEBUG
         var validation = true;
@@ -44,8 +48,17 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
                 case "--stress" when i + 1 < args.Length:
                     stress = int.Parse(args[++i], CultureInfo.InvariantCulture);
                     break;
+                case "--stack" when i + 1 < args.Length:
+                    stack = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture));
+                    break;
                 case "--zoom" when i + 1 < args.Length:
                     zoom = int.Parse(args[++i], CultureInfo.InvariantCulture);
+                    break;
+                case "--stock-imgui-platform":
+                    stockPlatform = true;
+                    break;
+                case "--no-splash":
+                    splash = false;
                     break;
                 case "--validation":
                     validation = true;
@@ -58,6 +71,6 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
             }
         }
 
-        return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, zoom);
+        return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, stack, zoom, stockPlatform, splash);
     }
 }

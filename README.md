@@ -8,7 +8,7 @@ Isometric survival sandbox in C# on [BRUTAL](https://github.com/ahwootech/BRUTAL
 # .NET SDK pinned in global.json, per-user install (no sudo)
 curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0 --install-dir "$HOME/.dotnet"
 # Vulkan loader, MoltenVK, validation layers, vulkaninfo
-brew install vulkan-loader molten-vk vulkan-validationlayers vulkan-tools
+brew install vulkan-loader molten-vk vulkan-validationlayers vulkan-tools glslang
 # Repo hooks (rejects long dashes in commit messages)
 git config core.hooksPath .githooks
 ```
@@ -22,10 +22,15 @@ Optional, in `~/.zshrc`: `export DOTNET_ROOT="$HOME/.dotnet"; export PATH="$DOTN
 eng/run.sh                         # Debug client, validation on
 CONFIG=Release eng/run.sh --no-validation
 eng/run.sh --smoke-frames 600 --smoke-resize --validation   # prints a timing and allocation report
+CONFIG=Release eng/run.sh --smoke-frames 900 --stress 100000 --stack 32 --zoom 1   # 100k sprites on screen
+# Controls: WASD/arrows or mouse drag pan, wheel zooms in whole steps. Smoke runs skip the BRUTAL logo splash.
 ```
 
 `eng/run.sh` sets `DYLD_FALLBACK_LIBRARY_PATH` on macOS: Homebrew's validation layer manifest names its dylib
 without a path, so dyld must search `/opt/homebrew/lib`. Without it the client still runs, with validation off.
+
+`glslangValidator` (Homebrew `glslang`, apt `glslang-tools`) compiles `src/Game.Render/Shaders/*` to SPIR-V during the build.
+Test sprites in `assets/test` come from `python3 eng/gen-test-sprites.py` (stdlib only).
 
 ## Layout
 
