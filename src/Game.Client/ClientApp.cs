@@ -454,6 +454,7 @@ internal static class ClientApp
         {
             report.AppendLine(c, $"world: {worldStats.LoadedChunks} chunks loaded, {worldStats.GeneratedChunks} generated, {worldStats.EvictedChunks} evicted, generate ms/batch avg {worldStats.GenerateMs.Average():F3} max {worldStats.GenerateMs.Max():F3}");
             report.AppendLine(c, $"entities: {worldStats.Entities}, tick ms avg {worldStats.TickMs.Average():F3} p99 {worldStats.TickMs.Percentile(0.99f):F3} max {worldStats.TickMs.Max():F3} ({EntitySimulation.TICK_RATE} Hz, budget {1000f / EntitySimulation.TICK_RATE:F0} ms)");
+            report.AppendLine(c, $"  structure relabels: {worldStats.RelabelMs.Count} in window, ms avg {worldStats.RelabelMs.Average():F3} max {worldStats.RelabelMs.Max():F3}");
             report.AppendLine(c, $"  meshes: {worldStats.MeshCount} cached, {worldStats.MeshBytes / 1024} KiB, rebuilds {worldStats.TotalRebuilds} total, edits {worldStats.Edits}");
         }
 

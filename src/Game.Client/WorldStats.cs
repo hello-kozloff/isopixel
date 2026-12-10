@@ -9,6 +9,9 @@ internal sealed class WorldStats
 
     public RollingSamples TickMs { get; } = new(128);
 
+    /// <summary>Time of each structure map relabel (buildings and rooms around the player).</summary>
+    public RollingSamples RelabelMs { get; } = new(128);
+
     public int Entities { get; set; }
 
     /// <summary>Highest level drawn: the player's level while under a roof, otherwise all.</summary>

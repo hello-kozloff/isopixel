@@ -1,27 +1,20 @@
 namespace Game.World;
 
 /// <summary>
-/// Who sees what around the player (M5). Rooms only, no per-tile line of sight: the room is the set of roofed cells on the
-/// player's level reachable without crossing a wall edge (doors count as walls here, they close the room). While the
-/// player is inside a valid room, the walls in front of them (south and east of the room, toward the camera) fade out
-/// and entities that are inside other roofed spaces are hidden. Outside, every entity under a roof is hidden.
+/// Who sees what around the player. The player's room comes from a <see cref="StructureMap"/> (no radius limit, open and large
+/// rooms work). While the player stands in a room, the walls in front of them (south and east of the room, toward the camera)
+/// fade out and entities that are inside other roofed spaces are hidden. Outside, every entity under a roof is hidden.
 /// Pure CPU, no allocation after construction, deterministic.
 /// </summary>
 public sealed class Visibility
 {
-    /// <summary>Cells the flood fill may reach from the player in each direction; a room that needs more is not a room.</summary>
-    public const int RADIUS = 24;
-
-    private const int SIDE = 2 * RADIUS + 1;
-
-    private readonly bool[] _cells = new bool[SIDE * SIDE];
-    private readonly int[] _queue = new int[SIDE * SIDE];
+    private StructureMap? _structure;
+    private StructureMap? _own;
     private WorldMap? _world;
-    private int _originX;
-    private int _originY;
+    private int _room;
     private bool _inside;
 
-    /// <summary>True while the player stands in a valid room (roofed, closed by walls, small enough).</summary>
+    /// <summary>True while the player stands in a room.</summary>
     public bool Inside => _inside;
 
     /// <summary>True while room cells are kept: inside, or fading out after leaving.</summary>
@@ -32,6 +25,9 @@ public sealed class Visibility
 
     /// <summary>Level of the room.</summary>
     public int Level { get; private set; }
+
+    /// <summary>Room id in the structure map.</summary>
+    public int Room => HasRoom ? _room : 0;
 
     public int PlayerX { get; private set; }
 
@@ -60,29 +56,36 @@ public sealed class Visibility
         Fade = 0f;
     }
 
-    /// <summary>Recomputes the room around the player's cell. Cheap enough to call when the cell changes and now and then for edits.</summary>
+    /// <summary>Labels the structures around the player with a private <see cref="StructureMap"/>, then updates (for tests and simple hosts).</summary>
     public void Update(WorldMap world, int x, int y, int level)
     {
+        _own ??= new StructureMap();
+        _own.Invalidate();
+        _own.Update(world, x, y, level);
+        Update(world, _own, x, y, level);
+    }
+
+    /// <summary>Takes the player's room from <paramref name="structure"/>, which must be labelled for this position and level.</summary>
+    public void Update(WorldMap world, StructureMap structure, int x, int y, int level)
+    {
         _world = world;
+        _structure = structure;
         Enabled = true;
         PlayerX = x;
         PlayerY = y;
-        if (!world.HasCeiling(x, y, level))
+        var room = structure.Level == level ? structure.RoomAt(x, y) : 0;
+        if (room == 0)
         {
             _inside = false; // keep the old cells until the fade finishes
             return;
         }
 
-        if (!Flood(world, x, y, level))
-        {
-            _inside = false;
-            ClearRoom();
-            Fade = 0f;
-            Enabled = false; // roofed but no closed room (open wall, huge hall, unloaded neighbour): show everything
-            return;
-        }
-
+        _room = room;
+        Level = level;
+        HasRoom = true;
         _inside = true;
+        CellCount = structure.RoomSize(room);
+        (MinX, MinY, MaxX, MaxY) = structure.RoomBounds(room);
     }
 
     /// <summary>Moves <see cref="Fade"/> toward its target; clears the room once it has faded out.</summary>
@@ -96,14 +99,7 @@ public sealed class Visibility
     }
 
     /// <summary>True when the cell is part of the current room.</summary>
-    public bool Contains(int x, int y)
-    {
-        if (!HasRoom)
-            return false;
-        var gx = x - _originX;
-        var gy = y - _originY;
-        return (uint)gx < SIDE && (uint)gy < SIDE && _cells[gy * SIDE + gx];
-    }
+    public bool Contains(int x, int y) => HasRoom && _structure is not null && _structure.RoomAt(x, y) == _room;
 
     /// <summary>
     /// Whether a wall edge stands between the camera and the room's interior: a north wall below the player's row or a
@@ -133,82 +129,8 @@ public sealed class Visibility
 
     private void ClearRoom()
     {
-        if (HasRoom)
-            Array.Clear(_cells);
         HasRoom = false;
-        CellCount = 0;
-    }
-
-    private bool Flood(WorldMap world, int startX, int startY, int level)
-    {
-        if (HasRoom)
-            Array.Clear(_cells);
-        _originX = startX - RADIUS;
-        _originY = startY - RADIUS;
-        Level = level;
-        var head = 0;
-        var tail = 0;
-        var startCell = RADIUS * SIDE + RADIUS;
-        _cells[startCell] = true;
-        _queue[tail++] = startCell;
-        MinX = MaxX = startX;
-        MinY = MaxY = startY;
-        HasRoom = true;
-        while (head < tail)
-        {
-            var cell = _queue[head++];
-            var cx = _originX + cell % SIDE;
-            var cy = _originY + cell / SIDE;
-            if (cx < MinX) MinX = cx;
-            if (cx > MaxX) MaxX = cx;
-            if (cy < MinY) MinY = cy;
-            if (cy > MaxY) MaxY = cy;
-            for (var dir = 0; dir < 4; dir++)
-            {
-                int nx = cx, ny = cy;
-                ushort wall;
-                switch (dir)
-                {
-                    case 0: nx++; wall = world.GetWall(nx, cy, level, WallEdge.West); break;
-                    case 1: nx--; wall = world.GetWall(cx, cy, level, WallEdge.West); break;
-                    case 2: ny++; wall = world.GetWall(cx, ny, level, WallEdge.North); break;
-                    default: ny--; wall = world.GetWall(cx, cy, level, WallEdge.North); break;
-                }
-
-                if (wall != TileRegistry.EMPTY)
-                    continue;
-                var gx = nx - _originX;
-                var gy = ny - _originY;
-                if ((uint)gx >= SIDE || (uint)gy >= SIDE)
-                {
-                    ClearRoomAfterFailure();
-                    return false;
-                }
-
-                var index = gy * SIDE + gx;
-                if (_cells[index])
-                    continue;
-                if (!world.IsLoaded(nx, ny))
-                {
-                    ClearRoomAfterFailure();
-                    return false;
-                }
-
-                if (!world.HasCeiling(nx, ny, level))
-                    continue; // open to the sky (porch edge, missing wall): not part of the room
-                _cells[index] = true;
-                _queue[tail++] = index;
-            }
-        }
-
-        CellCount = tail;
-        return true;
-    }
-
-    private void ClearRoomAfterFailure()
-    {
-        Array.Clear(_cells);
-        HasRoom = false;
+        _room = 0;
         CellCount = 0;
     }
 }

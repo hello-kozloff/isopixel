@@ -125,7 +125,7 @@ public sealed class VisibilityTests
     }
 
     [Fact]
-    public void ARoofTooBigForARoomFallsBackToSeeingEverything()
+    public void ALargeRoofedHallIsOneRoomWithoutARadiusLimit()
     {
         var (world, tiles) = House();
         for (var x = 0; x < 31; x++)
@@ -136,9 +136,11 @@ public sealed class VisibilityTests
 
         var room = new Visibility();
         room.Update(world, 5, 5, 0);
-        Assert.False(room.Inside);
-        Assert.False(room.Enabled);
-        Assert.True(room.CanSee(5, 5, 0));
+        Assert.True(room.Inside);
+        Assert.True(room.Enabled);
+        Assert.Equal(31 * 31 - 20, room.CellCount); // everything under the roof except the walled 5x4 room
+        Assert.True(room.CanSee(28, 28, 0), "far corner of the same hall");
+        Assert.False(room.CanSee(12, 11, 0), "the walled room inside the hall");
     }
 
     [Fact]

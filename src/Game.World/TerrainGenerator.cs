@@ -158,6 +158,7 @@ public sealed class TerrainGenerator : ITerrainGenerator
         var originY = chunk.Coord.Y * Chunk.SIZE;
         var stairsX = house.X + 1;
         var stairsY = house.Y + 1;
+        var partitionX = PartitionX(house);
 
         for (var y = house.Y; y <= house.Y + house.Depth; y++)
         {
@@ -203,6 +204,13 @@ public sealed class TerrainGenerator : ITerrainGenerator
                         chunk.SetWall(WallEdge.North, lx, ly, level, _wallPost);
                 }
 
+                // Partition: a wall across wider houses with a door in its middle, so they have two rooms on every storey.
+                if (x == partitionX && y < house.Y + house.Depth)
+                {
+                    for (var level = 0; level < house.Floors; level++)
+                        chunk.SetWall(WallEdge.West, lx, ly, level, y == house.Y + house.Depth / 2 ? _wallDoor : _wallBrick);
+                }
+
                 // West edges: the west wall (column X) and the east wall (the west edge of the column right of the last).
                 if (y < house.Y + house.Depth && (x == house.X || x == house.X + house.Width))
                 {
@@ -211,6 +219,21 @@ public sealed class TerrainGenerator : ITerrainGenerator
                 }
             }
         }
+    }
+
+    /// <summary>Width from which a house gets a partition wall.</summary>
+    public const int PARTITION_WIDTH = 8;
+
+    /// <summary>
+    /// Column whose west edge holds the partition of a house, or -1 for houses narrower than <see cref="PARTITION_WIDTH"/>. Right of
+    /// the middle and right of the staircase chain (whose top arrives at X + Floors), leaving at least two columns on the east side.
+    /// </summary>
+    private static int PartitionX(House house)
+    {
+        if (house.Width < PARTITION_WIDTH)
+            return -1;
+        var x = Math.Max(house.X + house.Width / 2 + 1, house.X + house.Floors + 1);
+        return x <= house.X + house.Width - 2 ? x : -1;
     }
 
     /// <summary>One warm lamp in the middle of every storey of the house, when that cell is in this chunk.</summary>

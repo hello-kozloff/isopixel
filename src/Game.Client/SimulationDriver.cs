@@ -17,12 +17,14 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     private const int MAX_TICKS_PER_FRAME = 5;
     private const float FOLLOW_RATE = 12f;
     private const float PLAYER_CHEST_HEIGHT = 20f;
-    private const int REFLOOD_FRAMES = 15;
 
     private float _accumulator;
 
     /// <summary>How far between the last two ticks the frame is, 0..1.</summary>
     public float Alpha { get; private set; }
+
+    /// <summary>Buildings and rooms around the player.</summary>
+    public StructureMap Structure { get; } = new();
 
     /// <summary>Room, cutaway fade and who-sees-whom around the player.</summary>
     public Visibility Visibility { get; } = new();
@@ -30,12 +32,12 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     private int _lastX = int.MinValue;
     private int _lastY;
     private int _lastLevel;
-    private int _framesSinceFlood;
 
     /// <summary>
     /// Refreshes <see cref="Visibility"/> and returns the highest level to draw: while the player stands under a ceiling
     /// (inside a building) levels above theirs are hidden so roofs and upper floors do not cover them; outside, everything is drawn.
-    /// The room is recomputed when the player changes cell or level, and every few frames to catch edits.
+    /// The structure map relabels when the player changes chunk or level or a chunk around them changes; the room is taken again
+    /// whenever the player changes cell or the map relabels.
     /// </summary>
     public int UpdateVisibility(WorldMap world, float deltaSeconds)
     {
@@ -51,10 +53,14 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         var x = (int)MathF.Floor(store.X[i]);
         var y = (int)MathF.Floor(store.Y[i]);
         var level = store.Level[i];
-        if (x != _lastX || y != _lastY || level != _lastLevel || ++_framesSinceFlood >= REFLOOD_FRAMES)
+        var start = Stopwatch.GetTimestamp();
+        var relabelled = Structure.Update(world, x, y, level);
+        if (relabelled)
+            stats.RelabelMs.Add((float)Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        if (relabelled || x != _lastX || y != _lastY || level != _lastLevel)
         {
-            Visibility.Update(world, x, y, level);
-            (_lastX, _lastY, _lastLevel, _framesSinceFlood) = (x, y, level, 0);
+            Visibility.Update(world, Structure, x, y, level);
+            (_lastX, _lastY, _lastLevel) = (x, y, level);
         }
 
         Visibility.Step(deltaSeconds, tuning.CutawaySeconds);
