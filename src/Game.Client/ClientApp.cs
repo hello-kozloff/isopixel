@@ -8,6 +8,7 @@ using Game.Core;
 using Game.Core.Imaging;
 using Game.Core.Models;
 using Game.Core.Iso;
+using Game.Core.Timing;
 using Game.Render;
 using Game.Sim;
 using Game.World;
@@ -112,6 +113,8 @@ internal static class ClientApp
         using var modelRenderer = new ModelRenderer(context, model, palette, renderer.Swapchain.Format, FrameRenderer.FRAMES_IN_FLIGHT, MODEL_CAPACITY);
         renderer.Models = modelRenderer;
         var modelBuilder = new ModelInstanceBuilder(store, animations, model, palette);
+        var pose = new EntityPose(store.Capacity);
+        modelBuilder.Pose = pose;
         var playerInput = new PlayerInput(window);
         var player = EntityId.None;
         if (!stress)
@@ -137,7 +140,7 @@ internal static class ClientApp
             : IsoProjection.ToScreen(options.StartX + 0.5f, options.StartY + 0.5f, scenario?.Level ?? 0);
         camera.CenterX = centerX;
         // Scenarios start already settled on the player's chest, so frame N does not depend on how the follow converged.
-        camera.CenterY = scenario is null ? centerY : centerY - PlayerOccluder.CHEST_HEIGHT;
+        camera.CenterY = scenario is null && !options.Tour ? centerY : centerY - PlayerOccluder.CHEST_HEIGHT;
         camera.SetZoom(options.Zoom > 0 ? options.Zoom : (int)Math.Round(window.ContentScale.X));
         var controller = new CameraController(window);
         var editor = new WorldEditor(window, world, tiles, worldStats);
@@ -152,6 +155,10 @@ internal static class ClientApp
         SpriteInstance[]? auditSprites = null;
         var auditLine = "";
         var stats = new FrameStats();
+        var pacer = new FramePacer();
+        var tour = options.Tour ? new WaypointWalker(DemoTown.Tour) : null;
+        var trace = options.Tour ? new MotionTrace() : null;
+        var captureCount = 0;
         var frames = 0;
         var runStart = Stopwatch.GetTimestamp();
         var lastFrameStart = runStart;
@@ -194,14 +201,24 @@ internal static class ClientApp
 
             var sceneStart = Stopwatch.GetTimestamp();
             // Scenarios step a fixed 1/120 s per frame, so frame N shows the same world on every run.
-            var deltaSeconds = scenario is not null ? 1f / 120f : (float)Math.Min(period, 100.0) / 1000f;
+            var paced = pacer.Step(period / 1000.0);
+            var deltaSeconds = scenario is not null || tour is not null ? 1f / 120f : (float)Math.Min(paced, 0.1);
             dayClock.Update(deltaSeconds);
             entityLight.Sun = dayClock.Light;
             worldStats.Hour = dayClock.Hour;
             controller.KeyPan = !playerInput.Follow || stress;
+            controller.ZoomAtCentre = playerInput.Follow && !stress;
             controller.Update(camera, deltaSeconds);
             if (options.Walk)
                 playerInput.Scripted = WalkStep(Stopwatch.GetElapsedTime(runStart).TotalSeconds);
+            if (tour is not null && store.IsAlive(player))
+            {
+                var (towardX, towardY) = tour.Steer(store.X[player.Index], store.Y[player.Index], deltaSeconds);
+                // World (x, y) = (right + down, down - right).
+                playerInput.Scripted = ((towardX - towardY) * 0.5f, (towardX + towardY) * 0.5f);
+                if (tour.Done)
+                    window.ShouldClose = true;
+            }
             if (!stress)
             {
                 var mouse = ImGui.GetIO().MousePos;
@@ -210,6 +227,15 @@ internal static class ClientApp
             if (options.Fly)
                 FlyCamera(camera, deltaSeconds);
             var (originX, originY) = camera.SnappedOrigin(framebuffer.X, framebuffer.Y);
+            if (trace is not null && store.IsAlive(player))
+            {
+                var p = player.Index;
+                var (psx, psy) = IsoProjection.ToScreen(store.RenderX(p, driver.Alpha), store.RenderY(p, driver.Alpha), store.RenderHeight(p, driver.Alpha));
+                trace.Add(originX * camera.Zoom, originY * camera.Zoom, (camera.SnapToPixel(psx) - originX) * camera.Zoom, (camera.SnapToPixel(psy) - originY) * camera.Zoom);
+            }
+
+            if (options.CaptureDir is not null && frames % options.CaptureEvery == 0)
+                renderer.RequestCapture();
             var view = new SceneView(originX, originY, camera.Zoom);
             var instances = renderer.Sprites.Begin(renderer.FrameSlot);
             var seconds = Stopwatch.GetElapsedTime(runStart).TotalSeconds;
@@ -242,11 +268,14 @@ internal static class ClientApp
                 int entityTotal;
                 if (options.EntitySprites)
                 {
+                    entitySprites.PixelZoom = camera.Zoom;
                     written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, driver.Fade, entityLight, out entityTotal);
                 }
                 else
                 {
                     var modelInstances = renderer.Models!.Begin(renderer.FrameSlot);
+                    modelBuilder.PixelZoom = camera.Zoom;
+                    pose.Step(store, deltaSeconds);
                     var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, driver.Fade, entityLight, out entityTotal);
                     renderer.Models.SetCount(modelCount);
                 }
@@ -302,6 +331,13 @@ internal static class ClientApp
 
             if (options.SmokeFrames > 0)
                 DriveSmokeRun(options, window, frames);
+            if (options.CaptureDir is not null && auditSprites is null && renderer.TakeCapture() is { } frameImage)
+            {
+                Directory.CreateDirectory(options.CaptureDir);
+                File.WriteAllBytes(Path.Combine(options.CaptureDir, string.Create(CultureInfo.InvariantCulture, $"frame_{frames:D5}.png")), PngWriter.Encode(frameImage));
+                captureCount++;
+            }
+
             if (auditSprites is not null && renderer.TakeCapture() is { } image)
             {
                 File.WriteAllBytes(options.CapturePath!, PngWriter.Encode(image));
@@ -313,6 +349,11 @@ internal static class ClientApp
 
         if (options.SmokeFrames > 0)
             Console.WriteLine(BuildReport(context, renderer, stats, worldStats, frames));
+        if (tour is not null)
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"tour: {(tour.Done ? "done" : "stopped")} at waypoint {tour.Next}, skipped {tour.Skipped.Count} ({string.Join(' ', tour.Skipped)}), {frames} frames, {captureCount} captures, reached at frames {string.Join(' ', tour.Reached)}"));
+            Console.WriteLine(trace!.Report(window.FramebufferSize.X, window.FramebufferSize.Y));
+        }
 
         return VulkanContext.ValidationErrorCount == 0 ? 0 : 1;
     }
@@ -368,6 +409,8 @@ internal static class ClientApp
         if (!input.Aim)
             return null;
         var mouse = ImGui.GetIO().MousePos;
+        if (!float.IsFinite(mouse.X * contentScale.X) || !float.IsFinite(mouse.Y * contentScale.Y) || mouse.X < -1e6f || mouse.Y < -1e6f)
+            return null;
         return (originX + mouse.X * contentScale.X / camera.Zoom, originY + mouse.Y * contentScale.Y / camera.Zoom);
     }
 

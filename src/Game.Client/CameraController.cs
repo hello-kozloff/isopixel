@@ -18,6 +18,9 @@ internal sealed class CameraController
     /// <summary>Whether WASD and arrows pan the camera (off while they drive the player).</summary>
     public bool KeyPan { get; set; } = true;
 
+    /// <summary>Zoom about the screen centre instead of the cursor (while following: the follow camera would pull back what moved).</summary>
+    public bool ZoomAtCentre { get; set; }
+
     private bool _dragging;
     private float _lastX;
     private float _lastY;
@@ -39,7 +42,10 @@ internal sealed class CameraController
         var steps = (int)MathF.Truncate(_scrollSteps);
         if (steps != 0 && !uiWantsMouse)
         {
-            camera.ZoomBy(steps, cursorX, cursorY, framebuffer.X, framebuffer.Y);
+            if (ZoomAtCentre)
+                camera.ZoomBy(steps, framebuffer.X * 0.5f, framebuffer.Y * 0.5f, framebuffer.X, framebuffer.Y);
+            else
+                camera.ZoomBy(steps, cursorX, cursorY, framebuffer.X, framebuffer.Y);
             _scrollSteps -= steps;
         }
         else if (uiWantsMouse)

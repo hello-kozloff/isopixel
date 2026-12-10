@@ -12,10 +12,12 @@ namespace Game.Client;
 /// --edits N (N random tile edits per frame near the camera, to exercise chunk mesh rebuilds), --seed S (terrain seed), --zoom Z, --no-splash, --stock-imgui-platform (use Brutal's GlfwBackend.NewFrame, for comparison),
 /// --scenario NAME (a fixed viewpoint of Game.World.ViewScenarios in the demo town: no NPCs, no splash, zoom 2, frozen hour, fixed 1/120 s frame step),
 /// --capture PATH (write the scene of frame --capture-frame N, default 120, as PNG without the UI, print occlusion metrics, then quit),
-/// --walk (the player walks a scripted loop: up, right, down, left on screen, 1.5 s each, for smoke runs of the visibility and camera features).
+/// --walk (the player walks a scripted loop: up, right, down, left on screen, 1.5 s each, for smoke runs of the visibility and camera features),
+/// --tour (the scripted walk-through of the demo town, see DemoTown.Tour: fixed 1/120 s frame step, zoom 2, no NPCs, quits at the end and prints
+/// camera metrics), --capture-dir DIR with --capture-every N (write every Nth frame of the run as DIR/frame_NNNNN.png without the UI).
 /// </summary>
 internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Stack, int Zoom, bool StockImGuiPlatform, bool Splash, bool Fly, int EditsPerFrame, uint Seed, int Entities, bool KeepChunks, bool Town, bool EntitySprites, int Spread, int StartX, int StartY, float Hour, float DaySeconds,
-    string? Scenario = null, string? CapturePath = null, int CaptureFrame = 120, bool Walk = false)
+    string? Scenario = null, string? CapturePath = null, int CaptureFrame = 120, bool Walk = false, bool Tour = false, string? CaptureDir = null, int CaptureEvery = 0)
 {
     public static ClientOptions Parse(ReadOnlySpan<string> args)
     {
@@ -43,6 +45,9 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
         string? capturePath = null;
         var captureFrame = 120;
         var walk = false;
+        var tour = false;
+        string? captureDir = null;
+        var captureEvery = 0;
 #if DEBUG
         var validation = true;
 #else
@@ -127,6 +132,15 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
                 case "--walk":
                     walk = true;
                     break;
+                case "--tour":
+                    tour = true;
+                    break;
+                case "--capture-dir" when i + 1 < args.Length:
+                    captureDir = args[++i];
+                    break;
+                case "--capture-every" when i + 1 < args.Length:
+                    captureEvery = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture));
+                    break;
                 case "--no-splash":
                     splash = false;
                     break;
@@ -149,7 +163,17 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
                 zoom = 2;
         }
 
+        if (tour)
+        {
+            (town, entities, splash, startX, startY, hour, daySeconds) = (true, 0, false, Game.World.DemoTown.TOUR_START_X, Game.World.DemoTown.TOUR_START_Y, 12f, 0f);
+            if (zoom == 0)
+                zoom = 2;
+        }
+
+        if (captureDir is not null && captureEvery == 0)
+            captureEvery = 30;
+
         return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, stack, zoom, stockPlatform, splash, fly, edits, seed, entities, keepChunks, town, entitySprites, spread, startX, startY, hour, daySeconds,
-            scenario, capturePath, captureFrame, walk);
+            scenario, capturePath, captureFrame, walk, tour, captureDir, captureEvery);
     }
 }

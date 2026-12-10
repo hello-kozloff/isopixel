@@ -14,10 +14,13 @@ namespace Game.Client;
 /// </summary>
 internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, PlayerInput input, WorldStats stats, VisibilityTuning tuning, TileRegistry tiles)
 {
-    private const int MAX_TICKS_PER_FRAME = 5;
+    private const int MAX_TICKS_PER_FRAME = 8;
     private const float PLAYER_CHEST_HEIGHT = 20f;
 
     private float _accumulator;
+    private bool _wasFollowing;
+    private (float X, float Y)? _latched;
+    private (float X, float Y) _lastIntent;
 
     /// <summary>How far between the last two ticks the frame is, 0..1.</summary>
     public float Alpha { get; private set; }
@@ -90,11 +93,13 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         {
             var visionStart = Stopwatch.GetTimestamp();
             sighted = Vision.Update(world, store.X[i], store.Y[i], level, facing, Facing8.Dx(facing), Facing8.Dy(facing), Seen);
+            if (!sighted && relabelled && Vision.Enabled && level > 0)
+                Sight.Update(Vision, Seen, Structure);
             if (sighted)
             {
                 stats.VisionMs.Add((float)Stopwatch.GetElapsedTime(visionStart).TotalMilliseconds);
                 var sightStart = Stopwatch.GetTimestamp();
-                Sight.Update(Vision, Seen);
+                Sight.Update(Vision, Seen, Structure);
                 stats.SightMs.Add((float)Stopwatch.GetElapsedTime(sightStart).TotalMilliseconds);
                 stats.VisionRecomputes = Vision.Recomputes;
             }
@@ -138,6 +143,7 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
 
         Cutaway.StubHeight = tuning.CutawayStub;
         Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
+        Sight.Animate(deltaSeconds);
         Fade.Update(store, player, Vision, View, deltaSeconds);
         return View;
     }
@@ -149,9 +155,7 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         if (!input.Follow || !input.Occlusion || !tuning.Hole || !store.IsAlive(player))
             return null;
         var i = player.Index;
-        var x = store.PrevX[i] + (store.X[i] - store.PrevX[i]) * Alpha;
-        var y = store.PrevY[i] + (store.Y[i] - store.PrevY[i]) * Alpha;
-        return PlayerOccluder.At(x, y, store.Level[i] + store.Lift[i], store.Level[i]) with { HoleRadius = tuning.HoleRadius, CoreAlpha = tuning.HoleMinAlpha };
+        return PlayerOccluder.At(store.RenderX(i, Alpha), store.RenderY(i, Alpha), store.RenderHeight(i, Alpha), store.Level[i]) with { HoleRadius = tuning.HoleRadius, CoreAlpha = tuning.HoleMinAlpha };
     }
 
     /// <summary>Follow camera: spring, look-ahead and aim pan.</summary>
@@ -164,11 +168,18 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     public void Advance(float deltaSeconds, IsoCamera camera, float aimX = 0f, float aimY = 0f, int viewportWidth = 0, int viewportHeight = 0)
     {
         input.Update();
+        // A key tapped between two ticks still moves the player one tick: a fresh press waits for the next tick. Held keys are not
+        // latched, so a release stops the walker at the next tick.
+        if (input.Intent != default && _lastIntent == default)
+            _latched = input.Intent;
+        _lastIntent = input.Intent;
         _accumulator += deltaSeconds;
         var ticks = 0;
         while (_accumulator >= EntitySimulation.TICK_SECONDS && ticks < MAX_TICKS_PER_FRAME)
         {
-            sim.SetIntent(player, input.Intent.X, input.Intent.Y);
+            var intent = input.Intent != default ? input.Intent : _latched ?? default;
+            _latched = null;
+            sim.SetIntent(player, intent.X, intent.Y);
             var start = Stopwatch.GetTimestamp();
             sim.Tick();
             stats.TickMs.Add((float)Stopwatch.GetElapsedTime(start).TotalMilliseconds);
@@ -185,20 +196,29 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         stats.Follow = input.Follow;
 
         var store = sim.Store;
-        if (input.Follow && store.IsAlive(player))
+        var following = input.Follow && store.IsAlive(player);
+        if (following)
         {
             var i = player.Index;
-            var x = store.PrevX[i] + (store.X[i] - store.PrevX[i]) * Alpha;
-            var y = store.PrevY[i] + (store.Y[i] - store.PrevY[i]) * Alpha;
-            var (tx, ty) = IsoProjection.ToScreen(x, y, store.Level[i] + store.Lift[i]);
+            var (tx, ty) = IsoProjection.ToScreen(store.RenderX(i, Alpha), store.RenderY(i, Alpha), store.RenderHeight(i, Alpha));
+            camera.Anchor = (tx, ty);
             // Walking velocity on screen (art px/s) from the last tick.
             var vx = (store.X[i] - store.PrevX[i]) / EntitySimulation.TICK_SECONDS;
             var vy = (store.Y[i] - store.PrevY[i]) / EntitySimulation.TICK_SECONDS;
             Rig.Frequency = tuning.CameraFrequency;
             Rig.LookAheadSeconds = tuning.LookAheadSeconds;
-            var (lx, ly) = Rig.LookAhead((vx - vy) * (IsoProjection.TILE_WIDTH / 2f), (vx + vy) * (IsoProjection.TILE_HEIGHT / 2f));
             var (px, py) = input.Aim && viewportWidth > 0 ? CameraRig.AimPan(aimX, aimY, viewportWidth, viewportHeight) : (0f, 0f);
-            Rig.Step(camera, tx + lx + px / camera.Zoom, ty - PLAYER_CHEST_HEIGHT + ly + py / camera.Zoom, deltaSeconds);
+            var chestY = ty - PLAYER_CHEST_HEIGHT;
+            if (!_wasFollowing)
+                Rig.Snap(camera, tx, chestY);
+            else
+                Rig.Follow(camera, tx, chestY, (vx - vy) * (IsoProjection.TILE_WIDTH / 2f), (vx + vy) * (IsoProjection.TILE_HEIGHT / 2f), px / camera.Zoom, py / camera.Zoom, deltaSeconds);
         }
+        else
+        {
+            camera.Anchor = null;
+        }
+
+        _wasFollowing = following;
     }
 }
