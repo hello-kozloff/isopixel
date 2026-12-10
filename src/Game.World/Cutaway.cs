@@ -1,9 +1,11 @@
+using System.Runtime.CompilerServices;
+
 namespace Game.World;
 
 /// <summary>
 /// Project Zomboid style wall cutaway (M7.5): the walls between the camera and the rooms the player is looking into drop to an
 /// ankle-high stub. The cut rooms are the player's room plus the rooms of the cells within 1.5 cells ahead of the player (the
-/// facing half-plane) that the player reaches through an open edge (no solid wall: doors count as open). A wall edge is cut when a
+/// facing half-plane) that are in sight (see VisionField; without one: that the player reaches through an edge without a solid wall). A wall edge is cut when a
 /// cell up to two diagonals behind it (away from the camera) belongs to a cut room: a north edge at (x, y) looks at
 /// (x-k, y-1-k), a west edge at (x-1-k, y-k), a corner post at (x-1-k, y-1-k), k = 0..2. Each cut edge animates on its own
 /// between the full wall and the stub, so moving to another room lowers and raises walls edge by edge instead of swapping.
@@ -82,9 +84,12 @@ public sealed class Cutaway
     /// <summary>
     /// Picks the cut rooms and the edges to cut for a player in cell (<paramref name="x"/>, <paramref name="y"/>) on
     /// <paramref name="level"/> facing world (<paramref name="forwardX"/>, <paramref name="forwardY"/>), each -1..1.
-    /// <paramref name="structure"/> must be labelled on this level.
+    /// <paramref name="structure"/> must be labelled on this level. With a <paramref name="vision"/> a room ahead counts when its
+    /// cell is in sight (a window or a door the player faces lets them peek into the room behind it); without one, when the player
+    /// can step there.
     /// </summary>
-    public void Update(WorldMap world, StructureMap structure, int x, int y, int level, int forwardX, int forwardY)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public void Update(WorldMap world, StructureMap structure, int x, int y, int level, int forwardX, int forwardY, VisionField? vision = null)
     {
         ClearTargets();
         RoomCount = 0;
@@ -100,7 +105,8 @@ public sealed class Cutaway
                 if ((dx | dy) == 0 || dx * forwardX + dy * forwardY <= 0)
                     continue;
                 var room = structure.RoomAt(x + dx, y + dy);
-                if (room != 0 && Reaches(world, x, y, dx, dy, level))
+                var reachable = vision is { Enabled: true } ? vision.CanSee(x + dx, y + dy) : Reaches(world, x, y, dx, dy, level);
+                if (room != 0 && reachable)
                     AddRoom(room);
             }
         }
@@ -131,6 +137,7 @@ public sealed class Cutaway
     /// Adds every wall edge on <see cref="Level"/> that belongs to <paramref name="building"/> (see <see cref="StructureMap.EdgeOwner"/>):
     /// a collapsed building drops all its walls on the player's level to stubs. Call after <see cref="Update"/>.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void AddBuilding(WorldMap world, StructureMap structure, int building)
     {
         if (building == 0)

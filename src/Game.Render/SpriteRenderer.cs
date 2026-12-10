@@ -32,15 +32,22 @@ public readonly record struct SceneLight(float SunR, float SunG, float SunB, flo
 /// </summary>
 public sealed unsafe class SpriteRenderer : IDisposable
 {
-    private const int PUSH_SIZE = 104;
+    private const int PUSH_SIZE = 120;
 
     private readonly record struct PushData(float OriginX, float OriginY, float Width, float Height, float Zoom, float DepthScale, float DepthBias, float SunR, float SunG, float SunB, float AmbientR, float AmbientG, float AmbientB,
         float HoleX, float HoleY, float HoleDepth, float HoleOn, float HoleRadius, float HoleMinAlpha, float DimBelow,
-        float HoleCellX, float HoleCellY, float HoleLevel, float CursorX, float CursorY, float CursorOn);
+        float HoleCellX, float HoleCellY, float HoleLevel, float CursorX, float CursorY, float CursorOn,
+        float SightX, float SightY, float SightLevel, float SightOn);
 
     private readonly VulkanContext _context;
     private readonly DeviceEx _device;
     private readonly GpuBuffer[] _instanceBuffers;
+    private readonly GpuBuffer[] _sightBuffers;
+    private readonly int[] _sightVersions;
+    private float _sightX;
+    private float _sightY;
+    private float _sightLevel;
+    private float _sightOn;
     private readonly VkDescriptorSetLayout _setLayout;
     private readonly VkDescriptorPool _pool;
     private readonly VkDescriptorSet[] _sets;
@@ -57,8 +64,16 @@ public sealed unsafe class SpriteRenderer : IDisposable
         _instanceBuffers = new GpuBuffer[framesInFlight];
         for (var i = 0; i < framesInFlight; i++)
             _instanceBuffers[i] = new GpuBuffer(context, (long)capacity * SpriteInstance.SIZE, VkBufferUsageFlags.StorageBufferBit);
+        _sightBuffers = new GpuBuffer[framesInFlight];
+        _sightVersions = new int[framesInFlight];
+        for (var i = 0; i < framesInFlight; i++)
+        {
+            _sightBuffers[i] = new GpuBuffer(context, SightWindow.SIDE * SightWindow.SIDE, VkBufferUsageFlags.StorageBufferBit);
+            new Span<byte>(_sightBuffers[i].Mapped, SightWindow.SIDE * SightWindow.SIDE).Clear();
+            _sightVersions[i] = -1;
+        }
 
-        var bindings = stackalloc VkDescriptorSetLayoutBinding[2];
+        var bindings = stackalloc VkDescriptorSetLayoutBinding[3];
         bindings[0] = new VkDescriptorSetLayoutBinding
         {
             Binding = 0,
@@ -73,13 +88,20 @@ public sealed unsafe class SpriteRenderer : IDisposable
             DescriptorCount = 1,
             StageFlags = VkShaderStageFlags.FragmentBit,
         };
+        bindings[2] = new VkDescriptorSetLayoutBinding
+        {
+            Binding = 2,
+            DescriptorType = VkDescriptorType.StorageBuffer,
+            DescriptorCount = 1,
+            StageFlags = VkShaderStageFlags.VertexBit,
+        };
         _setLayout = _device.CreateDescriptorSetLayout(
-            new VkDescriptorSetLayoutCreateInfo { BindingCount = 2, Bindings = bindings },
+            new VkDescriptorSetLayoutCreateInfo { BindingCount = 3, Bindings = bindings },
             null
         );
 
         var poolSizes = stackalloc VkDescriptorPoolSize[2];
-        poolSizes[0] = new VkDescriptorPoolSize { Type = VkDescriptorType.StorageBuffer, DescriptorCount = framesInFlight };
+        poolSizes[0] = new VkDescriptorPoolSize { Type = VkDescriptorType.StorageBuffer, DescriptorCount = framesInFlight * 2 };
         poolSizes[1] = new VkDescriptorPoolSize { Type = VkDescriptorType.CombinedImageSampler, DescriptorCount = framesInFlight };
         _pool = _device.CreateDescriptorPool(
             new VkDescriptorPoolCreateInfo { MaxSets = framesInFlight, PoolSizeCount = 2, PoolSizes = poolSizes },
@@ -93,6 +115,7 @@ public sealed unsafe class SpriteRenderer : IDisposable
             _device.AllocateDescriptorSets(new VkDescriptorSetAllocateInfo { DescriptorPool = _pool, DescriptorSetCount = 1, SetLayouts = &layout }, _sets.AsSpan(i, 1));
 
             var bufferInfo = new VkDescriptorBufferInfo { Buffer = _instanceBuffers[i].Buffer, Offset = (ByteSize64)0, Range = (ByteSize64)_instanceBuffers[i].Size };
+            var sightInfo = new VkDescriptorBufferInfo { Buffer = _sightBuffers[i].Buffer, Offset = (ByteSize64)0, Range = (ByteSize64)_sightBuffers[i].Size };
             var imageInfo = new VkDescriptorImageInfo
             {
                 Sampler = atlas.Sampler,
@@ -116,6 +139,14 @@ public sealed unsafe class SpriteRenderer : IDisposable
                         DescriptorCount = 1,
                         DescriptorType = VkDescriptorType.CombinedImageSampler,
                         ImageInfo = &imageInfo,
+                    },
+                    new VkWriteDescriptorSet
+                    {
+                        DstSet = _sets[i],
+                        DstBinding = 2,
+                        DescriptorCount = 1,
+                        DescriptorType = VkDescriptorType.StorageBuffer,
+                        BufferInfo = &sightInfo,
                     },
                 ],
                 []
@@ -147,6 +178,27 @@ public sealed unsafe class SpriteRenderer : IDisposable
         return new Span<SpriteInstance>(_instanceBuffers[frameSlot].Mapped, Capacity);
     }
 
+    /// <summary>
+    /// Line of sight for this frame slot's draw (binding 2): copies the window into the slot's buffer when it changed since the slot
+    /// last saw it. Null or a disabled window switches the shading off.
+    /// </summary>
+    public void SetSight(int frameSlot, SightWindow? sight)
+    {
+        if (sight is not { Enabled: true })
+        {
+            _sightOn = 0f;
+            return;
+        }
+
+        if (_sightVersions[frameSlot] != sight.Version)
+        {
+            sight.Packed.CopyTo(new Span<uint>(_sightBuffers[frameSlot].Mapped, sight.Packed.Length));
+            _sightVersions[frameSlot] = sight.Version;
+        }
+
+        (_sightX, _sightY, _sightLevel, _sightOn) = (sight.OriginX & 4095, sight.OriginY & 4095, sight.Level, 1f);
+    }
+
     /// <summary>Sets how many instances of the span returned by <see cref="Begin"/> are valid.</summary>
     public void SetCount(int count)
     {
@@ -171,7 +223,8 @@ public sealed unsafe class SpriteRenderer : IDisposable
             view.Occluder?.X ?? 0f, view.Occluder?.Y ?? 0f, view.Occluder?.Depth ?? 0f, view.Occluder is null ? 0f : 1f,
             view.Occluder?.HoleRadius ?? PlayerOccluder.RADIUS, view.Occluder?.CoreAlpha ?? PlayerOccluder.MIN_ALPHA, view.DimBelow,
             (view.Occluder?.CellX ?? 0) & 4095, (view.Occluder?.CellY ?? 0) & 4095, view.Occluder?.Level ?? 0,
-            view.Cursor?.X ?? 0f, view.Cursor?.Y ?? 0f, view.Cursor is null ? 0f : 1f);
+            view.Cursor?.X ?? 0f, view.Cursor?.Y ?? 0f, view.Cursor is null ? 0f : 1f,
+            _sightX, _sightY, _sightLevel, _sightOn);
         commandBuffer.PushConstants(_pipelineLayout, VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit, (ByteSize)0, push);
         commandBuffer.Draw(6, _count, 0, 0);
     }
@@ -183,6 +236,8 @@ public sealed unsafe class SpriteRenderer : IDisposable
         _device.DestroyPipelineLayout(_pipelineLayout, null);
         _device.DestroyDescriptorPool(_pool, null);
         _device.DestroyDescriptorSetLayout(_setLayout, null);
+        foreach (var buffer in _sightBuffers)
+            buffer.Dispose();
         foreach (var buffer in _instanceBuffers)
             buffer.Dispose();
     }

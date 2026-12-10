@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Game.World;
 
 /// <summary>
@@ -5,7 +7,8 @@ namespace Game.World;
 /// player's own building and for buildings that collapse because they would cover the player or the room around them. A point
 /// of interest (x, y) on L is covered by a building when one of its columns reaching level L+k lies at (x+3k-j, y+3k-j) for
 /// j = 0..2, or one cell to either side on screen (a level up is three cells down the screen diagonal). Points of interest are the
-/// player's cell and, inside, the cells of the player's room within 5 cells. A collapsed building has its walls on L cut to stubs
+/// player's cell, inside the cells of the player's room within 5 cells, and with a vision field the cells in sight of a 10x10 raster
+/// (Project Zomboid B42). A collapsed building has its walls on L cut to stubs
 /// (see <see cref="Cutaway.AddBuilding"/>) and its upper levels fade out; it stays collapsed for <see cref="HOLD_SECONDS"/>
 /// after it stops covering, so walking back and forth does not flicker. State follows buildings across relabels by their
 /// bounds. Pure CPU, deterministic, no allocation after construction.
@@ -14,6 +17,9 @@ public sealed class ViewCut
 {
     public const float HOLD_SECONDS = 0.3f;
     public const int ROOM_RADIUS = 5;
+
+    /// <summary>Half the side of the raster of points of interest taken from the vision field.</summary>
+    public const int POI_HALF = 5;
 
     private const int SLOTS = StructureMap.MAX_BUILDINGS + 1;
 
@@ -70,7 +76,8 @@ public sealed class ViewCut
     /// Finds the buildings that cover the points of interest of a player in (x, y) on <paramref name="level"/>. <paramref name="structure"/>
     /// must be labelled on this level. Returns true when the set of collapsed buildings changed (the cutaway targets must be refreshed).
     /// </summary>
-    public bool Update(StructureMap structure, int x, int y, int level)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public bool Update(StructureMap structure, int x, int y, int level, VisionField? vision = null)
     {
         Enabled = true;
         Remap(structure);
@@ -89,6 +96,21 @@ public sealed class ViewCut
                     var dy = cy - y;
                     if (dx * dx + dy * dy <= ROOM_RADIUS * ROOM_RADIUS && structure.RoomAt(cx, cy) == room)
                         Cover(structure, cx, cy, level);
+                }
+            }
+        }
+
+        if (vision is { Enabled: true })
+        {
+            // Project Zomboid B42 points of interest: a 10x10 raster around the player along the screen's vertical band
+            // (|dy - dx| < 4.5), without the north-west quadrant (behind the player on screen), only cells in sight.
+            for (var dy = -POI_HALF; dy < POI_HALF; dy++)
+            {
+                for (var dx = -POI_HALF; dx < POI_HALF; dx++)
+                {
+                    if ((dx < 0 && dy < 0) || Math.Abs(dy - dx) > 4 || !vision.CanSee(x + dx, y + dy))
+                        continue;
+                    Cover(structure, x + dx, y + dy, level);
                 }
             }
         }

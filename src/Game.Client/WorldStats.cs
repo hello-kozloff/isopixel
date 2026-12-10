@@ -17,6 +17,13 @@ internal sealed class WorldStats
 
     public RollingSamples VisibilityMs { get; } = new(240);
 
+    /// <summary>Time of each line of sight recompute, and of the sight window rebuild that follows it.</summary>
+    public RollingSamples VisionMs { get; } = new(256);
+
+    public RollingSamples SightMs { get; } = new(256);
+
+    public long VisionRecomputes { get; set; }
+
     public int Entities { get; set; }
 
     /// <summary>Highest level drawn: the player's level while under a roof, otherwise all.</summary>

@@ -1,6 +1,5 @@
 using Game.Core.Iso;
 using Game.Sim;
-using Game.World;
 
 namespace Game.Render;
 
@@ -25,7 +24,7 @@ public sealed class ItemSpriteBuilder
     }
 
     /// <summary>Writes visible item sprites; returns how many. <paramref name="total"/> counts the visible ones that wanted a slot.</summary>
-    public int Build(Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, EntityLight? light, out int total)
+    public int Build(Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, EntityFade? fade, EntityLight? light, out int total)
     {
         var s = _store;
         var count = 0;
@@ -38,7 +37,8 @@ public sealed class ItemSpriteBuilder
             var x = s.X[i];
             var y = s.Y[i];
             var level = s.Level[i];
-            if (level > maxLevel || (visibility is not null && !visibility.CanSee((int)MathF.Floor(x), (int)MathF.Floor(y), level)))
+            var opacity = fade?.Alpha(i) ?? 1f;
+            if (level > maxLevel || opacity <= 0f)
                 continue;
             var region = _regions[s.Item[i]];
             var (sx, sy) = IsoProjection.ToScreen(x, y, level);
@@ -65,7 +65,7 @@ public sealed class ItemSpriteBuilder
                 V1 = region.V1,
                 Layer = region.Page,
                 Depth = IsoProjection.DepthKey(tileX, tileY, level, DEPTH_LAYER),
-                Tint = SpriteInstance.WHITE,
+                Tint = opacity >= 1f ? SpriteInstance.WHITE : SpriteInstance.PackTint(255, 255, 255, (byte)(opacity * 255f)),
                 Flags = light?.SpriteFlags(x, y, level) ?? 0u,
             };
         }

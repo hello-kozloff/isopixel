@@ -23,6 +23,9 @@ public sealed class VisibilityTuning
     /// <summary>Seconds a wall takes to go down to its stub or back up.</summary>
     public float CutawaySeconds { get; set; } = 0.2f;
 
+    /// <summary>Line of sight, view cone and fog of war.</summary>
+    public bool LineOfSight { get; set; } = true;
+
     /// <summary>Hide levels above the player where they would cover them.</summary>
     public bool LevelCut { get; set; } = true;
 

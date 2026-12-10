@@ -42,6 +42,17 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     /// <summary>Levels hidden per building, and the buildings that collapse in front of the player.</summary>
     public ViewCut View { get; } = new();
 
+    /// <summary>Line of sight and cone around the player, and the cells seen so far.</summary>
+    public VisionField Vision { get; } = new(tiles);
+
+    public SeenMemory Seen { get; } = new();
+
+    /// <summary>Line of sight per cell for the sprite shader.</summary>
+    public SightWindow Sight { get; } = new();
+
+    /// <summary>Per-entity opacity: out of sight fades out, into sight fades in.</summary>
+    public EntityFade Fade { get; } = new(sim.Store.Capacity);
+
     /// <summary>
     /// Refreshes the structure map, <see cref="Visibility"/>, <see cref="View"/> and <see cref="Cutaway"/>, and returns the view cut
     /// to draw with (disabled without a followed player or with the level cut switched off: everything is drawn). The structure
@@ -56,6 +67,9 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         {
             Visibility.Disable();
             View.Disable();
+            Vision.Disable();
+            Sight.Disable();
+            Fade.Update(store, player, null, null, deltaSeconds);
             Cutaway.Clear();
             Cutaway.StubHeight = tuning.CutawayStub;
             Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
@@ -72,12 +86,33 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         if (relabelled)
             stats.RelabelMs.Add((float)Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         var facing = store.Facing[i];
+        var sighted = false;
+        if (tuning.LineOfSight)
+        {
+            var visionStart = Stopwatch.GetTimestamp();
+            sighted = Vision.Update(world, store.X[i], store.Y[i], level, facing, Facing8.Dx(facing), Facing8.Dy(facing), Seen);
+            if (sighted)
+            {
+                stats.VisionMs.Add((float)Stopwatch.GetElapsedTime(visionStart).TotalMilliseconds);
+                var sightStart = Stopwatch.GetTimestamp();
+                Sight.Update(Vision, Seen);
+                stats.SightMs.Add((float)Stopwatch.GetElapsedTime(sightStart).TotalMilliseconds);
+                stats.VisionRecomputes = Vision.Recomputes;
+            }
+        }
+        else if (Vision.Enabled)
+        {
+            Vision.Disable();
+            Sight.Disable();
+            sighted = true;
+        }
+
         var refresh = false;
-        if (relabelled || x != _lastX || y != _lastY || level != _lastLevel || facing != _lastFacing || tuning.Cutaway != _lastCutaway || tuning.LevelCut != _lastLevelCut)
+        if (sighted || relabelled || x != _lastX || y != _lastY || level != _lastLevel || facing != _lastFacing || tuning.Cutaway != _lastCutaway || tuning.LevelCut != _lastLevelCut)
         {
             Visibility.Update(world, Structure, x, y, level);
             if (tuning.LevelCut)
-                View.Update(Structure, x, y, level);
+                View.Update(Structure, x, y, level, Vision);
             else
                 View.Disable();
             (_lastX, _lastY, _lastLevel, _lastFacing, _lastCutaway, _lastLevelCut) = (x, y, level, facing, tuning.Cutaway, tuning.LevelCut);
@@ -89,7 +124,7 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         {
             if (tuning.Cutaway)
             {
-                Cutaway.Update(world, Structure, x, y, level, Facing8.Dx(facing), Facing8.Dy(facing));
+                Cutaway.Update(world, Structure, x, y, level, Facing8.Dx(facing), Facing8.Dy(facing), Vision);
                 for (var b = 1; b <= Structure.BuildingCount; b++)
                 {
                     if (b != View.Own && View.IsCollapsed(b))
@@ -104,7 +139,7 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
 
         Cutaway.StubHeight = tuning.CutawayStub;
         Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
-        Visibility.View = View.Enabled ? View : null;
+        Fade.Update(store, player, Vision, View, deltaSeconds);
         return View;
     }
 

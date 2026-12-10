@@ -17,6 +17,8 @@ struct Sprite {
 };
 
 layout(std430, set = 0, binding = 0) readonly buffer Sprites { Sprite sprites[]; };
+// Line of sight per cell (Game.Render.SightWindow): 128x128 bytes packed four to a uint, 2 visible, 1 seen, 0 never seen.
+layout(std430, set = 0, binding = 2) readonly buffer Sight { uint sight[]; };
 
 layout(push_constant) uniform Push {
     vec2 origin;       // art pixel position of the viewport top-left
@@ -36,6 +38,9 @@ layout(push_constant) uniform Push {
     float holeLevel;              // the player's level
     float cursorX, cursorY;       // aim cursor, art pixels
     float cursorOn;               // 1 while aiming: a second hole at the cursor
+    float sightX, sightY;         // cell of the sight window's top-left, wrapped to 12 bits
+    float sightLevel;             // level the sight window is for
+    float sightOn;                // 1 when line of sight shading is on
 } pc;
 
 layout(location = 0) out vec3 vUv;
@@ -44,6 +49,15 @@ layout(location = 2) out vec3 vLight;
 layout(location = 3) out vec2 vArt;
 layout(location = 4) out float vOcc;
 layout(location = 7) out float vCursorOcc;
+layout(location = 8) out float vDesat;
+
+uint sightAt(int cx, int cy) {
+    int dx = (cx - int(pc.sightX)) & 4095;
+    int dy = (cy - int(pc.sightY)) & 4095;
+    if (dx >= 128 || dy >= 128) return 0u;
+    int index = dy * 128 + dx;
+    return (sight[index >> 2] >> uint((index & 3) * 8)) & 255u;
+}
 layout(location = 5) flat out vec2 vAnchor; // wall anchor (cell top corner), art pixels
 layout(location = 6) flat out uint vCut;    // SpriteInstance.Cut
 
@@ -86,6 +100,19 @@ void main() {
         vLight = min(sun * (sky + (1.0 - sky) * 0.35) + lamp + vec3(pc.ambR, pc.ambG, pc.ambB), vec3(1.0));
     } else {
         vLight = vec3(1.0);
+    }
+    // Line of sight on the player's level: cells seen before are dimmed and greyed, cells never seen nearly black. A wall also
+    // counts as visible from the cell across its edge (its other face), so a stub seen from inside the room stays lit.
+    vDesat = 0.0;
+    if (pc.sightOn > 0.5 && (s.cell >> 31) != 0u && int((s.cell >> 24) & 15u) == int(pc.sightLevel)) {
+        int cx = int(s.cell & 4095u);
+        int cy = int((s.cell >> 12) & 4095u);
+        uint edge = (s.cell >> 28) & 3u;
+        uint state = sightAt(cx, cy);
+        if (edge == 1u) state = max(state, sightAt(cx, cy - 1));
+        if (edge == 2u) state = max(state, sightAt(cx - 1, cy));
+        if (state == 1u) { vLight *= 0.45; vDesat = 0.8; }
+        else if (state == 0u) { vLight *= 0.08; vDesat = 1.0; }
     }
     // Levels below the player's are darker while the player is upstairs (Project Zomboid: light x0.85).
     if ((s.cell >> 31) != 0u && float((s.cell >> 24) & 15u) < pc.dimBelow) {

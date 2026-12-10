@@ -61,8 +61,11 @@ public struct SpriteInstance
         return anchorY + CUT_BASE_OFFSET + slope;
     }
 
-    /// <summary>Packs a world cell: x and y wrapped to 12 bits, level in bits 24..27, bit 31 marks it valid.</summary>
-    public static uint PackCell(int x, int y, int level) => (uint)x & 4095u | ((uint)y & 4095u) << 12 | ((uint)level & 15u) << 24 | 1u << 31;
+    /// <summary>
+    /// Packs a world cell: x and y wrapped to 12 bits, level in bits 24..27, the wall edge in bits 28..29 (0 none, 1 north, 2 west: the
+    /// line of sight shading then also looks at the cell across the edge), bit 31 marks it valid.
+    /// </summary>
+    public static uint PackCell(int x, int y, int level, int edge = 0) => (uint)x & 4095u | ((uint)y & 4095u) << 12 | ((uint)level & 15u) << 24 | ((uint)edge & 3u) << 28 | 1u << 31;
 
     /// <summary>Packs sRGB-encoded RGBA bytes the way <c>unpackUnorm4x8</c> reads them (R in the low byte).</summary>
     public static uint PackTint(byte r, byte g, byte b, byte a) => r | (uint)g << 8 | (uint)b << 16 | (uint)a << 24;

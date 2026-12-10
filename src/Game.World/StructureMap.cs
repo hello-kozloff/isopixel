@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Game.World;
 
 /// <summary>A building found by <see cref="StructureMap"/>: inclusive cell bounds, the highest level holding a tile, and its column count.</summary>
@@ -144,6 +146,7 @@ public sealed class StructureMap
         return false;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Label(WorldMap world, int originX, int originY, int level)
     {
         (OriginX, OriginY, Level) = (originX, originY, level);
@@ -187,6 +190,7 @@ public sealed class StructureMap
         LabelRooms(level);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void LabelBuildings()
     {
         var count = 0;
@@ -233,6 +237,7 @@ public sealed class StructureMap
     }
 
     /// <summary>Rooms: building cells with something above <paramref name="level"/>, flooded across edges without a wall.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void LabelRooms(int level)
     {
         var count = 0;

@@ -1,9 +1,8 @@
 namespace Game.World;
 
 /// <summary>
-/// Who sees what around the player. The player's room comes from a <see cref="StructureMap"/> (no radius limit, open and large
-/// rooms work). While the player stands in a room, entities that are inside other roofed spaces are hidden; outside, every
-/// entity under a roof is hidden. The walls in front of the room are cut by <see cref="Cutaway"/>.
+/// The room the player stands in, from a <see cref="StructureMap"/> (no radius limit, open and large rooms work), for the overlay and
+/// the stats. Who sees whom is <see cref="VisionField"/>; the walls in front of the room are cut by <see cref="Cutaway"/>.
 /// Pure CPU, no allocation after construction, deterministic.
 /// </summary>
 public sealed class Visibility
@@ -19,9 +18,6 @@ public sealed class Visibility
 
     /// <summary>True while the player stands in a room (same as <see cref="Inside"/>).</summary>
     public bool HasRoom => _inside;
-
-    /// <summary>Per-building level cut: entities on levels it hides are not visible either (null: no level cut).</summary>
-    public ViewCut? View { get; set; }
 
     /// <summary>False when there is no player to look through (free camera): everything is visible.</summary>
     public bool Enabled { get; private set; }
@@ -89,21 +85,6 @@ public sealed class Visibility
 
     /// <summary>True when the cell is part of the current room.</summary>
     public bool Contains(int x, int y) => HasRoom && _structure is not null && _structure.RoomAt(x, y) == _room;
-
-    /// <summary>
-    /// Whether an entity standing in this cell is seen from the player. Inside a room only that room and the open
-    /// air are visible; outside, anything under a roof is not. Everything is visible without a player.
-    /// </summary>
-    public bool CanSee(int x, int y, int level)
-    {
-        if (!Enabled || _world is null)
-            return true;
-        if (View is not null && !View.IsDrawn(x, y, level))
-            return false;
-        if (!_world.HasCeiling(x, y, level))
-            return true;
-        return _inside && level == Level && Contains(x, y);
-    }
 
     private void ClearRoom()
     {

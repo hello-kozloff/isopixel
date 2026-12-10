@@ -21,6 +21,7 @@ internal sealed class VisibilityPanel(VisibilityTuning tuning)
             Check("Hole around the player (O)"u8, tuning.Hole, v => tuning.Hole = v);
             Check("Wall cutaway"u8, tuning.Cutaway, v => tuning.Cutaway = v);
             Check("Hide levels above"u8, tuning.LevelCut, v => tuning.LevelCut = v);
+            Check("Line of sight"u8, tuning.LineOfSight, v => tuning.LineOfSight = v);
 
             ImGui.SeparatorText("Tuning"u8);
             Slide("Hole radius px"u8, tuning.HoleRadius, 32f, 320f, "%.0f"u8, v => tuning.HoleRadius = v);

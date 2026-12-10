@@ -463,7 +463,7 @@ public sealed class ChunkMeshCache
             Depth = IsoProjection.DepthKey(wx, wy, level, def.Layer),
             Tint = SpriteInstance.WHITE,
             Flags = flags,
-            Cell = SpriteInstance.PackCell(wx, wy, level),
+            Cell = SpriteInstance.PackCell(wx, wy, level, edge == 2 ? 2 : edge == 0 ? 0 : 1),
         };
     }
 }

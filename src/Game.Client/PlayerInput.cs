@@ -20,6 +20,9 @@ internal sealed class PlayerInput(GlfwWindow window)
 
     public (float X, float Y) Intent { get; private set; }
 
+    /// <summary>When set, replaces the keys as the movement intent (screen right, screen down), for scripted smoke runs.</summary>
+    public (float Right, float Down)? Scripted { get; set; }
+
     /// <summary>Space held: aiming (opens a hole at the cursor, pans the camera toward it).</summary>
     public bool Aim { get; private set; }
 
@@ -44,6 +47,8 @@ internal sealed class PlayerInput(GlfwWindow window)
 
         var right = (IsDown(GlfwKey.D) || IsDown(GlfwKey.Right) ? 1f : 0f) - (IsDown(GlfwKey.A) || IsDown(GlfwKey.Left) ? 1f : 0f);
         var down = (IsDown(GlfwKey.S) || IsDown(GlfwKey.Down) ? 1f : 0f) - (IsDown(GlfwKey.W) || IsDown(GlfwKey.Up) ? 1f : 0f);
+        if (Scripted is { } scripted)
+            (right, down) = scripted;
         // Screen right is world (+1, -1), screen down is world (+1, +1).
         Intent = (right + down, down - right);
     }

@@ -10,6 +10,7 @@ layout(location = 4) in float vOcc;  // 0..1: how much this sprite is an occlude
 layout(location = 5) flat in vec2 vAnchor; // wall anchor (cell top corner), art pixels
 layout(location = 6) flat in uint vCut;    // bits 0..7 stub height (255 whole), 8..9 axis (north, west, post), 10 rim
 layout(location = 7) in float vCursorOcc;  // 1 when the aim cursor's hole applies to this sprite
+layout(location = 8) in float vDesat;      // how much to grey out (cells out of sight)
 
 layout(push_constant) uniform Push {
     vec2 origin;
@@ -29,6 +30,9 @@ layout(push_constant) uniform Push {
     float holeLevel;
     float cursorX, cursorY;
     float cursorOn;
+    float sightX, sightY;
+    float sightLevel;
+    float sightOn;
 } pc;
 
 layout(location = 0) out vec4 outColor;
@@ -79,6 +83,7 @@ void main() {
         if (alpha <= (bayer[p.y * 4 + p.x] + 0.5) / 16.0) discard;
     }
     vec3 linear = texel.rgb * srgbToLinear(vTint.rgb) * vLight * shade;
+    linear = mix(linear, vec3(dot(linear, vec3(0.2126, 0.7152, 0.0722))), vDesat);
     // The swapchain is UNORM (ImGui draws gamma-space colors into it), so encode here. See ADR 0003.
     outColor = vec4(linearToSrgb(linear), 1.0);
 }

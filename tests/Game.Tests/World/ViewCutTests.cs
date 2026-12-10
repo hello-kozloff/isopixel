@@ -155,12 +155,9 @@ public sealed class ViewCutTests
     [Fact]
     public void EntitiesOnHiddenFloorsAreNotSeen()
     {
-        var (world, _, map, view) = At(19, 30, 0);
-        var visibility = new Visibility();
-        visibility.Update(world, map, 19, 30, 0);
-        visibility.View = view;
-        Assert.False(visibility.CanSee(19, 30, 1), "own first floor");
+        var (_, _, _, view) = At(19, 30, 0);
+        Assert.False(EntityFade.Sees(null, view, 19.5f, 30.5f, 1), "own first floor");
         var h = DemoTown.House(1);
-        Assert.True(visibility.CanSee(h.X + 1, h.Y + 1, h.Floors), "on the roof of a house behind");
+        Assert.True(EntityFade.Sees(null, view, h.X + 1.5f, h.Y + 1.5f, h.Floors), "on the roof of a house behind");
     }
 }

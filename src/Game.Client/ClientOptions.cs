@@ -11,10 +11,11 @@ namespace Game.Client;
 /// --hour H (start time of day, default 9), --day-seconds S (real seconds per day, default 600, 0 freezes time; hold T to run time fast),
 /// --edits N (N random tile edits per frame near the camera, to exercise chunk mesh rebuilds), --seed S (terrain seed), --zoom Z, --no-splash, --stock-imgui-platform (use Brutal's GlfwBackend.NewFrame, for comparison),
 /// --scenario NAME (a fixed viewpoint of Game.World.ViewScenarios in the demo town: no NPCs, no splash, zoom 2, frozen hour, fixed 1/120 s frame step),
-/// --capture PATH (write the scene of frame --capture-frame N, default 120, as PNG without the UI, print occlusion metrics, then quit).
+/// --capture PATH (write the scene of frame --capture-frame N, default 120, as PNG without the UI, print occlusion metrics, then quit),
+/// --walk (the player walks a scripted loop: up, right, down, left on screen, 1.5 s each, for smoke runs of the visibility and camera features).
 /// </summary>
 internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Stack, int Zoom, bool StockImGuiPlatform, bool Splash, bool Fly, int EditsPerFrame, uint Seed, int Entities, bool KeepChunks, bool Town, bool EntitySprites, int Spread, int StartX, int StartY, float Hour, float DaySeconds,
-    string? Scenario = null, string? CapturePath = null, int CaptureFrame = 120)
+    string? Scenario = null, string? CapturePath = null, int CaptureFrame = 120, bool Walk = false)
 {
     public static ClientOptions Parse(ReadOnlySpan<string> args)
     {
@@ -41,6 +42,7 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
         string? scenario = null;
         string? capturePath = null;
         var captureFrame = 120;
+        var walk = false;
 #if DEBUG
         var validation = true;
 #else
@@ -122,6 +124,9 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
                 case "--capture-frame" when i + 1 < args.Length:
                     captureFrame = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture));
                     break;
+                case "--walk":
+                    walk = true;
+                    break;
                 case "--no-splash":
                     splash = false;
                     break;
@@ -145,6 +150,6 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
         }
 
         return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, stack, zoom, stockPlatform, splash, fly, edits, seed, entities, keepChunks, town, entitySprites, spread, startX, startY, hour, daySeconds,
-            scenario, capturePath, captureFrame);
+            scenario, capturePath, captureFrame, walk);
     }
 }

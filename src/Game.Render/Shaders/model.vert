@@ -38,6 +38,7 @@ layout(push_constant) uniform Push {
 
 layout(location = 0) out vec3 vNormal;
 layout(location = 1) out vec4 vColor;
+layout(location = 2) out vec2 vArt; // art pixel position, for the dithered fade
 
 const float PX_PER_METER_HEIGHT = 39.1918;  // IsoProjection.MESH_HEIGHT_PX
 const float DEPTH_PER_METER = 2.0;          // depth keys per meter toward the camera, inside one entity
@@ -73,5 +74,6 @@ void main() {
     gl_Position = vec4(ndc, clamp((depth - pc.depthBias) * pc.depthScale, 0.0, 1.0), 1.0);
 
     vNormal = rn;
+    vArt = pos;
     vColor = unpackUnorm4x8(v.color) * unpackUnorm4x8(inst.tint);
 }

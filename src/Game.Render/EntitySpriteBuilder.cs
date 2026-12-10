@@ -1,6 +1,5 @@
 using Game.Core.Iso;
 using Game.Sim;
-using Game.World;
 
 namespace Game.Render;
 
@@ -33,12 +32,12 @@ public sealed class EntitySpriteBuilder
     public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total) =>
         Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, null, out total);
 
-    /// <summary>As the other overload; entities the player cannot see (see <see cref="Visibility.CanSee"/>) are skipped.</summary>
-    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, out int total) =>
-        Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, visibility, null, out total);
+    /// <summary>As the other overload; entities are faded by <paramref name="fade"/> (skipped at 0, dithered in between).</summary>
+    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, EntityFade? fade, out int total) =>
+        Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, fade, null, out total);
 
     /// <summary>As the other overloads; entities are lit by <paramref name="light"/> (unlit when null).</summary>
-    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, EntityLight? light, out int total)
+    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, EntityFade? fade, EntityLight? light, out int total)
     {
         var s = _store;
         var count = 0;
@@ -51,7 +50,8 @@ public sealed class EntitySpriteBuilder
             var x = s.PrevX[i] + (s.X[i] - s.PrevX[i]) * alpha;
             var y = s.PrevY[i] + (s.Y[i] - s.PrevY[i]) * alpha;
             var level = s.Level[i];
-            if (level > maxLevel || (visibility is not null && !visibility.CanSee((int)MathF.Floor(x), (int)MathF.Floor(y), level)))
+            var opacity = fade?.Alpha(i) ?? 1f;
+            if (level > maxLevel || opacity <= 0f)
                 continue;
             var (sx, sy) = IsoProjection.ToScreen(x, y, level + s.Lift[i]);
             var clip = s.Clip[i];
@@ -81,7 +81,7 @@ public sealed class EntitySpriteBuilder
                 Layer = region.Page,
                 // Order by the tile the entity stands in (blocks of that diagonal are not in front of it), refined inside the tile.
                 Depth = IsoProjection.EntityDepthKey(x, y, level),
-                Tint = SpriteInstance.WHITE,
+                Tint = opacity >= 1f ? SpriteInstance.WHITE : SpriteInstance.PackTint(255, 255, 255, (byte)(opacity * 255f)),
                 Flags = light?.SpriteFlags(x, y, level) ?? 0u,
             };
         }

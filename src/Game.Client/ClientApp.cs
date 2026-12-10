@@ -200,6 +200,8 @@ internal static class ClientApp
             worldStats.Hour = dayClock.Hour;
             controller.KeyPan = !playerInput.Follow || stress;
             controller.Update(camera, deltaSeconds);
+            if (options.Walk)
+                playerInput.Scripted = WalkStep(Stopwatch.GetElapsedTime(runStart).TotalSeconds);
             if (!stress)
                 driver.Advance(deltaSeconds, camera);
             if (options.Fly)
@@ -237,17 +239,17 @@ internal static class ClientApp
                 int entityTotal;
                 if (options.EntitySprites)
                 {
-                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, entityLight, out entityTotal);
+                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, driver.Fade, entityLight, out entityTotal);
                 }
                 else
                 {
                     var modelInstances = renderer.Models!.Begin(renderer.FrameSlot);
-                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, entityLight, out entityTotal);
+                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, driver.Fade, entityLight, out entityTotal);
                     renderer.Models.SetCount(modelCount);
                 }
 
                 inventoryControls.Update();
-                written += itemSprites.Build(instances[written..], originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, entityLight, out var itemTotal);
+                written += itemSprites.Build(instances[written..], originX, originY, visibleWidth, visibleHeight, viewLevel, driver.Fade, entityLight, out var itemTotal);
                 entityTotal += itemTotal;
                 total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
@@ -263,11 +265,12 @@ internal static class ClientApp
                 {
                     renderer.RequestCapture();
                     auditSprites = instances[..Math.Min(written, instances.Length)].ToArray();
-                    auditLine = Audit(auditSprites, masks, personMask, sim, player, visibility, view.Occluder, meshes.LastHidden, viewCut, options.Scenario ?? "-");
+                    auditLine = Audit(auditSprites, masks, personMask, sim, player, driver.Vision, view.Occluder, meshes.LastHidden, viewCut, options.Scenario ?? "-");
                 }
             }
 
             renderer.Sprites.SetCount(written);
+            renderer.Sprites.SetSight(renderer.FrameSlot, stress ? null : driver.Sight);
             stats.SpritesDrawn = written;
             stats.SpritesTotal = total;
             var sceneMs = Stopwatch.GetElapsedTime(sceneStart).TotalMilliseconds;
@@ -315,7 +318,7 @@ internal static class ClientApp
     /// Occlusion metrics of a captured frame (see <see cref="OcclusionAudit"/>): the player's visible share with and without the hole,
     /// the average of probe people standing around the player (0 for a probe the visibility rules would not draw), cut and hidden sprites.
     /// </summary>
-    private static string Audit(SpriteInstance[] sprites, SpriteMasks masks, SpriteMask person, EntitySimulation sim, EntityId player, Visibility visibility, PlayerOccluder? hole, int hidden, ViewCut viewCut, string name)
+    private static string Audit(SpriteInstance[] sprites, SpriteMasks masks, SpriteMask person, EntitySimulation sim, EntityId player, VisionField vision, PlayerOccluder? hole, int hidden, ViewCut viewCut, string name)
     {
         var store = sim.Store;
         if (!store.IsAlive(player))
@@ -338,7 +341,7 @@ internal static class ClientApp
                 if ((dx == 0 && dy == 0) || !sim.Standable(cx, cy, level) || sim.IsBlocked(cx + 0.5f, cy + 0.5f, level))
                     continue;
                 probes++;
-                if (visibility.CanSee(cx, cy, level))
+                if (EntityFade.Sees(vision, viewCut, cx + 0.5f, cy + 0.5f, level))
                     probeSum += OcclusionAudit.VisibleFraction(sprites, masks, Silhouette.At(cx + 0.5f, cy + 0.5f, level, level, person), hole);
             }
         }
@@ -451,6 +454,15 @@ internal static class ClientApp
         }
     }
 
+    /// <summary>The --walk loop: up, right, down, left on screen, 1.5 s each (screen right, screen down).</summary>
+    private static (float Right, float Down) WalkStep(double seconds) => ((int)(seconds / 1.5) & 3) switch
+    {
+        0 => (0f, -1f),
+        1 => (1f, 0f),
+        2 => (0f, 1f),
+        _ => (-1f, 0f),
+    };
+
     private static void DriveSmokeRun(ClientOptions options, GlfwWindow window, int frames)
     {
         if (options.SmokeResize && frames == options.SmokeFrames / 2)
@@ -479,6 +491,7 @@ internal static class ClientApp
             report.AppendLine(c, $"world: {worldStats.LoadedChunks} chunks loaded, {worldStats.GeneratedChunks} generated, {worldStats.EvictedChunks} evicted, generate ms/batch avg {worldStats.GenerateMs.Average():F3} max {worldStats.GenerateMs.Max():F3}");
             report.AppendLine(c, $"entities: {worldStats.Entities}, tick ms avg {worldStats.TickMs.Average():F3} p99 {worldStats.TickMs.Percentile(0.99f):F3} max {worldStats.TickMs.Max():F3} ({EntitySimulation.TICK_RATE} Hz, budget {1000f / EntitySimulation.TICK_RATE:F0} ms)");
             report.AppendLine(c, $"  collect ms avg {worldStats.CollectMs.Average():F3} max {worldStats.CollectMs.Max():F3}, visibility ms avg {worldStats.VisibilityMs.Average():F3} max {worldStats.VisibilityMs.Max():F3}");
+            report.AppendLine(c, $"  vision recomputes: {worldStats.VisionRecomputes} over the run, ms avg {worldStats.VisionMs.Average():F3} p50 {worldStats.VisionMs.Percentile(0.5f):F3} max {worldStats.VisionMs.Max():F3}, sight window ms avg {worldStats.SightMs.Average():F3} p50 {worldStats.SightMs.Percentile(0.5f):F3} max {worldStats.SightMs.Max():F3}");
             report.AppendLine(c, $"  structure relabels: {worldStats.RelabelMs.Count} in window, ms avg {worldStats.RelabelMs.Average():F3} max {worldStats.RelabelMs.Max():F3}");
             report.AppendLine(c, $"  meshes: {worldStats.MeshCount} cached, {worldStats.MeshBytes / 1024} KiB, rebuilds {worldStats.TotalRebuilds} total, edits {worldStats.Edits}");
         }

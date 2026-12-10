@@ -77,24 +77,6 @@ public sealed class VisibilityTests
     }
 
     [Fact]
-    public void InsideSeesOnlyItsRoomAndOutsideSeesNothingUnderRoofs()
-    {
-        var (world, _) = House();
-        var room = new Visibility();
-        room.Update(world, 12, 11, 0);
-        Assert.True(room.CanSee(13, 12, 0));
-        Assert.True(room.CanSee(20, 20, 0), "open air");
-
-        room.Update(world, 20, 20, 0);
-        Assert.False(room.Inside);
-        Assert.True(room.CanSee(20, 21, 0));
-        Assert.False(room.CanSee(13, 12, 0), "inside a house, seen from outside");
-
-        room.Disable();
-        Assert.True(room.CanSee(13, 12, 0), "free camera sees everything");
-    }
-
-    [Fact]
     public void ARoomWithOutsideCellsBeyondAnOpenWallStaysARoomWithoutThem()
     {
         var (world, _) = House();
@@ -121,26 +103,31 @@ public sealed class VisibilityTests
         Assert.True(room.Inside);
         Assert.True(room.Enabled);
         Assert.Equal(31 * 31 - 20, room.CellCount); // everything under the roof except the walled 5x4 room
-        Assert.True(room.CanSee(28, 28, 0), "far corner of the same hall");
-        Assert.False(room.CanSee(12, 11, 0), "the walled room inside the hall");
+        Assert.True(room.Contains(28, 28), "far corner of the same hall");
+        Assert.False(room.Contains(12, 11), "the walled room inside the hall");
     }
 
     [Fact]
-    public void EntityBuilderSkipsWhatThePlayerCannotSee()
+    public void EntityBuilderSkipsWhatThePlayerCannotSeeAfterTheFade()
     {
         var (world, tiles) = House();
         var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), new EntityStore(8), 1);
-        sim.SpawnNear(EntityKind.Player, 12.5f, 11.5f, 0);
+        var player = sim.SpawnNear(EntityKind.Player, 12.5f, 11.5f, 0);
         sim.SpawnNear(EntityKind.Player, 20.5f, 20.5f, 0);
         var region = new SpriteRegion(0, 0, 0, 1, 1, 16, 40);
         var builder = new EntitySpriteBuilder(sim.Store, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), [[region], [region]]);
         var output = new SpriteInstance[4];
         Assert.Equal(2, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, out _));
 
-        var room = new Visibility();
-        room.Update(world, 20, 20, 0);
-        Assert.Equal(1, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, room, out _));
-        room.Update(world, 12, 11, 0);
-        Assert.Equal(2, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, room, out _));
+        // Inside the walled room the other one (outside, behind walls) is out of sight: it fades to nothing in 0.3 s.
+        var vision = new VisionField(tiles);
+        vision.Update(world, 12.5f, 11.5f, 0, 1, 1, 1, null);
+        var fade = new EntityFade(8);
+        fade.ShowAll();
+        fade.Update(sim.Store, player, vision, null, 0.15f);
+        Assert.Equal(2, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, fade, null, out _));
+        Assert.InRange(output[1].Tint >> 24, 1u, 254u);
+        fade.Update(sim.Store, player, vision, null, 0.15f);
+        Assert.Equal(1, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, fade, null, out _));
     }
 }
