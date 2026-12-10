@@ -27,6 +27,8 @@ internal sealed class VisibilityPanel(VisibilityTuning tuning)
             Slide("Hole radius px"u8, tuning.HoleRadius, 32f, 320f, "%.0f"u8, v => tuning.HoleRadius = v);
             Slide("Hole core alpha"u8, tuning.HoleMinAlpha, 0f, 1f, "%.2f"u8, v => tuning.HoleMinAlpha = v);
             Slide("Stub px"u8, tuning.CutawayStub, 0f, 48f, "%.0f"u8, v => tuning.CutawayStub = v);
+            Slide("Camera spring 1/s"u8, tuning.CameraFrequency, 2f, 40f, "%.1f"u8, v => tuning.CameraFrequency = v);
+            Slide("Look-ahead s"u8, tuning.LookAheadSeconds, 0f, 1f, "%.2f"u8, v => tuning.LookAheadSeconds = v);
             Slide("Cutaway seconds"u8, tuning.CutawaySeconds, 0.02f, 1f, "%.2f"u8, v => tuning.CutawaySeconds = v);
 
             ImGui.SeparatorText("Overlays"u8);

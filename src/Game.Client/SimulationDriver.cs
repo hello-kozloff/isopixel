@@ -15,7 +15,6 @@ namespace Game.Client;
 internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, PlayerInput input, WorldStats stats, VisibilityTuning tuning, TileRegistry tiles)
 {
     private const int MAX_TICKS_PER_FRAME = 5;
-    private const float FOLLOW_RATE = 12f;
     private const float PLAYER_CHEST_HEIGHT = 20f;
 
     private float _accumulator;
@@ -155,7 +154,14 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         return PlayerOccluder.At(x, y, store.Level[i] + store.Lift[i], store.Level[i]) with { HoleRadius = tuning.HoleRadius, CoreAlpha = tuning.HoleMinAlpha };
     }
 
-    public void Advance(float deltaSeconds, IsoCamera camera)
+    /// <summary>Follow camera: spring, look-ahead and aim pan.</summary>
+    public CameraRig Rig { get; } = new();
+
+    /// <summary>
+    /// Steps the simulation, then the follow camera toward the player's chest plus the look-ahead along the walking direction and,
+    /// while aiming, the pan toward the cursor (<paramref name="aimX"/>, <paramref name="aimY"/>: device pixels from the screen centre).
+    /// </summary>
+    public void Advance(float deltaSeconds, IsoCamera camera, float aimX = 0f, float aimY = 0f, int viewportWidth = 0, int viewportHeight = 0)
     {
         input.Update();
         _accumulator += deltaSeconds;
@@ -185,9 +191,14 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
             var x = store.PrevX[i] + (store.X[i] - store.PrevX[i]) * Alpha;
             var y = store.PrevY[i] + (store.Y[i] - store.PrevY[i]) * Alpha;
             var (tx, ty) = IsoProjection.ToScreen(x, y, store.Level[i] + store.Lift[i]);
-            var k = 1f - MathF.Exp(-FOLLOW_RATE * deltaSeconds);
-            camera.CenterX += (tx - camera.CenterX) * k;
-            camera.CenterY += (ty - PLAYER_CHEST_HEIGHT - camera.CenterY) * k;
+            // Walking velocity on screen (art px/s) from the last tick.
+            var vx = (store.X[i] - store.PrevX[i]) / EntitySimulation.TICK_SECONDS;
+            var vy = (store.Y[i] - store.PrevY[i]) / EntitySimulation.TICK_SECONDS;
+            Rig.Frequency = tuning.CameraFrequency;
+            Rig.LookAheadSeconds = tuning.LookAheadSeconds;
+            var (lx, ly) = Rig.LookAhead((vx - vy) * (IsoProjection.TILE_WIDTH / 2f), (vx + vy) * (IsoProjection.TILE_HEIGHT / 2f));
+            var (px, py) = input.Aim && viewportWidth > 0 ? CameraRig.AimPan(aimX, aimY, viewportWidth, viewportHeight) : (0f, 0f);
+            Rig.Step(camera, tx + lx + px / camera.Zoom, ty - PLAYER_CHEST_HEIGHT + ly + py / camera.Zoom, deltaSeconds);
         }
     }
 }

@@ -203,7 +203,10 @@ internal static class ClientApp
             if (options.Walk)
                 playerInput.Scripted = WalkStep(Stopwatch.GetElapsedTime(runStart).TotalSeconds);
             if (!stress)
-                driver.Advance(deltaSeconds, camera);
+            {
+                var mouse = ImGui.GetIO().MousePos;
+                driver.Advance(deltaSeconds, camera, mouse.X * window.ContentScale.X - framebuffer.X * 0.5f, mouse.Y * window.ContentScale.Y - framebuffer.Y * 0.5f, framebuffer.X, framebuffer.Y);
+            }
             if (options.Fly)
                 FlyCamera(camera, deltaSeconds);
             var (originX, originY) = camera.SnappedOrigin(framebuffer.X, framebuffer.Y);

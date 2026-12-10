@@ -29,6 +29,12 @@ public sealed class VisibilityTuning
     /// <summary>Hide levels above the player where they would cover them.</summary>
     public bool LevelCut { get; set; } = true;
 
+    /// <summary>Follow camera spring rate, 1/s (Game.Core.Iso.CameraRig).</summary>
+    public float CameraFrequency { get; set; } = 14f;
+
+    /// <summary>Seconds of walking the camera leads by (capped at 64 art px).</summary>
+    public float LookAheadSeconds { get; set; } = 0.35f;
+
     // Debug overlays drawn over the scene by the client.
     public bool ShowRoom { get; set; }
 }
