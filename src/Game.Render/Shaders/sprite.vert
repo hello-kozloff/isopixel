@@ -10,6 +10,10 @@ struct Sprite {
     float depth;   // IsoProjection.DepthKey
     uint tint;     // RGBA8, sRGB encoded
     uint flags;
+    uint cut;      // bits 0..7 stub height (255 whole), 8..9 wall axis, 10 rim
+    uint cell;     // x, y wrapped to 12 bits, level in 24..27, bit 31 valid
+    uint reserved0;
+    uint reserved1;
 };
 
 layout(std430, set = 0, binding = 0) readonly buffer Sprites { Sprite sprites[]; };
