@@ -19,6 +19,8 @@ internal sealed class WorldStats
 
     public float CutawayFade { get; set; }
 
+    public float Hour { get; set; }
+
     public int TicksThisFrame { get; set; }
 
     public bool Follow { get; set; }

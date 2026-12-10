@@ -47,7 +47,11 @@ public sealed class ModelInstanceBuilder
         Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, null, out total);
 
     /// <summary>As the other overload; entities the player cannot see (see <see cref="Visibility.CanSee"/>) are skipped.</summary>
-    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, out int total)
+    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, out int total) =>
+        Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, visibility, null, out total);
+
+    /// <summary>As the other overloads; entities are lit by <paramref name="light"/> (unlit when null).</summary>
+    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, EntityLight? light, out int total)
     {
         var s = _store;
         var count = 0;
@@ -87,7 +91,7 @@ public sealed class ModelInstanceBuilder
                 FrameA = (uint)frameA,
                 FrameB = (uint)frameB,
                 Blend = blend,
-                Tint = SpriteInstance.WHITE,
+                Tint = light?.ModelTint(x, y, level) ?? SpriteInstance.WHITE,
             };
         }
 

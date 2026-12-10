@@ -4,6 +4,7 @@ layout(set = 0, binding = 1) uniform sampler2DArray uAtlas; // R8G8B8A8_SRGB: sa
 
 layout(location = 0) in vec3 vUv;
 layout(location = 1) in vec4 vTint; // sRGB encoded
+layout(location = 2) in vec3 vLight; // linear light multiplier
 
 layout(location = 0) out vec4 outColor;
 
@@ -25,7 +26,7 @@ void main() {
         ivec2 p = ivec2(gl_FragCoord.xy) & 3;
         if (vTint.a <= (bayer[p.y * 4 + p.x] + 0.5) / 16.0) discard;
     }
-    vec3 linear = texel.rgb * srgbToLinear(vTint.rgb);
+    vec3 linear = texel.rgb * srgbToLinear(vTint.rgb) * vLight;
     // The swapchain is UNORM (ImGui draws gamma-space colors into it), so encode here. See ADR 0003.
     outColor = vec4(linearToSrgb(linear), 1.0);
 }

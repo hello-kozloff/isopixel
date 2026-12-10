@@ -8,7 +8,7 @@ namespace Game.Client;
 /// <summary>
 /// Debug editing: right mouse places the brush under the cursor, Shift + right mouse clears it. Keys 1..9 pick a tile,
 /// Q and E step through all tiles, [ and ] change the edit level (0..7). A wall brush goes on the cell edge nearest the
-/// cursor (north or west); any other brush fills the cell. Ignores the mouse while ImGui wants it.
+/// cursor (north or west); any other brush fills the cell. L toggles a warm lamp on the cell under the cursor. Ignores the mouse while ImGui wants it.
 /// </summary>
 internal sealed class WorldEditor(GlfwWindow window, WorldMap world, TileRegistry tiles, WorldStats stats)
 {
@@ -16,6 +16,7 @@ internal sealed class WorldEditor(GlfwWindow window, WorldMap world, TileRegistr
     private int _level;
     private bool _bracketsDown;
     private bool _cycleDown;
+    private bool _lampDown;
 
     public void Update(IsoCamera camera)
     {
@@ -54,6 +55,11 @@ internal sealed class WorldEditor(GlfwWindow window, WorldMap world, TileRegistr
             if (changed)
                 stats.Edits++;
         }
+
+        var lamp = IsDown(GlfwKey.L) && !ImGui.GetIO().WantCaptureKeyboard;
+        if (lamp && !_lampDown && world.ToggleLight(tileX, tileY, _level, 255, 190, 110, 8))
+            stats.Edits++;
+        _lampDown = lamp;
 
         stats.SelectedTile = tiles[_selected].Name;
         stats.EditLevel = _level;

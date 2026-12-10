@@ -15,6 +15,7 @@ public sealed class ChunkMeshCache
         public SpriteInstance[] Instances = [];
         public int Count;
         public int Version = -1;
+        public int LightStamp;
         public readonly int[] LevelEnd = new int[Chunk.LEVELS];
 
         /// <summary>Per instance: local x | local y &lt;&lt; 5 | edge &lt;&lt; 10 (0 cell, 1 north wall, 2 west wall), so the cutaway can find walls.</summary>
@@ -26,6 +27,9 @@ public sealed class ChunkMeshCache
     private readonly SpriteRegion[] _westRegions;
     private readonly Dictionary<ChunkCoord, Mesh> _meshes = [];
     private readonly List<ChunkCoord> _stale = [];
+    private readonly LightField _light;
+    private readonly uint[] _lamp = new uint[Chunk.VOLUME];
+    private readonly int[] _top = new int[Chunk.AREA];
 
     /// <param name="tiles">Tile definitions (sprite offset and layer).</param>
     /// <param name="regions">Atlas region per tile id; index 0 is unused. Length must be Count + 1.</param>
@@ -37,6 +41,7 @@ public sealed class ChunkMeshCache
         _tiles = tiles;
         _regions = regions;
         _westRegions = westRegions;
+        _light = new LightField(tiles);
     }
 
     /// <summary>Chunk meshes rebuilt since the last <see cref="ResetFrameStats"/>.</summary>
@@ -80,7 +85,7 @@ public sealed class ChunkMeshCache
             if (chunk.HighestLevel < 0 || !Touches(chunk, originX, originY, visibleWidth, visibleHeight))
                 continue;
 
-            var mesh = GetMesh(chunk);
+            var mesh = GetMesh(world, chunk);
             var visible = mesh.LevelEnd[Math.Clamp(maxLevel, 0, Chunk.LEVELS - 1)];
             total += visible;
             var room = output.Length - written;
@@ -155,7 +160,7 @@ public sealed class ChunkMeshCache
         return maxX >= originX && minX <= originX + width && maxY >= originY && minY <= originY + height;
     }
 
-    private Mesh GetMesh(Chunk chunk)
+    private Mesh GetMesh(WorldMap world, Chunk chunk)
     {
         if (!_meshes.TryGetValue(chunk.Coord, out var mesh))
         {
@@ -163,9 +168,11 @@ public sealed class ChunkMeshCache
             _meshes.Add(chunk.Coord, mesh);
         }
 
-        if (mesh.Version != chunk.Version)
+        var lightStamp = LightField.Stamp(world, chunk.Coord, out var lit);
+        if (mesh.Version != chunk.Version || mesh.LightStamp != lightStamp)
         {
-            Rebuild(chunk, mesh);
+            Rebuild(world, chunk, mesh, lit);
+            mesh.LightStamp = lightStamp;
             Rebuilds++;
             TotalRebuilds++;
         }
@@ -173,8 +180,21 @@ public sealed class ChunkMeshCache
         return mesh;
     }
 
-    private void Rebuild(Chunk chunk, Mesh mesh)
+    private void Rebuild(WorldMap world, Chunk chunk, Mesh mesh, bool lit)
     {
+        var lamp = lit && _light.Compute(world, chunk, _lamp);
+        for (var i = 0; i < Chunk.AREA; i++)
+        {
+            var top = -1;
+            for (var level = Chunk.LEVELS - 1; level >= 0 && top < 0; level--)
+            {
+                if (chunk.Tiles[Chunk.Index(i & Chunk.MASK, i >> Chunk.SHIFT, level)] != TileRegistry.EMPTY)
+                    top = level;
+            }
+
+            _top[i] = top;
+        }
+
         var tiles = chunk.Tiles;
         var wallNorth = chunk.WallNorth;
         var wallWest = chunk.WallWest;
@@ -211,12 +231,14 @@ public sealed class ChunkMeshCache
                         var wx = originX + lx;
                         var wy = originY + ly;
                         var id = tiles[index];
+                        // Sky is open when nothing is above this cell in its column; lamps come from the light field.
+                        var flags = SpriteInstance.PackLight(level >= _top[ly << Chunk.SHIFT | lx] ? 127u : 0u, lamp ? _lamp[index] : 0u);
                         if (id != TileRegistry.EMPTY)
-                            Emit(output, mesh.Cell, ref written, id, _regions[id], wx, wy, level, lx, ly, 0);
+                            Emit(output, mesh.Cell, ref written, id, _regions[id], wx, wy, level, lx, ly, 0, flags);
                         if (wallNorth is not null && wallNorth[index] != TileRegistry.EMPTY)
-                            Emit(output, mesh.Cell, ref written, wallNorth[index], _regions[wallNorth[index]], wx, wy, level, lx, ly, 1);
+                            Emit(output, mesh.Cell, ref written, wallNorth[index], _regions[wallNorth[index]], wx, wy, level, lx, ly, 1, flags);
                         if (wallWest is not null && wallWest[index] != TileRegistry.EMPTY)
-                            Emit(output, mesh.Cell, ref written, wallWest[index], _westRegions[wallWest[index]], wx, wy, level, lx, ly, 2);
+                            Emit(output, mesh.Cell, ref written, wallWest[index], _westRegions[wallWest[index]], wx, wy, level, lx, ly, 2, flags);
                     }
                 }
             }
@@ -228,7 +250,7 @@ public sealed class ChunkMeshCache
         mesh.Version = chunk.Version;
     }
 
-    private void Emit(SpriteInstance[] output, ushort[] cells, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level, int lx, int ly, int edge)
+    private void Emit(SpriteInstance[] output, ushort[] cells, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level, int lx, int ly, int edge, uint flags)
     {
         cells[written] = (ushort)(lx | ly << Chunk.SHIFT | edge << 10);
         var def = _tiles[id];
@@ -246,6 +268,7 @@ public sealed class ChunkMeshCache
             Layer = region.Page,
             Depth = IsoProjection.DepthKey(wx, wy, level, def.Layer),
             Tint = SpriteInstance.WHITE,
+            Flags = flags,
         };
     }
 }

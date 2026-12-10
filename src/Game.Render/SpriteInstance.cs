@@ -28,4 +28,10 @@ public struct SpriteInstance
     public static uint PackTint(byte r, byte g, byte b, byte a) => r | (uint)g << 8 | (uint)b << 16 | (uint)a << 24;
 
     public const uint WHITE = 0xFFFFFFFF;
+
+    /// <summary>Flags value 0 draws the sprite unlit (full bright). Lit sprites set this bit, see <see cref="PackLight"/>.</summary>
+    public const uint LIT = 0x80;
+
+    /// <summary>Packs light for the sprite shader: sky openness 0..127 in bits 0..6, the lit bit, then lamp R, G, B in bytes 1..3.</summary>
+    public static uint PackLight(uint sky127, uint lampPacked) => LIT | sky127 | lampPacked;
 }

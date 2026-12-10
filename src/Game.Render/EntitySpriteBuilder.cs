@@ -34,7 +34,11 @@ public sealed class EntitySpriteBuilder
         Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, null, out total);
 
     /// <summary>As the other overload; entities the player cannot see (see <see cref="Visibility.CanSee"/>) are skipped.</summary>
-    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, out int total)
+    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, out int total) =>
+        Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, visibility, null, out total);
+
+    /// <summary>As the other overloads; entities are lit by <paramref name="light"/> (unlit when null).</summary>
+    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, EntityLight? light, out int total)
     {
         var s = _store;
         var count = 0;
@@ -78,6 +82,7 @@ public sealed class EntitySpriteBuilder
                 // Order by the tile the entity stands in (blocks of that diagonal are not in front of it), refined inside the tile.
                 Depth = IsoProjection.DepthKey(tileX, tileY, level, DEPTH_LAYER) + (x - tileX + y - tileY) * DEPTH_SUBTILE,
                 Tint = SpriteInstance.WHITE,
+                Flags = light?.SpriteFlags(x, y, level) ?? 0u,
             };
         }
 

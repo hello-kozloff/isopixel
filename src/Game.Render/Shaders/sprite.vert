@@ -20,10 +20,13 @@ layout(push_constant) uniform Push {
     float zoom;        // device pixels per art pixel
     float depthScale;  // 1 / IsoProjection.DEPTH_RANGE
     float depthBias;   // subtracted from every depth key (IsoProjection.DepthBiasAround)
+    float sunR, sunG, sunB;       // linear sun colour (DayCycle)
+    float ambR, ambG, ambB;       // linear ambient floor
 } pc;
 
 layout(location = 0) out vec3 vUv;
 layout(location = 1) out vec4 vTint;
+layout(location = 2) out vec3 vLight;
 
 void main() {
     Sprite s = sprites[gl_InstanceIndex];
@@ -37,4 +40,14 @@ void main() {
     gl_Position = vec4(ndc, clamp((s.depth - pc.depthBias) * pc.depthScale, 0.0, 1.0), 1.0);
     vUv = vec3(mix(s.uv.xy, s.uv.zw, c), s.layer);
     vTint = unpackUnorm4x8(s.tint);
+    // flags: bit 7 lit, bits 0..6 sky openness, bytes 1..3 lamp light. Flags 0 = unlit.
+    if ((s.flags & 0x80u) != 0u) {
+        float sky = float(s.flags & 0x7Fu) / 127.0;
+        vec3 lamp = vec3(float((s.flags >> 8) & 255u), float((s.flags >> 16) & 255u), float((s.flags >> 24) & 255u)) / 255.0;
+        vec3 sun = vec3(pc.sunR, pc.sunG, pc.sunB);
+        // Daylight reaches covered cells at 35 percent (windows, open doors); lamps add on top.
+        vLight = min(sun * (sky + (1.0 - sky) * 0.35) + lamp + vec3(pc.ambR, pc.ambG, pc.ambB), vec3(1.0));
+    } else {
+        vLight = vec3(1.0);
+    }
 }

@@ -96,6 +96,8 @@ internal static class ClientApp
             player = SpawnEntities(world, sim, options.Entities, options.Seed, options.Spread, options.StartX, options.StartY);
         }
 
+        var dayClock = new DayClock(window, options.Hour, options.DaySeconds);
+        var entityLight = new EntityLight(world);
         var driver = new SimulationDriver(sim, player, playerInput, worldStats);
         var camera = new IsoCamera();
         var (centerX, centerY) = stress
@@ -155,6 +157,9 @@ internal static class ClientApp
 
             var sceneStart = Stopwatch.GetTimestamp();
             var deltaSeconds = (float)Math.Min(period, 100.0) / 1000f;
+            dayClock.Update(deltaSeconds);
+            entityLight.Sun = dayClock.Light;
+            worldStats.Hour = dayClock.Hour;
             controller.KeyPan = !playerInput.Follow || stress;
             controller.Update(camera, deltaSeconds);
             if (!stress)
@@ -188,18 +193,18 @@ internal static class ClientApp
                 int entityTotal;
                 if (options.EntitySprites)
                 {
-                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, out entityTotal);
+                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, entityLight, out entityTotal);
                 }
                 else
                 {
                     var modelInstances = renderer.Models!.Begin(renderer.FrameSlot);
-                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, out entityTotal);
+                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, entityLight, out entityTotal);
                     renderer.Models.SetCount(modelCount);
                 }
 
                 total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
-                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY) };
+                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light };
                 worldStats.LoadedChunks = world.ChunkCount;
                 worldStats.MeshCount = meshes.MeshCount;
                 if (frames % 30 == 0)

@@ -50,6 +50,7 @@ internal sealed class DebugOverlay(GpuInfo gpu, bool validation)
                 ImGui.Text($"WASD moves the player, F toggles camera follow (now {(world.Follow ? "on" : "off")})");
                 var viewLevel = world.ViewLevel >= Game.World.Chunk.LEVELS - 1 ? "all" : world.ViewLevel.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 ImGui.Text($"View level {viewLevel} (upper floors hide while you are under a roof)");
+                ImGui.Text($"Time {world.Hour:F1} h (hold T to run time), L places a lamp");
                 ImGui.Text($"Room {world.RoomCells} cells, cutaway {world.CutawayFade:F2}");
                 ImGui.Text("RMB place, Shift+RMB clear, 1-9 or Q/E brush, [ ] level"u8);
             }

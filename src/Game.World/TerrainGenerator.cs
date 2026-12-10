@@ -82,7 +82,10 @@ public sealed class TerrainGenerator : ITerrainGenerator
             {
                 var house = HouseOf(lotX, lotY);
                 if (house.Present)
+                {
                     Build(chunk, house);
+                    AddLamps(chunk, house);
+                }
             }
         }
     }
@@ -152,6 +155,17 @@ public sealed class TerrainGenerator : ITerrainGenerator
                 }
             }
         }
+    }
+
+    /// <summary>One warm lamp in the middle of every storey of the house, when that cell is in this chunk.</summary>
+    private static void AddLamps(Chunk chunk, House house)
+    {
+        var x = house.X + house.Width / 2;
+        var y = house.Y + house.Depth / 2;
+        if (ChunkCoord.OfTile(x, y) != chunk.Coord)
+            return;
+        for (var level = 0; level < house.Floors; level++)
+            chunk.AddLight(new LightSource(x, y, level, 255, 190, 110, 8));
     }
 
     private static int FloorDiv(int value, int divisor) => value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);

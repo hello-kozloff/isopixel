@@ -66,6 +66,18 @@ public sealed class WorldMap(ITerrainGenerator generator)
         return chunk.SetWall(edge, x & Chunk.MASK, y & Chunk.MASK, level, wall);
     }
 
+    /// <summary>Toggles a lamp on a cell: removes the lights there, or adds one of the given colour. Returns true when one was added.</summary>
+    public bool ToggleLight(int x, int y, int level, byte r, byte g, byte b, int radius)
+    {
+        if ((uint)level >= Chunk.LEVELS)
+            return false;
+        var chunk = GetOrCreate(ChunkCoord.OfTile(x, y), out _);
+        if (chunk.RemoveLightsAt(x, y, level))
+            return false;
+        chunk.AddLight(new LightSource(x, y, level, r, g, b, radius));
+        return true;
+    }
+
     /// <summary>True when any tile sits above this cell on a higher level (a roof or an upper floor).</summary>
     public bool HasCeiling(int x, int y, int level)
     {

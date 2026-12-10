@@ -6,7 +6,22 @@ using Game.Core.Iso;
 namespace Game.Render;
 
 /// <summary>Where the scene is looking, in iso art pixels. Built by the client from <see cref="IsoCamera"/>.</summary>
-public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, float DepthBias = 0f);
+public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, float DepthBias = 0f, SceneLight? Light = null);
+
+/// <summary>Sun colour and ambient floor as linear multipliers, applied to lit sprites by the vertex shader.</summary>
+public readonly record struct SceneLight(float SunR, float SunG, float SunB, float AmbientR, float AmbientG, float AmbientB)
+{
+    /// <summary>No shading at all: lit sprites look as authored.</summary>
+    public static SceneLight Full => new(1f, 1f, 1f, 0f, 0f, 0f);
+
+    /// <summary>Light for an hour of the day, see <see cref="Game.World.DayCycle"/>.</summary>
+    public static SceneLight AtHour(float hour)
+    {
+        var (r, g, b) = Game.World.DayCycle.Sun(hour);
+        var (ar, ag, ab) = Game.World.DayCycle.Ambient;
+        return new SceneLight(r, g, b, ar, ag, ab);
+    }
+}
 
 /// <summary>
 /// Instanced sprite drawing: all sprites of a frame are written into a mapped storage buffer and drawn with one
@@ -15,9 +30,9 @@ public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, 
 /// </summary>
 public sealed unsafe class SpriteRenderer : IDisposable
 {
-    private const int PUSH_SIZE = 28;
+    private const int PUSH_SIZE = 52;
 
-    private readonly record struct PushData(float OriginX, float OriginY, float Width, float Height, float Zoom, float DepthScale, float DepthBias);
+    private readonly record struct PushData(float OriginX, float OriginY, float Width, float Height, float Zoom, float DepthScale, float DepthBias, float SunR, float SunG, float SunB, float AmbientR, float AmbientG, float AmbientB);
 
     private readonly VulkanContext _context;
     private readonly DeviceEx _device;
@@ -146,7 +161,9 @@ public sealed unsafe class SpriteRenderer : IDisposable
         var set = _sets[frameSlot];
         commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _pipelineLayout, 0, [set], []);
 
-        var push = new PushData(view.OriginX, view.OriginY, extent.Width, extent.Height, view.Zoom, 1f / IsoProjection.DEPTH_RANGE, view.DepthBias);
+        var light = view.Light ?? SceneLight.Full;
+        var push = new PushData(view.OriginX, view.OriginY, extent.Width, extent.Height, view.Zoom, 1f / IsoProjection.DEPTH_RANGE, view.DepthBias,
+            light.SunR, light.SunG, light.SunB, light.AmbientR, light.AmbientG, light.AmbientB);
         commandBuffer.PushConstants(_pipelineLayout, VkShaderStageFlags.VertexBit, (ByteSize)0, push);
         commandBuffer.Draw(6, _count, 0, 0);
     }

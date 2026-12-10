@@ -26,6 +26,7 @@ public sealed class Chunk
 
     private ushort[]? _wallNorth;
     private ushort[]? _wallWest;
+    private List<LightSource>? _lights;
 
     public ChunkCoord Coord { get; }
 
@@ -88,6 +89,31 @@ public sealed class Chunk
         array[index] = wall;
         if (wall != TileRegistry.EMPTY && level > HighestLevel)
             HighestLevel = level;
+        Version++;
+        Modified = true;
+        return true;
+    }
+
+    /// <summary>Point lights standing in this chunk (their light may reach neighbours); null when there are none. Read only: use <see cref="AddLight"/> to change. A List so foreach does not allocate.</summary>
+    public List<LightSource>? Lights => _lights;
+
+    /// <summary>Changes whenever a light is added or removed; neighbours use it to know when their light is stale.</summary>
+    public int LightVersion { get; private set; }
+
+    public void AddLight(in LightSource light)
+    {
+        (_lights ??= []).Add(light);
+        LightVersion++;
+        Version++;
+        Modified = true;
+    }
+
+    /// <summary>Removes the lights standing exactly on a cell; false when there were none.</summary>
+    public bool RemoveLightsAt(int x, int y, int level)
+    {
+        if (_lights is null || _lights.RemoveAll(l => l.X == x && l.Y == y && l.Level == level) == 0)
+            return false;
+        LightVersion++;
         Version++;
         Modified = true;
         return true;
