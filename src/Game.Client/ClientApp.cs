@@ -4,9 +4,11 @@ using System.Text;
 using Brutal.GlfwApi;
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
+using Game.Core;
 using Game.Core.Imaging;
 using Game.Core.Iso;
 using Game.Render;
+using Game.World;
 
 namespace Game.Client;
 
@@ -22,6 +24,7 @@ internal static class ClientApp
     private const int ATLAS_PAGES = 4;
     private const int DEFAULT_SCENE_SIZE = 256;
     private const int MIN_SPRITE_CAPACITY = 65536;
+    private const int WORLD_SPRITE_CAPACITY = 262144;
 
     private static readonly TimeSpan _warmup = TimeSpan.FromSeconds(2);
 
@@ -46,16 +49,29 @@ internal static class ClientApp
         using var texture = new TextureArray(context, ATLAS_PAGE_SIZE, ATLAS_PAGES);
         var atlas = LoadTestAtlas(texture);
         var sceneSize = options.StressSprites > 0 ? (int)Math.Ceiling(Math.Sqrt(options.StressSprites / (double)options.Stack)) : DEFAULT_SCENE_SIZE;
-        var spriteCapacity = Math.Max(MIN_SPRITE_CAPACITY, sceneSize * sceneSize * (options.Stack + 1) + 1024);
+        var spriteCapacity = options.StressSprites > 0 ? Math.Max(MIN_SPRITE_CAPACITY, sceneSize * sceneSize * (options.Stack + 1) + 1024) : WORLD_SPRITE_CAPACITY;
         using var renderer = new FrameRenderer(context, texture, window.FramebufferSize, options.PresentMode, spriteCapacity);
 
+        var stress = options.StressSprites > 0;
         var scene = new TestScene(atlas, sceneSize, options.Stack);
+        var tiles = TileRegistry.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assets", "defs", "tiles.json")));
+        var tileRegions = new SpriteRegion[tiles.Count + 1];
+        for (ushort id = 1; id <= tiles.Count; id++)
+            tileRegions[id] = atlas.Get(tiles[id].Sprite);
+        var world = new WorldMap(new TerrainGenerator(options.Seed, tiles));
+        var meshes = new ChunkMeshCache(tiles, tileRegions);
+        var worldStats = new WorldStats();
+        var streamer = new WorldStreamer(world, meshes, worldStats);
+        var figure = new DemoFigure(atlas.Get("person"), Chunk.SIZE / 2f, Chunk.SIZE / 2f);
         var camera = new IsoCamera();
-        var (centerX, centerY) = IsoProjection.ToScreen(sceneSize * 0.5f, sceneSize * 0.5f, 0);
+        var (centerX, centerY) = stress
+            ? IsoProjection.ToScreen(sceneSize * 0.5f, sceneSize * 0.5f, 0)
+            : IsoProjection.ToScreen(Chunk.SIZE / 2f, Chunk.SIZE / 2f, 0);
         camera.CenterX = centerX;
         camera.CenterY = centerY;
         camera.SetZoom(options.Zoom > 0 ? options.Zoom : (int)Math.Round(window.ContentScale.X));
         var controller = new CameraController(window);
+        var editor = new WorldEditor(window, world, tiles, worldStats);
         var logoRegion = atlas.Get(LOGO_SPRITE);
         // Smoke runs measure the world, so they skip the splash.
         var splash = options.Splash && options.SmokeFrames == 0;
@@ -106,11 +122,40 @@ internal static class ClientApp
             var sceneStart = Stopwatch.GetTimestamp();
             var deltaSeconds = (float)Math.Min(period, 100.0) / 1000f;
             controller.Update(camera, deltaSeconds);
+            if (options.Fly)
+                FlyCamera(camera, deltaSeconds);
             var (originX, originY) = camera.SnappedOrigin(framebuffer.X, framebuffer.Y);
             var view = new SceneView(originX, originY, camera.Zoom);
             var instances = renderer.Sprites.Begin(renderer.FrameSlot);
             var seconds = Stopwatch.GetElapsedTime(runStart).TotalSeconds;
-            var written = scene.Build(instances, view, framebuffer.X, framebuffer.Y, seconds, options.StressSprites == 0, out var total);
+            int written;
+            int total;
+            if (stress)
+            {
+                written = scene.Build(instances, view, framebuffer.X, framebuffer.Y, seconds, false, out total);
+            }
+            else
+            {
+                var visibleWidth = framebuffer.X / (float)camera.Zoom;
+                var visibleHeight = framebuffer.Y / (float)camera.Zoom;
+                editor.Update(camera);
+                DriveEdits(options, world, worldStats, frames, camera);
+                streamer.Update(originX, originY, visibleWidth, visibleHeight);
+                meshes.ResetFrameStats();
+                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, out total);
+                total++;
+                if (written < instances.Length)
+                    instances[written++] = figure.At(seconds);
+                var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
+                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY) };
+                worldStats.LoadedChunks = world.ChunkCount;
+                worldStats.MeshCount = meshes.MeshCount;
+                if (frames % 30 == 0)
+                    worldStats.MeshBytes = meshes.InstanceBytes;
+                worldStats.RebuildsThisFrame = meshes.Rebuilds;
+                worldStats.TotalRebuilds = meshes.TotalRebuilds;
+            }
+
             renderer.Sprites.SetCount(written);
             stats.SpritesDrawn = written;
             stats.SpritesTotal = total;
@@ -124,7 +169,7 @@ internal static class ClientApp
             ImGui.NewFrame();
             // Recycle the scratch memory of interpolated ImGui strings once per frame (samples/Hello/HelloImGui.cs).
             ImString.SharedStorage.Reset();
-            overlay.Draw(stats, renderer, camera, window.Size, window.FramebufferSize, window.ContentScale);
+            overlay.Draw(stats, worldStats, !stress, renderer, camera, window.Size, window.FramebufferSize, window.ContentScale);
             ImGui.Render();
             var uiMs = Stopwatch.GetElapsedTime(uiStart).TotalMilliseconds;
             renderer.EndFrame(ImGui.GetDrawData(), view);
@@ -139,7 +184,7 @@ internal static class ClientApp
         }
 
         if (options.SmokeFrames > 0)
-            Console.WriteLine(BuildReport(context, renderer, stats, frames));
+            Console.WriteLine(BuildReport(context, renderer, stats, worldStats, frames));
 
         return VulkanContext.ValidationErrorCount == 0 ? 0 : 1;
     }
@@ -180,6 +225,30 @@ internal static class ClientApp
         view = new SceneView(0f, 0f, zoom);
     }
 
+    /// <summary>Diagonal camera flight, about 40 tiles per second, so the streamer keeps crossing chunk borders.</summary>
+    private static void FlyCamera(IsoCamera camera, float deltaSeconds)
+    {
+        camera.CenterX += 1280f * deltaSeconds;
+        camera.CenterY += 640f * deltaSeconds;
+    }
+
+    /// <summary>Random placements and removals at level 0 near the camera: each hit dirties one chunk mesh.</summary>
+    private static void DriveEdits(ClientOptions options, WorldMap world, WorldStats stats, int frame, IsoCamera camera)
+    {
+        if (options.EditsPerFrame == 0)
+            return;
+        var (centerX, centerY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
+        for (var i = 0; i < options.EditsPerFrame; i++)
+        {
+            var hash = Hashing.Hash2(frame, i, 77);
+            var x = (int)centerX + (int)(hash & 31) - 16;
+            var y = (int)centerY + (int)(hash >> 5 & 31) - 16;
+            var tile = (ushort)(hash >> 10 & 1) == 0 ? (ushort)1 : (ushort)4;
+            if (world.SetTile(x, y, 0, tile))
+                stats.Edits++;
+        }
+    }
+
     private static void DriveSmokeRun(ClientOptions options, GlfwWindow window, int frames)
     {
         if (options.SmokeResize && frames == options.SmokeFrames / 2)
@@ -188,7 +257,7 @@ internal static class ClientApp
             window.ShouldClose = true;
     }
 
-    private static string BuildReport(VulkanContext context, FrameRenderer renderer, FrameStats stats, int frames)
+    private static string BuildReport(VulkanContext context, FrameRenderer renderer, FrameStats stats, WorldStats worldStats, int frames)
     {
         var gpu = context.Gpu;
         var report = new StringBuilder();
@@ -203,6 +272,12 @@ internal static class ClientApp
         report.AppendLine(c, $"period ms: avg {stats.PeriodMs.Average():F3} p99 {stats.PeriodMs.Percentile(0.99f):F3} max {stats.PeriodMs.Max():F3}");
         report.AppendLine(c, $"cpu work ms: avg {stats.CpuWorkMs.Average():F3} p99 {stats.CpuWorkMs.Percentile(0.99f):F3} max {stats.CpuWorkMs.Max():F3}");
         report.AppendLine(c, $"sprites: {stats.SpritesDrawn} drawn of {stats.SpritesTotal} in scene, dropped {renderer.Sprites.Dropped}, capacity {renderer.Sprites.Capacity}, scene build ms avg {stats.SceneMs.Average():F3} p99 {stats.SceneMs.Percentile(0.99f):F3}");
+        if (worldStats is { LoadedChunks: > 0 })
+        {
+            report.AppendLine(c, $"world: {worldStats.LoadedChunks} chunks loaded, {worldStats.GeneratedChunks} generated, {worldStats.EvictedChunks} evicted, generate ms/batch avg {worldStats.GenerateMs.Average():F3} max {worldStats.GenerateMs.Max():F3}");
+            report.AppendLine(c, $"  meshes: {worldStats.MeshCount} cached, {worldStats.MeshBytes / 1024} KiB, rebuilds {worldStats.TotalRebuilds} total, edits {worldStats.Edits}");
+        }
+
         report.AppendLine(c, $"  platform ms: avg {stats.PlatformMs.Average():F3} p99 {stats.PlatformMs.Percentile(0.99f):F3}, ui build ms: avg {stats.UiMs.Average():F3} p99 {stats.UiMs.Percentile(0.99f):F3}, record ms: avg {stats.RecordMs.Average():F3} p99 {stats.RecordMs.Percentile(0.99f):F3}");
         report.AppendLine(c, $"submit ms: avg {stats.SubmitMs.Average():F3} p99 {stats.SubmitMs.Percentile(0.99f):F3}");
         report.AppendLine(c, $"fence wait ms avg {stats.FenceWaitMs.Average():F3}, acquire ms avg {stats.AcquireMs.Average():F3} p99 {stats.AcquireMs.Percentile(0.99f):F3}, present ms avg {stats.PresentMs.Average():F3}");

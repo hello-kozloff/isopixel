@@ -1,0 +1,75 @@
+namespace Game.World;
+
+/// <summary>Fills a freshly created chunk. Must be deterministic: same seed and coordinate, same tiles.</summary>
+public interface ITerrainGenerator
+{
+    void Generate(Chunk chunk);
+}
+
+/// <summary>
+/// The loaded part of the world: chunks keyed by coordinate, created on demand by the generator. Tile accessors
+/// take world tile coordinates (negative allowed) and a level 0..7.
+/// </summary>
+public sealed class WorldMap(ITerrainGenerator generator)
+{
+    private readonly Dictionary<ChunkCoord, Chunk> _chunks = [];
+
+    public int ChunkCount => _chunks.Count;
+
+    /// <summary>Loaded chunks in no particular order. Do not add or remove chunks while enumerating.</summary>
+    public Dictionary<ChunkCoord, Chunk>.ValueCollection Chunks => _chunks.Values;
+
+    public bool TryGetChunk(ChunkCoord coord, out Chunk chunk) => _chunks.TryGetValue(coord, out chunk!);
+
+    /// <summary>Returns the chunk, generating it when it is not loaded; <paramref name="generated"/> tells which.</summary>
+    public Chunk GetOrCreate(ChunkCoord coord, out bool generated)
+    {
+        if (_chunks.TryGetValue(coord, out var existing))
+        {
+            generated = false;
+            return existing;
+        }
+
+        var chunk = new Chunk(coord);
+        generator.Generate(chunk);
+        chunk.MarkGenerated();
+        _chunks.Add(coord, chunk);
+        generated = true;
+        return chunk;
+    }
+
+    /// <summary>Tile id at a cell; empty for unloaded chunks and levels outside 0..7 (does not generate).</summary>
+    public ushort GetTile(int x, int y, int level)
+    {
+        if ((uint)level >= Chunk.LEVELS || !_chunks.TryGetValue(ChunkCoord.OfTile(x, y), out var chunk))
+            return TileRegistry.EMPTY;
+        return chunk.Get(x & Chunk.MASK, y & Chunk.MASK, level);
+    }
+
+    /// <summary>Edits a cell, generating its chunk first when needed. False when nothing changed or the level is out of range.</summary>
+    public bool SetTile(int x, int y, int level, ushort tile)
+    {
+        if ((uint)level >= Chunk.LEVELS)
+            return false;
+        var chunk = GetOrCreate(ChunkCoord.OfTile(x, y), out _);
+        return chunk.Set(x & Chunk.MASK, y & Chunk.MASK, level, tile);
+    }
+
+    /// <summary>
+    /// Drops unmodified chunks outside <paramref name="keep"/>, appending their coordinates to <paramref name="removed"/>.
+    /// Modified chunks stay: with no persistence yet, dropping them would lose edits.
+    /// </summary>
+    public int UnloadOutside(in ChunkRect keep, List<ChunkCoord> removed)
+    {
+        var start = removed.Count;
+        foreach (var (coord, chunk) in _chunks)
+        {
+            if (!keep.Contains(coord) && !chunk.Modified)
+                removed.Add(coord);
+        }
+
+        for (var i = start; i < removed.Count; i++)
+            _chunks.Remove(removed[i]);
+        return removed.Count - start;
+    }
+}

@@ -6,9 +6,10 @@ namespace Game.Client;
 /// <summary>
 /// Command line: --smoke-frames N, --smoke-resize, --present fifo|immediate, --validation, --no-validation,
 /// --stress N (no culling, about N floor sprites in the world), --stack S (stress: S overlapping floor sprites per tile,
-/// so most of them are on screen), --zoom Z, --no-splash, --stock-imgui-platform (use Brutal's GlfwBackend.NewFrame, for comparison).
+/// so most of them are on screen), --fly (camera flies diagonally, to exercise chunk streaming),
+/// --edits N (N random tile edits per frame near the camera, to exercise chunk mesh rebuilds), --seed S (terrain seed), --zoom Z, --no-splash, --stock-imgui-platform (use Brutal's GlfwBackend.NewFrame, for comparison).
 /// </summary>
-internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Stack, int Zoom, bool StockImGuiPlatform, bool Splash)
+internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Stack, int Zoom, bool StockImGuiPlatform, bool Splash, bool Fly, int EditsPerFrame, uint Seed)
 {
     public static ClientOptions Parse(ReadOnlySpan<string> args)
     {
@@ -19,6 +20,9 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
         var stack = 1;
         var stockPlatform = false;
         var splash = true;
+        var fly = false;
+        var edits = 0;
+        uint seed = 1;
         var presentMode = VkPresentModeKHR.FifoKHR;
 #if DEBUG
         var validation = true;
@@ -57,6 +61,15 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
                 case "--stock-imgui-platform":
                     stockPlatform = true;
                     break;
+                case "--fly":
+                    fly = true;
+                    break;
+                case "--edits" when i + 1 < args.Length:
+                    edits = Math.Max(0, int.Parse(args[++i], CultureInfo.InvariantCulture));
+                    break;
+                case "--seed" when i + 1 < args.Length:
+                    seed = uint.Parse(args[++i], CultureInfo.InvariantCulture);
+                    break;
                 case "--no-splash":
                     splash = false;
                     break;
@@ -71,6 +84,6 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
             }
         }
 
-        return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, stack, zoom, stockPlatform, splash);
+        return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, stack, zoom, stockPlatform, splash, fly, edits, seed);
     }
 }

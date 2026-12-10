@@ -19,6 +19,7 @@ layout(push_constant) uniform Push {
     vec2 viewport;     // device pixels
     float zoom;        // device pixels per art pixel
     float depthScale;  // 1 / IsoProjection.DEPTH_RANGE
+    float depthBias;   // subtracted from every depth key (IsoProjection.DepthBiasAround)
 } pc;
 
 layout(location = 0) out vec3 vUv;
@@ -33,7 +34,7 @@ void main() {
     vec2 device = (p - pc.origin) * pc.zoom;
     vec2 ndc = device / pc.viewport * 2.0 - 1.0;
     // Larger key = nearer. Reverse-Z style: depth grows toward the viewer, compare GREATER_OR_EQUAL.
-    gl_Position = vec4(ndc, clamp(s.depth * pc.depthScale, 0.0, 1.0), 1.0);
+    gl_Position = vec4(ndc, clamp((s.depth - pc.depthBias) * pc.depthScale, 0.0, 1.0), 1.0);
     vUv = vec3(mix(s.uv.xy, s.uv.zw, c), s.layer);
     vTint = unpackUnorm4x8(s.tint);
 }

@@ -7,7 +7,7 @@ using Game.Core.Iso;
 namespace Game.Render;
 
 /// <summary>Where the scene is looking, in iso art pixels. Built by the client from <see cref="IsoCamera"/>.</summary>
-public readonly record struct SceneView(float OriginX, float OriginY, int Zoom);
+public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, float DepthBias = 0f);
 
 /// <summary>
 /// Instanced sprite drawing: all sprites of a frame are written into a mapped storage buffer and drawn with one
@@ -16,9 +16,9 @@ public readonly record struct SceneView(float OriginX, float OriginY, int Zoom);
 /// </summary>
 public sealed unsafe class SpriteRenderer : IDisposable
 {
-    private const int PUSH_SIZE = 24;
+    private const int PUSH_SIZE = 28;
 
-    private readonly record struct PushData(float OriginX, float OriginY, float Width, float Height, float Zoom, float DepthScale);
+    private readonly record struct PushData(float OriginX, float OriginY, float Width, float Height, float Zoom, float DepthScale, float DepthBias);
 
     private readonly VulkanContext _context;
     private readonly DeviceEx _device;
@@ -147,7 +147,7 @@ public sealed unsafe class SpriteRenderer : IDisposable
         var set = _sets[frameSlot];
         commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _pipelineLayout, 0, [set], []);
 
-        var push = new PushData(view.OriginX, view.OriginY, extent.Width, extent.Height, view.Zoom, 1f / IsoProjection.DEPTH_RANGE);
+        var push = new PushData(view.OriginX, view.OriginY, extent.Width, extent.Height, view.Zoom, 1f / IsoProjection.DEPTH_RANGE, view.DepthBias);
         commandBuffer.PushConstants(_pipelineLayout, VkShaderStageFlags.VertexBit, (ByteSize)0, push);
         commandBuffer.Draw(6, _count, 0, 0);
     }

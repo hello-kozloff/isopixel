@@ -1,0 +1,11 @@
+{
+  "tiles": [
+    { "name": "grass_a", "sprite": "grass_a" },
+    { "name": "grass_b", "sprite": "grass_b" },
+    { "name": "grass_c", "sprite": "grass_c" },
+    { "name": "dirt", "sprite": "dirt" },
+    { "name": "stone", "sprite": "stone" },
+    { "name": "block_brick", "sprite": "block_brick", "offsetY": -96, "layer": 4, "solid": true },
+    { "name": "block_stone", "sprite": "block_stone", "offsetY": -96, "layer": 4, "solid": true }
+  ]
+}

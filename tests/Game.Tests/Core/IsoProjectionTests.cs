@@ -33,6 +33,21 @@ public sealed class IsoProjectionTests
         Assert.Equal(y0 - IsoProjection.LEVEL_HEIGHT, y1);
     }
 
+    [Theory]
+    [InlineData(0f, 0f)]
+    [InlineData(-5000f, -3000f)]
+    [InlineData(4000f, 9000f)]
+    public void DepthBiasKeepsNearbyKeysInsideDepthRangeAtAnyWorldPosition(float x, float y)
+    {
+        var bias = IsoProjection.DepthBiasAround(x, y);
+        // The camera tile on the lowest and highest level, with the biggest layer, and a tile 150 diagonals away.
+        foreach (var (dx, dy, level, layer) in new[] { (0, 0, 0, 0), (0, 0, 7, 15), (-75, -75, 0, 0), (75, 75, 0, 15) })
+        {
+            var key = IsoProjection.DepthKey(x + dx, y + dy, level, layer) - bias;
+            Assert.InRange(key, 0f, IsoProjection.DEPTH_RANGE);
+        }
+    }
+
     [Fact]
     public void DepthKeyOrdersLevelsThenDiagonalsThenLayers()
     {

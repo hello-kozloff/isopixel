@@ -17,11 +17,11 @@ internal sealed class DebugOverlay(GpuInfo gpu, bool validation)
         VkPresentModeKHR.MailboxKHR,
     ];
 
-    public void Draw(FrameStats stats, FrameRenderer renderer, IsoCamera camera, int2 windowSize, int2 framebufferSize, float2 contentScale)
+    public void Draw(FrameStats stats, WorldStats world, bool worldMode, FrameRenderer renderer, IsoCamera camera, int2 windowSize, int2 framebufferSize, float2 contentScale)
     {
         ImGui.SetNextWindowPos(new float2(12, 12), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowBgAlpha(0.85f);
-        if (ImGui.Begin("Isopixel M1"u8, ImGuiWindowFlags.AlwaysAutoResize))
+        if (ImGui.Begin("Isopixel M2"u8, ImGuiWindowFlags.AlwaysAutoResize))
         {
             ImGui.SeparatorText("GPU"u8);
             ImGui.Text($"{gpu.DeviceName} ({gpu.DeviceType})");
@@ -39,6 +39,15 @@ internal sealed class DebugOverlay(GpuInfo gpu, bool validation)
             ImGui.SeparatorText("Scene"u8);
             ImGui.Text($"Sprites {stats.SpritesDrawn} drawn of {stats.SpritesTotal}, dropped {renderer.Sprites.Dropped}, build {stats.SceneMs.Average():F3} ms");
             ImGui.Text($"Zoom {camera.Zoom}x, center {camera.CenterX:F0}, {camera.CenterY:F0}");
+
+            if (worldMode)
+            {
+                ImGui.SeparatorText("World"u8);
+                ImGui.Text($"Chunks {world.LoadedChunks} loaded, {world.GeneratedChunks} generated, {world.EvictedChunks} evicted, gen {world.GenerateMs.Average():F2} ms/batch");
+                ImGui.Text($"Meshes {world.MeshCount} ({world.MeshBytes / 1024} KiB), rebuilds {world.RebuildsThisFrame} this frame, {world.TotalRebuilds} total");
+                ImGui.Text($"Hover tile {world.HoverX}, {world.HoverY}; level {world.EditLevel}; brush {world.SelectedTile}; edits {world.Edits}");
+                ImGui.Text("RMB place, Shift+RMB clear, 1-9 brush, [ ] level"u8);
+            }
 
             ImGui.SeparatorText("Allocations"u8);
             ImGui.Text($"Last frame {stats.LastFrameAllocatedBytes} B, steady total {stats.SteadyAllocatedBytes} B over {stats.SteadyFrames} frames");

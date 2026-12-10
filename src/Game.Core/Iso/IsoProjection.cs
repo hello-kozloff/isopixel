@@ -42,6 +42,15 @@ public static class IsoProjection
     public static float DepthKey(float x, float y, int level, int layer) =>
         level * DEPTH_PER_LEVEL + (x + y) * DEPTH_PER_DIAGONAL + layer * DEPTH_PER_LAYER;
 
+    /// <summary>
+    /// Bias the renderer subtracts from every depth key so the keys near the camera land in the middle of the first
+    /// level's range, whatever the world position. Keeps float precision and the 0..1 clamp valid at negative or far coordinates.
+    /// </summary>
+    public static float DepthBiasAround(float worldX, float worldY) => (worldX + worldY) * DEPTH_PER_DIAGONAL - DEPTH_BIAS_HEADROOM;
+
+    /// <summary>Room below the camera's diagonal (and above it, up to the level span) that stays inside the depth range.</summary>
+    public const float DEPTH_BIAS_HEADROOM = 32_768f;
+
     /// <summary>Depth spans of the key; <see cref="DepthKey"/> must stay inside <see cref="DEPTH_RANGE"/>.</summary>
     public const float DEPTH_PER_LAYER = 1f;
 
