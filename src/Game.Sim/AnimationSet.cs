@@ -3,10 +3,12 @@ using System.Text.Json;
 namespace Game.Sim;
 
 /// <summary>One animation: sprite names played in order, each for <see cref="TicksPerFrame"/> simulation ticks.</summary>
-public sealed record AnimationClip(string Name, string[] Frames, int TicksPerFrame);
+public sealed record AnimationClip(string Name, string[] Frames, int TicksPerFrame, string? ModelClip, float RefSpeed);
 
 /// <summary>
-/// Animation clips from JSON: <c>{ "clips": [ { "name", "fps", "frames": [sprite names] } ] }</c>. Frame timing is
+/// Animation clips from JSON: <c>{ "clips": [ { "name", "fps", "frames": [sprite names], "modelClip"?, "refSpeed"? } ] }</c>.
+/// <c>modelClip</c> names the clip of the 3D model that plays instead; <c>refSpeed</c> (tiles per second) is the movement speed that clip was authored for,
+/// the renderer scales playback by speed / refSpeed so feet do not slide. Frame timing is
 /// counted in simulation ticks (fps is rounded to whole ticks per frame), so animation state is deterministic.
 /// </summary>
 public sealed class AnimationSet
@@ -60,7 +62,11 @@ public sealed class AnimationSet
             var i = 0;
             foreach (var frame in framesElement.EnumerateArray())
                 frames[i++] = frame.GetString() ?? throw new FormatException($"Clip '{name}' has a null frame");
-            result[index++] = new AnimationClip(name, frames, Math.Max(1, (int)Math.Round(tickRate / fps)));
+            var modelClip = element.TryGetProperty("modelClip", out var mc) ? mc.GetString() : null;
+            var refSpeed = element.TryGetProperty("refSpeed", out var rs) ? rs.GetSingle() : 0f;
+            if (refSpeed < 0f)
+                throw new FormatException($"Clip '{name}': refSpeed must not be negative");
+            result[index++] = new AnimationClip(name, frames, Math.Max(1, (int)Math.Round(tickRate / fps)), modelClip, refSpeed);
         }
 
         return new AnimationSet(result);

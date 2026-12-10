@@ -37,6 +37,7 @@ public sealed class EntityStore
         MoveY = new float[capacity];
         Speed = new float[capacity];
         FaceX = new sbyte[capacity];
+        Facing = new byte[capacity];
         Clip = new ushort[capacity];
         AnimTicks = new int[capacity];
         Kind = new EntityKind[capacity];
@@ -70,6 +71,9 @@ public sealed class EntityStore
 
     /// <summary>Screen-facing: 1 right, -1 left (sprites are drawn mirrored when -1).</summary>
     public sbyte[] FaceX { get; }
+
+    /// <summary>Facing index 0..7, see <see cref="Facing8"/>. Meshes turn to it; sprites use <see cref="FaceX"/>.</summary>
+    public byte[] Facing { get; }
 
     public ushort[] Clip { get; }
 
@@ -108,6 +112,7 @@ public sealed class EntityStore
         MoveY[index] = 0;
         Speed[index] = speed;
         FaceX[index] = 1;
+        Facing[index] = Facing8.DEFAULT;
         Clip[index] = 0;
         AnimTicks[index] = 0;
         Kind[index] = kind;

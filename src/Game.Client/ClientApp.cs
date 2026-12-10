@@ -6,6 +6,7 @@ using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using Game.Core;
 using Game.Core.Imaging;
+using Game.Core.Models;
 using Game.Core.Iso;
 using Game.Render;
 using Game.Sim;
@@ -26,6 +27,8 @@ internal static class ClientApp
     private const int DEFAULT_SCENE_SIZE = 256;
     private const int MIN_SPRITE_CAPACITY = 65536;
     private const int WORLD_SPRITE_CAPACITY = 262144;
+    private const int MODEL_CAPACITY = 65536;
+    private const float MODEL_PALETTE_FPS = 30f;
 
     private static readonly TimeSpan _warmup = TimeSpan.FromSeconds(2);
 
@@ -76,11 +79,16 @@ internal static class ClientApp
         var store = new EntityStore(Math.Max(1024, options.Entities + 16));
         var sim = new EntitySimulation(world, tiles, animations, store, options.Seed);
         var entitySprites = new EntitySpriteBuilder(store, animations, animationFrames);
+        var model = GlbReader.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "assets", "models", "person.glb")));
+        var palette = AnimationPalette.Build(model, MODEL_PALETTE_FPS);
+        using var modelRenderer = new ModelRenderer(context, model, palette, renderer.Swapchain.Format, FrameRenderer.FRAMES_IN_FLIGHT, MODEL_CAPACITY);
+        renderer.Models = modelRenderer;
+        var modelBuilder = new ModelInstanceBuilder(store, animations, model, palette);
         var playerInput = new PlayerInput(window);
         var player = EntityId.None;
         if (!stress)
         {
-            player = SpawnEntities(world, sim, options.Entities, options.Seed);
+            player = SpawnEntities(world, sim, options.Entities, options.Seed, options.Spread);
         }
 
         var driver = new SimulationDriver(sim, player, playerInput, worldStats);
@@ -167,7 +175,18 @@ internal static class ClientApp
                 streamer.Update(originX, originY, visibleWidth, visibleHeight);
                 meshes.ResetFrameStats();
                 written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, out total);
-                written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, out var entityTotal);
+                int entityTotal;
+                if (options.EntitySprites)
+                {
+                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, out entityTotal);
+                }
+                else
+                {
+                    var modelInstances = renderer.Models!.Begin(renderer.FrameSlot);
+                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, out entityTotal);
+                    renderer.Models.SetCount(modelCount);
+                }
+
                 total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
                 view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY) };
@@ -249,9 +268,9 @@ internal static class ClientApp
     }
 
     /// <summary>Preloads chunks around the spawn point, then spawns the player and the wanderers on free tiles.</summary>
-    private static EntityId SpawnEntities(WorldMap world, EntitySimulation sim, int wanderers, uint seed)
+    private static EntityId SpawnEntities(WorldMap world, EntitySimulation sim, int wanderers, uint seed, int spreadOverride)
     {
-        var spread = Math.Max(24, (int)(Math.Sqrt(wanderers) * 2));
+        var spread = spreadOverride > 0 ? spreadOverride : Math.Max(24, (int)(Math.Sqrt(wanderers) * 2));
         var chunkRadius = spread / Chunk.SIZE + 2;
         for (var cy = -chunkRadius; cy <= chunkRadius; cy++)
         {
@@ -264,7 +283,7 @@ internal static class ClientApp
         {
             var x = Chunk.SIZE / 2 + (int)(Hashing.Hash2(i, 1, seed) % (uint)(2 * spread)) - spread;
             var y = Chunk.SIZE / 2 + (int)(Hashing.Hash2(i, 2, seed) % (uint)(2 * spread)) - spread;
-            sim.SpawnNear(EntityKind.Wanderer, x, y, 0, 2);
+            sim.SpawnNear(EntityKind.Wanderer, x, y, 0, spreadOverride > 0 ? 6 : 2);
         }
 
         return player;

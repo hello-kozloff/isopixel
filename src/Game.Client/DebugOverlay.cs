@@ -21,7 +21,7 @@ internal sealed class DebugOverlay(GpuInfo gpu, bool validation)
     {
         ImGui.SetNextWindowPos(new float2(12, 12), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowBgAlpha(0.85f);
-        if (ImGui.Begin("Isopixel M3"u8, ImGuiWindowFlags.AlwaysAutoResize))
+        if (ImGui.Begin("Isopixel M3.5"u8, ImGuiWindowFlags.AlwaysAutoResize))
         {
             ImGui.SeparatorText("GPU"u8);
             ImGui.Text($"{gpu.DeviceName} ({gpu.DeviceType})");

@@ -15,7 +15,7 @@ public sealed class EntitySimulation
     /// <summary>Half the collision box width in tiles.</summary>
     public const float RADIUS = 0.25f;
 
-    public const float PLAYER_SPEED = 5f;
+    public const float PLAYER_SPEED = 3.5f;
     public const float WANDERER_SPEED = 1.5f;
 
     private const uint THINK_SALT = 0x6a09e667;
@@ -177,6 +177,7 @@ public sealed class EntitySimulation
 
         s.X[i] = x;
         s.Y[i] = y;
+        s.Facing[i] = (byte)Facing8.FromIntent(s.MoveX[i], s.MoveY[i], s.Facing[i]);
         var screen = s.MoveX[i] - s.MoveY[i];
         if (screen > 0.01f)
             s.FaceX[i] = 1;

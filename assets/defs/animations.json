@@ -1,6 +1,6 @@
 {
   "clips": [
-    { "name": "person_idle", "fps": 1, "frames": ["person"] },
-    { "name": "person_walk", "fps": 5, "frames": ["person_walk_0", "person", "person_walk_1", "person"] }
+    { "name": "person_idle", "fps": 1, "frames": ["person"], "modelClip": "idle" },
+    { "name": "person_walk", "fps": 5, "frames": ["person_walk_0", "person", "person_walk_1", "person"], "modelClip": "walk", "refSpeed": 1.5 }
   ]
 }

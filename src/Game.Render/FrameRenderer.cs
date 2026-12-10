@@ -109,6 +109,9 @@ public sealed unsafe class FrameRenderer : IDisposable
 
     public SpriteRenderer Sprites { get; }
 
+    /// <summary>Optional skinned-mesh pass drawn after the sprites into the same depth buffer. Set by the host; the host disposes it before this renderer.</summary>
+    public ModelRenderer? Models { get; set; }
+
     /// <summary>Frame-in-flight slot of the frame being built: index for per-frame CPU-written resources.</summary>
     public int FrameSlot => _frame;
 
@@ -249,6 +252,7 @@ public sealed unsafe class FrameRenderer : IDisposable
             }
         );
         Sprites.Record(commandBuffer, _frame, extent, view);
+        Models?.Record(commandBuffer, _frame, extent, view);
         commandBuffer.EndRendering();
 
         // Overlay pass: loads the scene, draws ImGui, final layout PresentSrcKHR.

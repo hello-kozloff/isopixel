@@ -7,10 +7,10 @@ namespace Game.Client;
 /// Command line: --smoke-frames N, --smoke-resize, --present fifo|immediate, --validation, --no-validation,
 /// --stress N (no culling, about N floor sprites in the world), --stack S (stress: S overlapping floor sprites per tile,
 /// so most of them are on screen), --fly (camera flies diagonally, to exercise chunk streaming),
-/// --entities N (wandering NPCs, default 24), --keep-chunks (never evict chunks: keeps far entities simulating, for load tests),
+/// --entities N (wandering NPCs, default 24), --spread T (wanderers spawn within T tiles of the start, default grows with the count; small values make a dense crowd), --entity-sprites (draw entities as 2D sprites instead of 3D models), --keep-chunks (never evict chunks: keeps far entities simulating, for load tests),
 /// --edits N (N random tile edits per frame near the camera, to exercise chunk mesh rebuilds), --seed S (terrain seed), --zoom Z, --no-splash, --stock-imgui-platform (use Brutal's GlfwBackend.NewFrame, for comparison).
 /// </summary>
-internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Stack, int Zoom, bool StockImGuiPlatform, bool Splash, bool Fly, int EditsPerFrame, uint Seed, int Entities, bool KeepChunks)
+internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Stack, int Zoom, bool StockImGuiPlatform, bool Splash, bool Fly, int EditsPerFrame, uint Seed, int Entities, bool KeepChunks, bool EntitySprites, int Spread)
 {
     public static ClientOptions Parse(ReadOnlySpan<string> args)
     {
@@ -26,6 +26,8 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
         uint seed = 1;
         var entities = 24;
         var keepChunks = false;
+        var entitySprites = false;
+        var spread = 0;
         var presentMode = VkPresentModeKHR.FifoKHR;
 #if DEBUG
         var validation = true;
@@ -73,6 +75,12 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
                 case "--entities" when i + 1 < args.Length:
                     entities = Math.Max(0, int.Parse(args[++i], CultureInfo.InvariantCulture));
                     break;
+                case "--spread" when i + 1 < args.Length:
+                    spread = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture));
+                    break;
+                case "--entity-sprites":
+                    entitySprites = true;
+                    break;
                 case "--keep-chunks":
                     keepChunks = true;
                     break;
@@ -93,6 +101,6 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
             }
         }
 
-        return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, stack, zoom, stockPlatform, splash, fly, edits, seed, entities, keepChunks);
+        return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, stack, zoom, stockPlatform, splash, fly, edits, seed, entities, keepChunks, entitySprites, spread);
     }
 }

@@ -12,6 +12,12 @@ public static class IsoProjection
     public const int TILE_WIDTH = 64;
     public const int TILE_HEIGHT = 32;
 
+    /// <summary>
+    /// Screen pixels per meter of height for 3D models (1 tile = 1 m). The tile diamond fixes the camera: yaw 45 degrees,
+    /// elevation 30 degrees (sin 30 = 16 / (32 * sqrt 2 / 2 ... ) = 0.5), so height scales by cos 30 * 32 * sqrt 2 = 39.19.
+    /// </summary>
+    public const float MESH_HEIGHT_PX = 39.1918f;
+
     /// <summary>Screen pixels of one floor level of height. Wall sprites are authored to this height.</summary>
     public const int LEVEL_HEIGHT = 96;
 

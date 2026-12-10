@@ -1,4 +1,3 @@
-using System.Reflection;
 using Brutal;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
@@ -236,17 +235,5 @@ public sealed unsafe class SpriteRenderer : IDisposable
         }
     }
 
-    private VkShaderModule LoadShader(string name)
-    {
-        var resource = $"Game.Render.Shaders.{name}.spv";
-        using var stream =
-            typeof(SpriteRenderer).Assembly.GetManifestResourceStream(resource)
-            ?? throw new InvalidOperationException($"Shader resource {resource} is missing from {Assembly.GetExecutingAssembly().GetName().Name}");
-        var bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
-        fixed (byte* code = bytes)
-        {
-            return _device.CreateShaderModule(new VkShaderModuleCreateInfo { CodeSize = (ByteSize64)bytes.Length, Code = (int*)code }, null);
-        }
-    }
+    private VkShaderModule LoadShader(string name) => ShaderLoader.Load(_device, name);
 }
