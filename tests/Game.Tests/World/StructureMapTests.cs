@@ -156,7 +156,13 @@ public sealed class StructureMapTests
     {
         var (world, _, _) = Town.Build();
         var map = new StructureMap();
-        map.Update(world, 19, 30, 0);
+        // Warm up past tiered compilation (a tier-up during the measured loop shows up as runtime allocations on this thread).
+        for (var i = 0; i < 200; i++)
+        {
+            map.Invalidate();
+            map.Update(world, 19, 30, i & 1);
+        }
+
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 20; i++)
         {
