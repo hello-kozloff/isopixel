@@ -45,10 +45,11 @@ void main() {
         float hole = mix(pc.holeMinAlpha, 1.0, smoothstep(0.75, 1.0, r));
         alpha = min(alpha, mix(1.0, hole, vOcc));
     }
-    // Alpha below 1 fades a sprite by ordered dithering (4x4 Bayer on device pixels), so the cutaway keeps hard edges.
+    // Alpha below 1 fades a sprite by ordered dithering (4x4 Bayer on art pixels, so the pattern sticks to the world and does
+    // not crawl when the camera moves), keeping hard edges. Game.Render.OcclusionAudit repeats this rule on the CPU.
     if (alpha < 0.999) {
         const float bayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-        ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+        ivec2 p = ivec2(floor(vArt)) & 3;
         if (alpha <= (bayer[p.y * 4 + p.x] + 0.5) / 16.0) discard;
     }
     vec3 linear = texel.rgb * srgbToLinear(vTint.rgb) * vLight;
