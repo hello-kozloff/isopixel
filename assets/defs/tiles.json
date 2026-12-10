@@ -13,6 +13,7 @@
     { "name": "stairs_px", "kind": "stairs", "climb": "+x", "sprite": "stairs_px", "offsetY": -96, "layer": 3 },
     { "name": "stairs_nx", "kind": "stairs", "climb": "-x", "sprite": "stairs_nx", "offsetY": -96, "layer": 3 },
     { "name": "stairs_py", "kind": "stairs", "climb": "+y", "sprite": "stairs_py", "offsetY": -96, "layer": 3 },
-    { "name": "stairs_ny", "kind": "stairs", "climb": "-y", "sprite": "stairs_ny", "offsetY": -96, "layer": 3 }
+    { "name": "stairs_ny", "kind": "stairs", "climb": "-y", "sprite": "stairs_ny", "offsetY": -96, "layer": 3 },
+    { "name": "wall_post", "kind": "wall", "sprite": "wall_post", "spriteWest": "wall_post", "offsetY": -96, "layer": 2 }
   ]
 }

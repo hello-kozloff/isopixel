@@ -30,6 +30,7 @@ public sealed class TerrainGenerator : ITerrainGenerator
     private readonly ushort _floorWood;
     private readonly ushort _wallBrick;
     private readonly ushort _wallDoor;
+    private readonly ushort _wallPost;
     private readonly ushort _stairs;
 
     public TerrainGenerator(uint seed, TileRegistry tiles)
@@ -42,6 +43,7 @@ public sealed class TerrainGenerator : ITerrainGenerator
         _floorWood = tiles.IdOf("floor_wood");
         _wallBrick = tiles.IdOf("wall_brick");
         _wallDoor = tiles.IdOf("wall_door");
+        _wallPost = tiles.IdOf("wall_post");
         _stairs = tiles.IdOf("stairs_px");
     }
 
@@ -145,6 +147,13 @@ public sealed class TerrainGenerator : ITerrainGenerator
                         var door = level == 0 && y == house.Y + house.Depth && x == house.DoorX;
                         chunk.SetWall(WallEdge.North, lx, ly, level, door ? _wallDoor : _wallBrick);
                     }
+                }
+
+                // The south-east corner cell has neither wall: a post fills the corner square. Not solid, so it blocks nothing.
+                if (x == house.X + house.Width && y == house.Y + house.Depth)
+                {
+                    for (var level = 0; level < house.Floors; level++)
+                        chunk.SetWall(WallEdge.North, lx, ly, level, _wallPost);
                 }
 
                 // West edges: the west wall (column X) and the east wall (the west edge of the column right of the last).

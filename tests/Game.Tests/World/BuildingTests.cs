@@ -16,7 +16,8 @@ public sealed class BuildingTests
           { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
           { "name": "wall_door", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
           { "name": "stairs_px", "kind": "stairs", "climb": "+x", "offsetY": -96, "layer": 3 },
-          { "name": "stairs_ny", "kind": "stairs", "climb": "-y", "offsetY": -96, "layer": 3 }
+          { "name": "stairs_ny", "kind": "stairs", "climb": "-y", "offsetY": -96, "layer": 3 },
+          { "name": "wall_post", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 }
         ] }
         """;
 
@@ -263,6 +264,39 @@ public sealed class BuildingTests
         Assert.True(walls > 40, "some houses exist in a 7x7 chunk area");
         Assert.True(doors > 0);
         Assert.True(stairs > 0 || doors > 0);
+    }
+
+    [Fact]
+    public void EveryGeneratedHouseHasACornerPostOnEveryStoreyThatBlocksNothing()
+    {
+        var tiles = TileRegistry.Parse(TILES);
+        var world = new WorldMap(new TerrainGenerator(11, tiles));
+        for (var cy = -3; cy <= 3; cy++)
+        {
+            for (var cx = -3; cx <= 3; cx++)
+                world.GetOrCreate(new ChunkCoord(cx, cy), out _);
+        }
+
+        var post = tiles.IdOf("wall_post");
+        Assert.False(tiles[post].Solid);
+        var posts = 0;
+        for (var y = -90; y < 96; y++)
+        {
+            for (var x = -90; x < 96; x++)
+            {
+                for (var level = 0; level < 2; level++)
+                {
+                    if (world.GetWall(x, y, level, WallEdge.North) != post)
+                        continue;
+                    posts++;
+                    // The corner of the south wall (ends at x - 1) and the east wall (ends at y - 1).
+                    Assert.Equal(tiles.IdOf("wall_brick"), world.GetWall(x - 1, y, level, WallEdge.North));
+                    Assert.Equal(tiles.IdOf("wall_brick"), world.GetWall(x, y - 1, level, WallEdge.West));
+                }
+            }
+        }
+
+        Assert.True(posts > 0, "houses exist in the area");
     }
 
     [Fact]

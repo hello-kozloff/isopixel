@@ -91,7 +91,7 @@ def block(name, top, left, right):
     write_png(name, w, hgt, px)
 
 
-def solid_sprite(name, solid, base, pattern):
+def solid_sprite(name, solid, base, pattern, top_k=1.0):
     """Renders a one-tile structure into a 64x128 sprite (cell top corner at 32, 96) by marching the view ray.
 
     solid(u, v, h): u runs along world +x and v along world +y inside the cell (0..1), h is height in pixels (0..96).
@@ -110,7 +110,7 @@ def solid_sprite(name, solid, base, pattern):
                 if not (0 <= u < 1 and 0 <= v < 1) or not solid(u, v, h):
                     continue
                 if not solid(u, v, h + 1.5):
-                    face, k = "top", 1.0
+                    face, k = "top", top_k
                 elif not solid(u + 0.03, v, h):
                     face, k = "u", 0.8
                 else:
@@ -136,8 +136,18 @@ def wall_sprites(suffix, thick, door):
     def west(u, v, h):
         return 0 <= h < 96 and u < thick and not (door and 0.28 < v < 0.72 and h < 70)
 
-    solid_sprite("wall_%s_n.png" % suffix, n, (190, 150, 120) if not door else (150, 110, 80), brick)
-    solid_sprite("wall_%s_w.png" % suffix, west, (190, 150, 120) if not door else (150, 110, 80), brick)
+    # The top face takes the shade of the side face, so stacked storeys show no lit cap line between them.
+    solid_sprite("wall_%s_n.png" % suffix, n, (190, 150, 120) if not door else (150, 110, 80), brick, 0.62)
+    solid_sprite("wall_%s_w.png" % suffix, west, (190, 150, 120) if not door else (150, 110, 80), brick, 0.8)
+
+
+def wall_post():
+    """The corner square of two walls, for the house corner that has no wall of its own."""
+
+    def post(u, v, h):
+        return 0 <= h < 96 and u < 0.12 and v < 0.12
+
+    solid_sprite("wall_post.png", post, (190, 150, 120), brick, 0.8)
 
 
 def stairs_sprite(name, axis, sign):
@@ -195,6 +205,7 @@ def main():
     floor_tile("floor_wood.png", (176, 132, 84), 6, 0.07)
     wall_sprites("brick", 0.12, False)
     wall_sprites("door", 0.12, True)
+    wall_post()
     stairs_sprite("stairs_px.png", "x", 1)
     stairs_sprite("stairs_nx.png", "x", -1)
     stairs_sprite("stairs_py.png", "y", 1)
