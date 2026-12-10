@@ -63,10 +63,20 @@ internal static class ClientApp
         var westRegions = new SpriteRegion[tiles.Count + 1];
         for (ushort id = 1; id <= tiles.Count; id++)
         {
+            if (!tiles.IsDefined(id))
+                continue;
             tileRegions[id] = atlas.Get(tiles[id].Sprite);
             if (tiles[id].SpriteWest is { } west)
                 westRegions[id] = atlas.Get(west);
         }
+        var items = ItemRegistry.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assets", "defs", "items.json")));
+        var itemRegions = new SpriteRegion[items.Count + 1];
+        for (ushort id = 1; id <= items.Count; id++)
+        {
+            if (items.IsDefined(id))
+                itemRegions[id] = atlas.Get(items[id].Sprite);
+        }
+
         var world = new WorldMap(new TerrainGenerator(options.Seed, tiles));
         var meshes = new ChunkMeshCache(tiles, tileRegions, westRegions);
         var worldStats = new WorldStats();
@@ -84,6 +94,8 @@ internal static class ClientApp
         var store = new EntityStore(Math.Max(1024, options.Entities + 16));
         var sim = new EntitySimulation(world, tiles, animations, store, options.Seed);
         var entitySprites = new EntitySpriteBuilder(store, animations, animationFrames);
+        var itemSprites = new ItemSpriteBuilder(store, itemRegions);
+        var inventory = new Inventory(items, 12);
         var model = GlbReader.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "assets", "models", "person.glb")));
         var palette = AnimationPalette.Build(model, MODEL_PALETTE_FPS);
         using var modelRenderer = new ModelRenderer(context, model, palette, renderer.Swapchain.Format, FrameRenderer.FRAMES_IN_FLIGHT, MODEL_CAPACITY);
@@ -94,7 +106,10 @@ internal static class ClientApp
         if (!stress)
         {
             player = SpawnEntities(world, sim, options.Entities, options.Seed, options.Spread, options.StartX, options.StartY);
+            ItemScatter.Around(sim, items, options.StartX, options.StartY, 30, 3, options.Seed);
         }
+
+        var inventoryControls = new InventoryControls(window, sim, player, inventory, items);
 
         var dayClock = new DayClock(window, options.Hour, options.DaySeconds);
         var entityLight = new EntityLight(world);
@@ -202,6 +217,9 @@ internal static class ClientApp
                     renderer.Models.SetCount(modelCount);
                 }
 
+                inventoryControls.Update();
+                written += itemSprites.Build(instances[written..], originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, entityLight, out var itemTotal);
+                entityTotal += itemTotal;
                 total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
                 view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light };
@@ -227,6 +245,8 @@ internal static class ClientApp
             // Recycle the scratch memory of interpolated ImGui strings once per frame (samples/Hello/HelloImGui.cs).
             ImString.SharedStorage.Reset();
             overlay.Draw(stats, worldStats, !stress, renderer, camera, window.Size, window.FramebufferSize, window.ContentScale);
+            if (!stress)
+                inventoryControls.Draw();
             ImGui.Render();
             var uiMs = Stopwatch.GetElapsedTime(uiStart).TotalMilliseconds;
             renderer.EndFrame(ImGui.GetDrawData(), view);

@@ -6,6 +6,9 @@ public enum EntityKind : byte
 {
     Player,
     Wanderer,
+
+    /// <summary>A stack of items lying on the ground: does not move or think. <see cref="EntityStore.Item"/> and <see cref="EntityStore.Amount"/> say what.</summary>
+    Item,
 }
 
 /// <summary>
@@ -43,6 +46,8 @@ public sealed class EntityStore
         AnimTicks = new int[capacity];
         Kind = new EntityKind[capacity];
         ThinkAt = new long[capacity];
+        Item = new ushort[capacity];
+        Amount = new int[capacity];
     }
 
     public int Capacity { get; }
@@ -88,6 +93,15 @@ public sealed class EntityStore
     /// <summary>Tick at which a wanderer picks its next direction.</summary>
     public long[] ThinkAt { get; }
 
+    /// <summary>For <see cref="EntityKind.Item"/>: the item kind (an id of the item registry); 0 for everything else.</summary>
+    public ushort[] Item { get; }
+
+    /// <summary>For <see cref="EntityKind.Item"/>: how many are in the stack.</summary>
+    public int[] Amount { get; }
+
+    /// <summary>The generation of a slot (for building an id from a slot index).</summary>
+    public int GenerationAt(int index) => _generation[index];
+
     public bool IsAliveAt(int index) => _alive[index];
 
     public bool IsAlive(EntityId id) => (uint)id.Index < (uint)Capacity && _alive[id.Index] && _generation[id.Index] == id.Generation;
@@ -122,8 +136,19 @@ public sealed class EntityStore
         AnimTicks[index] = 0;
         Kind[index] = kind;
         ThinkAt[index] = 0;
+        Item[index] = 0;
+        Amount[index] = 0;
         Count++;
         return new EntityId(index, _generation[index]);
+    }
+
+    /// <summary>Drops a stack of items at a position (items never collide, so any position is fine).</summary>
+    public EntityId CreateItem(ushort item, int amount, float x, float y, int level)
+    {
+        var id = Create(EntityKind.Item, x, y, level, 0f);
+        Item[id.Index] = item;
+        Amount[id.Index] = amount;
+        return id;
     }
 
     /// <summary>Removes an entity; false (and no change) for a stale or unknown id.</summary>

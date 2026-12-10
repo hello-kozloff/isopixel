@@ -1,0 +1,8 @@
+{
+  "items": [
+    { "id": 1, "name": "apple", "sprite": "item_apple", "stack": 8 },
+    { "id": 2, "name": "plank", "sprite": "item_plank", "stack": 20 },
+    { "id": 3, "name": "can", "sprite": "item_can", "stack": 4 },
+    { "id": 4, "name": "key", "sprite": "item_key", "stack": 1 }
+  ]
+}

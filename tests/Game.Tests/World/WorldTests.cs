@@ -14,7 +14,9 @@ public sealed class WorldTests
           { "name": "wall_door", "kind": "wall", "spriteWest": "wall_door_w" },
           { "name": "stairs_px", "kind": "stairs", "climb": "+x" },
           { "name": "wall_brick_head", "kind": "wall", "spriteWest": "wall_brick_w_head", "solid": true },
-          { "name": "wall_post", "kind": "wall", "spriteWest": "wall_post" }
+          { "name": "wall_post", "kind": "wall", "spriteWest": "wall_post" },
+          { "id": 17, "name": "sand" },
+          { "name": "water", "water": true }
         ] }
         """;
 
@@ -133,7 +135,13 @@ public sealed class WorldTests
     public void RegistryAssignsIdsInFileOrderAndRejectsBadFiles()
     {
         var tiles = Tiles();
-        Assert.Equal(13, tiles.Count);
+        Assert.Equal(18, tiles.Count);
+        Assert.Equal(17, tiles.IdOf("sand"));
+        Assert.Equal(18, tiles.IdOf("water"));
+        Assert.True(tiles[18].Water);
+        Assert.False(tiles.IsDefined(14)); // explicit ids leave gaps
+        Assert.Throws<ArgumentOutOfRangeException>(() => tiles[14]);
+        Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "id": 3, "name": "a" }, { "id": 3, "name": "b" } ] }"""));
         Assert.Equal(1, tiles.IdOf("grass_a"));
         Assert.Equal(-96, tiles[tiles.IdOf("block_brick")].OffsetY);
         Assert.Equal("grass_a", tiles[1].Sprite);
@@ -141,6 +149,41 @@ public sealed class WorldTests
         Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "name": "a" }, { "name": "a" } ] }"""));
         Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "name": "a", "layer": 16 } ] }"""));
         Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "sprite": "a" } ] }"""));
+    }
+
+    [Fact]
+    public void LakesHaveSandShoresAndNeverFloodTheSpawnOrHouses()
+    {
+        var tiles = Tiles();
+        var water = tiles.IdOf("water");
+        var sand = tiles.IdOf("sand");
+        var world = NewWorld(7);
+        var waterCells = 0;
+        var sandCells = 0;
+        var floodedHouseCells = 0;
+        for (var cy = -3; cy <= 3; cy++)
+        {
+            for (var cx = -3; cx <= 3; cx++)
+                world.GetOrCreate(new ChunkCoord(cx, cy), out _);
+        }
+
+        for (var y = -3 * Chunk.SIZE; y < 4 * Chunk.SIZE; y++)
+        {
+            for (var x = -3 * Chunk.SIZE; x < 4 * Chunk.SIZE; x++)
+            {
+                var ground = world.GetTile(x, y, 0);
+                waterCells += ground == water ? 1 : 0;
+                sandCells += ground == sand ? 1 : 0;
+                if (ground == water && (world.GetWall(x, y, 0, WallEdge.North) != 0 || world.GetWall(x, y, 0, WallEdge.West) != 0 || world.GetTile(x, y, 1) != 0))
+                    floodedHouseCells++;
+                if (x is >= -16 and < 48 && y is >= -16 and < 48)
+                    Assert.NotEqual(water, ground);
+            }
+        }
+
+        Assert.True(waterCells > 200, $"water {waterCells}");
+        Assert.True(sandCells > 100, $"sand {sandCells}");
+        Assert.Equal(0, floodedHouseCells);
     }
 
     [Fact]

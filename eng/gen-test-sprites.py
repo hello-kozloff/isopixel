@@ -160,6 +160,30 @@ def wall_post():
     solid_sprite("wall_post.png", post, (190, 150, 120), brick, 0.8)
 
 
+def water_tile(name):
+    """Water: a blue diamond with pale ripples, darker toward its rim."""
+    w, h = 64, 32
+    px = canvas(w, h)
+    for y in range(h):
+        for x in range(w):
+            if in_diamond(x, y, w, h):
+                ripple = 1.12 if (hash2(x // 6, y // 2, 11) % 7 == 0 and (x + y) % 3 == 0) else 1.0
+                edge = abs(x + 0.5 - w / 2.0) / (w / 2.0) + abs(y + 0.5 - h / 2.0) / (h / 2.0)
+                k = ripple * (0.82 if edge > 0.93 else 1.0)
+                put(px, w, x, y, shade((52, 112, 190), k))
+    write_png(name, w, h, px)
+
+
+def item_sprite(name, w, h, parts):
+    """A small ground item; parts are (x0, y0, x1, y1, rgb) boxes, later boxes paint over earlier ones."""
+    px = canvas(w, h)
+    for x0, y0, x1, y1, rgb in parts:
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                put(px, w, x, y, rgb[:3], rgb[3] if len(rgb) > 3 else 255)
+    write_png(name, w, h, px)
+
+
 def stairs_sprite(name, axis, sign):
     steps = 6
 
@@ -213,6 +237,12 @@ def main():
     block("block_brick.png", (190, 150, 120), (150, 90, 70), (120, 70, 55))
     block("block_stone.png", (170, 170, 176), (120, 122, 130), (92, 94, 102))
     floor_tile("floor_wood.png", (176, 132, 84), 6, 0.07)
+    floor_tile("sand.png", (222, 200, 140), 7, 0.08)
+    water_tile("water.png")
+    item_sprite("item_apple.png", 10, 10, [(2, 3, 8, 9, (200, 40, 40)), (3, 2, 7, 3, (200, 40, 40)), (5, 0, 6, 3, (90, 60, 30)), (6, 1, 8, 2, (60, 150, 60))])
+    item_sprite("item_plank.png", 16, 8, [(0, 2, 16, 7, (176, 132, 84)), (0, 2, 16, 3, (200, 156, 108)), (4, 4, 5, 5, (130, 96, 60)), (11, 5, 12, 6, (130, 96, 60))])
+    item_sprite("item_can.png", 8, 12, [(1, 2, 7, 11, (170, 170, 180)), (1, 1, 7, 2, (210, 210, 220)), (1, 5, 7, 8, (190, 70, 60)), (1, 11, 7, 12, (130, 130, 140))])
+    item_sprite("item_key.png", 12, 8, [(0, 1, 5, 5, (230, 190, 60)), (1, 2, 4, 4, (0, 0, 0, 0)), (5, 2, 12, 4, (230, 190, 60)), (9, 4, 10, 7, (230, 190, 60)), (11, 4, 12, 6, (230, 190, 60))])
     wall_sprites("brick", 0.12, False)
     wall_sprites("door", 0.12, True)
     wall_post()

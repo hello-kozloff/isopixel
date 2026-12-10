@@ -51,9 +51,11 @@ public sealed class EntitySimulation
         _climbY = new sbyte[tiles.Count + 1];
         for (ushort id = 1; id <= tiles.Count; id++)
         {
+            if (!tiles.IsDefined(id))
+                continue;
             var def = tiles[id];
             _solid[id] = def.Solid;
-            _standable[id] = !def.Solid && def.Kind is TileKind.Floor or TileKind.Stairs;
+            _standable[id] = !def.Solid && !def.Water && def.Kind is TileKind.Floor or TileKind.Stairs;
             _isStairs[id] = def.Kind == TileKind.Stairs;
             _climbX[id] = (sbyte)def.ClimbX;
             _climbY[id] = (sbyte)def.ClimbY;
@@ -152,6 +154,57 @@ public sealed class EntitySimulation
         return EntityId.None;
     }
 
+    /// <summary>
+    /// Picks up the nearest item stack within <paramref name="radius"/> tiles of an entity on its level into an inventory. A stack that does not
+    /// fit entirely stays on the ground with what is left. Returns the item kind taken (0 when nothing was in reach or nothing fit).
+    /// </summary>
+    public ushort PickUp(EntityId actor, Inventory inventory, float radius, out int taken)
+    {
+        taken = 0;
+        if (!Store.IsAlive(actor))
+            return ItemRegistry.NONE;
+        var s = Store;
+        var a = actor.Index;
+        var best = -1;
+        var bestDistance = radius * radius;
+        for (var i = 0; i < s.HighWater; i++)
+        {
+            if (!s.IsAliveAt(i) || s.Kind[i] != EntityKind.Item || s.Level[i] != s.Level[a])
+                continue;
+            var dx = s.X[i] - s.X[a];
+            var dy = s.Y[i] - s.Y[a];
+            var distance = dx * dx + dy * dy;
+            if (distance <= bestDistance)
+            {
+                best = i;
+                bestDistance = distance;
+            }
+        }
+
+        if (best < 0)
+            return ItemRegistry.NONE;
+        var item = s.Item[best];
+        var left = inventory.Add(item, s.Amount[best]);
+        taken = s.Amount[best] - left;
+        if (left == 0)
+            Store.Destroy(new EntityId(best, s.GenerationAt(best)));
+        else
+            s.Amount[best] = left;
+        return taken > 0 ? item : ItemRegistry.NONE;
+    }
+
+    /// <summary>Drops up to <paramref name="amount"/> of a slot at the entity's feet. Returns how many were dropped.</summary>
+    public int Drop(EntityId actor, Inventory inventory, int slot, int amount)
+    {
+        if (!Store.IsAlive(actor) || inventory.ItemAt(slot) == ItemRegistry.NONE)
+            return 0;
+        var item = inventory.ItemAt(slot);
+        var dropped = inventory.Remove(slot, amount);
+        if (dropped > 0)
+            Store.CreateItem(item, dropped, Store.X[actor.Index], Store.Y[actor.Index], Store.Level[actor.Index]);
+        return dropped;
+    }
+
     /// <summary>Sets the movement intent of an entity (clamped to length 1). Ignored for stale ids.</summary>
     public void SetIntent(EntityId id, float moveX, float moveY)
     {
@@ -178,6 +231,8 @@ public sealed class EntitySimulation
 
             s.PrevX[i] = s.X[i];
             s.PrevY[i] = s.Y[i];
+            if (s.Kind[i] == EntityKind.Item)
+                continue;
             if (s.Kind[i] == EntityKind.Wanderer && TickNumber >= s.ThinkAt[i])
                 Think(i);
 

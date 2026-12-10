@@ -3,31 +3,37 @@ using System.Text.Json;
 namespace Game.World;
 
 /// <summary>
-/// Table of tile definitions. Ids follow file order starting at 1; id <see cref="EMPTY"/> (0) means no tile.
-/// Parses a JSON text (no I/O here): <c>{ "tiles": [ { "name", "sprite", "offsetY"?, "layer"?, "solid"?, "kind"?: "floor" | "wall" | "stairs",
+/// Table of tile definitions; id <see cref="EMPTY"/> (0) means no tile. An entry's <c>"id"</c> is its stable id (saves store it, so
+/// never renumber); without one it takes the previous entry's id plus one (the first gets 1). Ids may have gaps.
+/// Parses a JSON text (no I/O here): <c>{ "tiles": [ { "id"?, "name", "sprite", "offsetY"?, "layer"?, "solid"?, "water"?, "kind"?: "floor" | "wall" | "stairs",
 /// "spriteWest"? (walls), "climb"?: "+x" | "-x" | "+y" | "-y" (stairs) } ] }</c>.
 /// </summary>
 public sealed class TileRegistry
 {
     public const ushort EMPTY = 0;
 
-    private readonly TileDef[] _defs;
+    private readonly TileDef?[] _defs;
     private readonly Dictionary<string, ushort> _byName = new(StringComparer.Ordinal);
 
-    private TileRegistry(TileDef[] defs)
+    private TileRegistry(TileDef?[] defs)
     {
         _defs = defs;
         foreach (var def in defs)
         {
+            if (def is null)
+                continue;
             if (!_byName.TryAdd(def.Name, def.Id))
                 throw new FormatException($"Duplicate tile name '{def.Name}'");
         }
     }
 
-    /// <summary>Number of defined tiles (highest valid id).</summary>
+    /// <summary>The highest valid id (equal to the number of tiles when ids have no gaps).</summary>
     public int Count => _defs.Length;
 
-    public TileDef this[ushort id] => id >= 1 && id <= _defs.Length ? _defs[id - 1] : throw new ArgumentOutOfRangeException(nameof(id), id, "No such tile id");
+    public TileDef this[ushort id] => IsDefined(id) ? _defs[id - 1]! : throw new ArgumentOutOfRangeException(nameof(id), id, "No such tile id");
+
+    /// <summary>Whether a tile has this id (false for 0 and for gaps).</summary>
+    public bool IsDefined(int id) => id >= 1 && id <= _defs.Length && _defs[id - 1] is not null;
 
     public ushort IdOf(string name) => _byName.TryGetValue(name, out var id) ? id : throw new KeyNotFoundException($"No tile named '{name}'");
 
@@ -41,17 +47,23 @@ public sealed class TileRegistry
         if (count >= ushort.MaxValue)
             throw new FormatException("Too many tiles for 16-bit ids");
 
-        var defs = new TileDef[count];
+        var parsed = new List<TileDef>(count);
         var index = 0;
+        var nextId = 1;
         foreach (var element in tiles.EnumerateArray())
         {
             var name = Required(element, "name", index);
+            var id = element.TryGetProperty("id", out var idElement) ? idElement.GetInt32() : nextId;
+            if (id is < 1 or >= ushort.MaxValue)
+                throw new FormatException($"Tile '{name}': id {id} is outside 1..65534");
+            nextId = id + 1;
             var sprite = element.TryGetProperty("sprite", out var spriteElement) ? spriteElement.GetString() ?? name : name;
             var offsetY = element.TryGetProperty("offsetY", out var offsetElement) ? offsetElement.GetInt32() : 0;
             var layer = element.TryGetProperty("layer", out var layerElement) ? layerElement.GetInt32() : 0;
             if (layer is < 0 or > 15)
                 throw new FormatException($"Tile '{name}': layer {layer} is outside 0..15");
             var solid = element.TryGetProperty("solid", out var solidElement) && solidElement.GetBoolean();
+            var water = element.TryGetProperty("water", out var waterElement) && waterElement.GetBoolean();
             var kind = element.TryGetProperty("kind", out var kindElement)
                 ? kindElement.GetString() switch
                 {
@@ -78,8 +90,19 @@ public sealed class TileRegistry
                 };
             }
 
-            defs[index] = new TileDef((ushort)(index + 1), name, sprite, offsetY, layer, solid, kind, spriteWest, climbX, climbY);
+            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, kind, spriteWest, climbX, climbY, water));
             index++;
+        }
+
+        var highest = 0;
+        foreach (var def in parsed)
+            highest = Math.Max(highest, def.Id);
+        var defs = new TileDef?[highest];
+        foreach (var def in parsed)
+        {
+            if (defs[def.Id - 1] is { } other)
+                throw new FormatException($"Tiles '{other.Name}' and '{def.Name}' share id {def.Id}");
+            defs[def.Id - 1] = def;
         }
 
         return new TileRegistry(defs);

@@ -19,6 +19,14 @@ public sealed class TerrainGenerator : ITerrainGenerator
     private const int LOT = 40;
     private const int HOUSE_PERCENT = 40;
     private const uint HOUSE_SALT = 0x2545f491;
+    private const uint WATER_SALT = 0x7f4a7c15;
+    private const float WATER_SCALE = 1f / 22f;
+    private const float WATER_LEVEL = 0.30f;
+    private const float SHORE_LEVEL = 0.345f;
+
+    /// <summary>Tiles around the spawn lot that never get water, and the margin kept dry around every house.</summary>
+    private const int DRY_SPAWN = 48;
+    private const int HOUSE_MARGIN = 3;
 
     private readonly record struct House(int X, int Y, int Width, int Depth, int Floors, int DoorX, bool Present);
 
@@ -33,6 +41,8 @@ public sealed class TerrainGenerator : ITerrainGenerator
     private readonly ushort _wallPost;
     private readonly ushort _wallHead;
     private readonly ushort _stairs;
+    private readonly ushort _sand;
+    private readonly ushort _water;
 
     public TerrainGenerator(uint seed, TileRegistry tiles)
     {
@@ -47,6 +57,8 @@ public sealed class TerrainGenerator : ITerrainGenerator
         _wallPost = tiles.IdOf("wall_post");
         _wallHead = tiles.IdOf("wall_brick_head");
         _stairs = tiles.IdOf("stairs_px");
+        _sand = tiles.IdOf("sand");
+        _water = tiles.IdOf("water");
     }
 
     public void Generate(Chunk chunk)
@@ -71,6 +83,12 @@ public sealed class TerrainGenerator : ITerrainGenerator
                 var block = Hashing.Hash2(x, y, _seed ^ BLOCK_SALT);
                 if (height is >= 0.28f and <= 0.72f && block % BLOCK_ODDS == 0)
                     tile = _blocks[block / BLOCK_ODDS % (uint)_blocks.Length];
+
+                var lake = Lake(x, y);
+                if (lake == LakeCell.Shore && !IsBlock(tile))
+                    tile = _sand;
+                else if (lake == LakeCell.Water)
+                    tile = _water;
 
                 chunk.Set(lx, ly, 0, tile);
             }
@@ -179,19 +197,65 @@ public sealed class TerrainGenerator : ITerrainGenerator
             chunk.AddLight(new LightSource(x, y, level, 255, 190, 110, 8));
     }
 
+    private enum LakeCell
+    {
+        Land,
+        Shore,
+        Water,
+    }
+
+    private bool IsBlock(ushort tile) => tile == _blocks[0] || tile == _blocks[1];
+
+    /// <summary>
+    /// Lakes from a low frequency noise field: water below <see cref="WATER_LEVEL"/>, a sand shore band up to <see cref="SHORE_LEVEL"/>.
+    /// Dry near the spawn and around houses, so neither is ever flooded. Pure function of seed and tile.
+    /// </summary>
+    private LakeCell Lake(int x, int y)
+    {
+        if (x >= -DRY_SPAWN / 2 && x < DRY_SPAWN && y >= -DRY_SPAWN / 2 && y < DRY_SPAWN)
+            return LakeCell.Land;
+        var n = Noise(x * WATER_SCALE, y * WATER_SCALE, _seed ^ WATER_SALT);
+        if (n >= SHORE_LEVEL)
+            return LakeCell.Land;
+        if (NearHouse(x, y))
+            return LakeCell.Land;
+        return n < WATER_LEVEL ? LakeCell.Water : LakeCell.Shore;
+    }
+
+    private bool NearHouse(int x, int y)
+    {
+        var lotX = FloorDiv(x, LOT);
+        var lotY = FloorDiv(y, LOT);
+        for (var ly = lotY - 1; ly <= lotY + 1; ly++)
+        {
+            for (var lx = lotX - 1; lx <= lotX + 1; lx++)
+            {
+                var house = HouseOf(lx, ly);
+                if (house.Present
+                    && x >= house.X - HOUSE_MARGIN && x <= house.X + house.Width + HOUSE_MARGIN
+                    && y >= house.Y - HOUSE_MARGIN && y <= house.Y + house.Depth + HOUSE_MARGIN)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     private static int FloorDiv(int value, int divisor) => value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
 
     /// <summary>Bilinear value noise in [0, 1), smoothstep-weighted so patches have soft, blobby edges.</summary>
-    private float Noise(float x, float y)
+    private float Noise(float x, float y) => Noise(x, y, _seed);
+
+    private static float Noise(float x, float y, uint seed)
     {
         var x0 = (int)MathF.Floor(x);
         var y0 = (int)MathF.Floor(y);
         var fx = Smooth(x - x0);
         var fy = Smooth(y - y0);
-        var a = Hashing.Unit(x0, y0, _seed);
-        var b = Hashing.Unit(x0 + 1, y0, _seed);
-        var c = Hashing.Unit(x0, y0 + 1, _seed);
-        var d = Hashing.Unit(x0 + 1, y0 + 1, _seed);
+        var a = Hashing.Unit(x0, y0, seed);
+        var b = Hashing.Unit(x0 + 1, y0, seed);
+        var c = Hashing.Unit(x0, y0 + 1, seed);
+        var d = Hashing.Unit(x0 + 1, y0 + 1, seed);
         var top = a + (b - a) * fx;
         var bottom = c + (d - c) * fx;
         return top + (bottom - top) * fy;

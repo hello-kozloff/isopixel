@@ -58,7 +58,7 @@ public sealed class ModelInstanceBuilder
         total = 0;
         for (var i = 0; i < s.HighWater; i++)
         {
-            if (!s.IsAliveAt(i))
+            if (!s.IsAliveAt(i) || s.Kind[i] == EntityKind.Item)
                 continue;
 
             var x = s.PrevX[i] + (s.X[i] - s.PrevX[i]) * alpha;

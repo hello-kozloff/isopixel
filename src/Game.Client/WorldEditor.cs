@@ -37,7 +37,13 @@ internal sealed class WorldEditor(GlfwWindow window, WorldMap world, TileRegistr
 
         var cycle = (IsDown(GlfwKey.E) ? 1 : 0) - (IsDown(GlfwKey.Q) ? 1 : 0);
         if (cycle != 0 && !_cycleDown && !ImGui.GetIO().WantCaptureKeyboard)
-            _selected = (ushort)((_selected - 1 + cycle + tiles.Count) % tiles.Count + 1);
+        {
+            do
+            {
+                _selected = (ushort)((_selected - 1 + cycle + tiles.Count) % tiles.Count + 1);
+            }
+            while (!tiles.IsDefined(_selected));
+        }
         _cycleDown = cycle != 0;
 
         var left = IsDown(GlfwKey.LeftBracket);
