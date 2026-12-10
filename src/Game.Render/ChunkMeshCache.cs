@@ -15,21 +15,25 @@ public sealed class ChunkMeshCache
         public SpriteInstance[] Instances = [];
         public int Count;
         public int Version = -1;
+        public readonly int[] LevelEnd = new int[Chunk.LEVELS];
     }
 
     private readonly TileRegistry _tiles;
     private readonly SpriteRegion[] _regions;
+    private readonly SpriteRegion[] _westRegions;
     private readonly Dictionary<ChunkCoord, Mesh> _meshes = [];
     private readonly List<ChunkCoord> _stale = [];
 
     /// <param name="tiles">Tile definitions (sprite offset and layer).</param>
     /// <param name="regions">Atlas region per tile id; index 0 is unused. Length must be Count + 1.</param>
-    public ChunkMeshCache(TileRegistry tiles, SpriteRegion[] regions)
+    /// <param name="westRegions">Region of the west-edge sprite per wall id (other ids unused). Length must be Count + 1.</param>
+    public ChunkMeshCache(TileRegistry tiles, SpriteRegion[] regions, SpriteRegion[] westRegions)
     {
-        if (regions.Length != tiles.Count + 1)
+        if (regions.Length != tiles.Count + 1 || westRegions.Length != tiles.Count + 1)
             throw new ArgumentException("Need one region per tile id plus a placeholder at index 0", nameof(regions));
         _tiles = tiles;
         _regions = regions;
+        _westRegions = westRegions;
     }
 
     /// <summary>Chunk meshes rebuilt since the last <see cref="ResetFrameStats"/>.</summary>
@@ -54,10 +58,10 @@ public sealed class ChunkMeshCache
     public void ResetFrameStats() => Rebuilds = 0;
 
     /// <summary>
-    /// Writes the instances of every chunk whose screen bounds touch the viewport (art pixels) and returns how many
-    /// were written. <paramref name="total"/> counts everything that wanted a slot, so a full span shows up as dropped sprites.
+    /// Writes the instances of every chunk whose screen bounds touch the viewport (art pixels), only of levels up to
+    /// <paramref name="maxLevel"/>, and returns how many were written. <paramref name="total"/> counts everything that wanted a slot, so a full span shows up as dropped sprites.
     /// </summary>
-    public int Collect(WorldMap world, Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, out int total)
+    public int Collect(WorldMap world, Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total)
     {
         var written = 0;
         total = 0;
@@ -67,9 +71,10 @@ public sealed class ChunkMeshCache
                 continue;
 
             var mesh = GetMesh(chunk);
-            total += mesh.Count;
+            var visible = mesh.LevelEnd[Math.Clamp(maxLevel, 0, Chunk.LEVELS - 1)];
+            total += visible;
             var room = output.Length - written;
-            var take = Math.Min(room, mesh.Count);
+            var take = Math.Min(room, visible);
             if (take > 0)
             {
                 mesh.Instances.AsSpan(0, take).CopyTo(output.Slice(written, take));
@@ -134,10 +139,16 @@ public sealed class ChunkMeshCache
     private void Rebuild(Chunk chunk, Mesh mesh)
     {
         var tiles = chunk.Tiles;
+        var wallNorth = chunk.WallNorth;
+        var wallWest = chunk.WallWest;
         var count = 0;
         for (var i = 0; i < tiles.Length; i++)
         {
             if (tiles[i] != TileRegistry.EMPTY)
+                count++;
+            if (wallNorth is not null && wallNorth[i] != TileRegistry.EMPTY)
+                count++;
+            if (wallWest is not null && wallWest[i] != TileRegistry.EMPTY)
                 count++;
         }
 
@@ -148,40 +159,52 @@ public sealed class ChunkMeshCache
         var written = 0;
         var originX = chunk.Coord.X * Chunk.SIZE;
         var originY = chunk.Coord.Y * Chunk.SIZE;
-        for (var level = 0; level <= chunk.HighestLevel; level++)
+        for (var level = 0; level < Chunk.LEVELS; level++)
         {
-            for (var ly = 0; ly < Chunk.SIZE; ly++)
+            if (level <= chunk.HighestLevel)
             {
-                for (var lx = 0; lx < Chunk.SIZE; lx++)
+                for (var ly = 0; ly < Chunk.SIZE; ly++)
                 {
-                    var id = tiles[Chunk.Index(lx, ly, level)];
-                    if (id == TileRegistry.EMPTY)
-                        continue;
-
-                    var def = _tiles[id];
-                    var region = _regions[id];
-                    var wx = originX + lx;
-                    var wy = originY + ly;
-                    var (sx, sy) = IsoProjection.ToScreen(wx, wy, level);
-                    output[written++] = new SpriteInstance
+                    for (var lx = 0; lx < Chunk.SIZE; lx++)
                     {
-                        X = sx - region.Width / 2f,
-                        Y = sy + def.OffsetY,
-                        Width = region.Width,
-                        Height = region.Height,
-                        U0 = region.U0,
-                        V0 = region.V0,
-                        U1 = region.U1,
-                        V1 = region.V1,
-                        Layer = region.Page,
-                        Depth = IsoProjection.DepthKey(wx, wy, level, def.Layer),
-                        Tint = SpriteInstance.WHITE,
-                    };
+                        var index = Chunk.Index(lx, ly, level);
+                        var wx = originX + lx;
+                        var wy = originY + ly;
+                        var id = tiles[index];
+                        if (id != TileRegistry.EMPTY)
+                            Emit(output, ref written, id, _regions[id], wx, wy, level);
+                        if (wallNorth is not null && wallNorth[index] != TileRegistry.EMPTY)
+                            Emit(output, ref written, wallNorth[index], _regions[wallNorth[index]], wx, wy, level);
+                        if (wallWest is not null && wallWest[index] != TileRegistry.EMPTY)
+                            Emit(output, ref written, wallWest[index], _westRegions[wallWest[index]], wx, wy, level);
+                    }
                 }
             }
+
+            mesh.LevelEnd[level] = written;
         }
 
         mesh.Count = written;
         mesh.Version = chunk.Version;
+    }
+
+    private void Emit(SpriteInstance[] output, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level)
+    {
+        var def = _tiles[id];
+        var (sx, sy) = IsoProjection.ToScreen(wx, wy, level);
+        output[written++] = new SpriteInstance
+        {
+            X = sx - region.Width / 2f,
+            Y = sy + def.OffsetY,
+            Width = region.Width,
+            Height = region.Height,
+            U0 = region.U0,
+            V0 = region.V0,
+            U1 = region.U1,
+            V1 = region.V1,
+            Layer = region.Page,
+            Depth = IsoProjection.DepthKey(wx, wy, level, def.Layer),
+            Tint = SpriteInstance.WHITE,
+        };
     }
 }

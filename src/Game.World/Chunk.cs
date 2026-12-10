@@ -24,6 +24,9 @@ public sealed class Chunk
         Light = new byte[VOLUME];
     }
 
+    private ushort[]? _wallNorth;
+    private ushort[]? _wallWest;
+
     public ChunkCoord Coord { get; }
 
     public ushort[] Tiles { get; }
@@ -53,6 +56,37 @@ public sealed class Chunk
             return false;
         Tiles[index] = tile;
         if (tile != TileRegistry.EMPTY && level > HighestLevel)
+            HighestLevel = level;
+        Version++;
+        Modified = true;
+        return true;
+    }
+
+    /// <summary>Wall ids on the north edge of each cell (the edge toward -y), same cell index as <see cref="Tiles"/>; null until a wall is placed.</summary>
+    public ushort[]? WallNorth => _wallNorth;
+
+    /// <summary>Wall ids on the west edge of each cell (the edge toward -x); null until a wall is placed.</summary>
+    public ushort[]? WallWest => _wallWest;
+
+    public ushort GetWall(WallEdge edge, int localX, int localY, int level) =>
+        (edge == WallEdge.North ? _wallNorth : _wallWest)?[Index(localX, localY, level)] ?? TileRegistry.EMPTY;
+
+    /// <summary>Writes a wall id on one edge of a cell; false (and no change) when the edge already holds it.</summary>
+    public bool SetWall(WallEdge edge, int localX, int localY, int level, ushort wall)
+    {
+        var index = Index(localX, localY, level);
+        ref var array = ref (edge == WallEdge.North ? ref _wallNorth : ref _wallWest);
+        if (array is null)
+        {
+            if (wall == TileRegistry.EMPTY)
+                return false;
+            array = new ushort[VOLUME];
+        }
+
+        if (array[index] == wall)
+            return false;
+        array[index] = wall;
+        if (wall != TileRegistry.EMPTY && level > HighestLevel)
             HighestLevel = level;
         Version++;
         Modified = true;

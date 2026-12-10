@@ -29,7 +29,7 @@ public sealed class EntitySpriteBuilder
     }
 
     /// <summary>Writes visible entities; returns how many. <paramref name="total"/> counts the visible ones that wanted a slot.</summary>
-    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, out int total)
+    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total)
     {
         var s = _store;
         var count = 0;
@@ -42,7 +42,9 @@ public sealed class EntitySpriteBuilder
             var x = s.PrevX[i] + (s.X[i] - s.PrevX[i]) * alpha;
             var y = s.PrevY[i] + (s.Y[i] - s.PrevY[i]) * alpha;
             var level = s.Level[i];
-            var (sx, sy) = IsoProjection.ToScreen(x, y, level);
+            if (level > maxLevel)
+                continue;
+            var (sx, sy) = IsoProjection.ToScreen(x, y, level + s.Lift[i]);
             var clip = s.Clip[i];
             var region = _frames[clip][_animations.FrameAt(clip, s.AnimTicks[i])];
             var left = sx - region.Width / 2f;

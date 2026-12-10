@@ -91,6 +91,71 @@ def block(name, top, left, right):
     write_png(name, w, hgt, px)
 
 
+def solid_sprite(name, solid, base, pattern):
+    """Renders a one-tile structure into a 64x128 sprite (cell top corner at 32, 96) by marching the view ray.
+
+    solid(u, v, h): u runs along world +x and v along world +y inside the cell (0..1), h is height in pixels (0..96).
+    pattern(u, v, h, face): brightness factor 0.8..1.1; face is 'top', 'u' (faces +x, down-right) or 'v' (faces +y, down-left).
+    A pixel sees the nearest solid point of its ray: the one with the largest h.
+    """
+    w, hgt = 64, 128
+    px = canvas(w, hgt)
+    for y in range(hgt):
+        for x in range(w):
+            a = (x + 0.5 - 32) / 32.0  # u - v
+            for h10 in range(960, -1, -5):
+                h = h10 / 10.0
+                b = (y + 0.5 - 96 + h) / 16.0  # u + v
+                u, v = (a + b) / 2, (b - a) / 2
+                if not (0 <= u < 1 and 0 <= v < 1) or not solid(u, v, h):
+                    continue
+                if not solid(u, v, h + 1.5):
+                    face, k = "top", 1.0
+                elif not solid(u + 0.03, v, h):
+                    face, k = "u", 0.8
+                else:
+                    face, k = "v", 0.62
+                put(px, w, x, y, shade(base, k * pattern(u, v, h, face)))
+                break
+    write_png(name, w, hgt, px)
+
+
+def brick(u, v, h, face):
+    if face == "top":
+        return 1.0
+    along = u if face == "v" else v
+    row = int(h // 8)
+    col = int((along * 64 + (row % 2) * 8) // 16)
+    return 0.92 + 0.12 * ((row + col) % 2)
+
+
+def wall_sprites(suffix, thick, door):
+    def n(u, v, h):
+        return 0 <= h < 96 and v < thick and not (door and 0.28 < u < 0.72 and h < 70)
+
+    def west(u, v, h):
+        return 0 <= h < 96 and u < thick and not (door and 0.28 < v < 0.72 and h < 70)
+
+    solid_sprite("wall_%s_n.png" % suffix, n, (190, 150, 120) if not door else (150, 110, 80), brick)
+    solid_sprite("wall_%s_w.png" % suffix, west, (190, 150, 120) if not door else (150, 110, 80), brick)
+
+
+def stairs_sprite(name, axis, sign):
+    steps = 6
+
+    def solid(u, v, h):
+        t = (u if axis == "x" else v)
+        t = t if sign > 0 else 1 - t
+        return 0 <= h < (int(t * steps) + 1) * 96.0 / steps
+
+    def pattern(u, v, h, face):
+        t = (u if axis == "x" else v)
+        t = t if sign > 0 else 1 - t
+        return 0.9 + 0.2 * (int(t * steps) % 2) if face == "top" else 0.95
+
+    solid_sprite(name, solid, (170, 130, 90), pattern)
+
+
 def legs(step, x, y):
     """Walk frames: legs spread (step 1) or crossed over (step -1), widening with height above the feet."""
     if y < 33:
@@ -127,6 +192,13 @@ def main():
     floor_tile("stone.png", (140, 140, 148), 5, 0.06)
     block("block_brick.png", (190, 150, 120), (150, 90, 70), (120, 70, 55))
     block("block_stone.png", (170, 170, 176), (120, 122, 130), (92, 94, 102))
+    floor_tile("floor_wood.png", (176, 132, 84), 6, 0.07)
+    wall_sprites("brick", 0.12, False)
+    wall_sprites("door", 0.12, True)
+    stairs_sprite("stairs_px.png", "x", 1)
+    stairs_sprite("stairs_nx.png", "x", -1)
+    stairs_sprite("stairs_py.png", "y", 1)
+    stairs_sprite("stairs_ny.png", "y", -1)
     person("person.png")
     person("person_walk_0.png", 1)
     person("person_walk_1.png", -1)

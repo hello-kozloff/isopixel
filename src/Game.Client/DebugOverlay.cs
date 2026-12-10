@@ -21,7 +21,7 @@ internal sealed class DebugOverlay(GpuInfo gpu, bool validation)
     {
         ImGui.SetNextWindowPos(new float2(12, 12), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowBgAlpha(0.85f);
-        if (ImGui.Begin("Isopixel M3.5"u8, ImGuiWindowFlags.AlwaysAutoResize))
+        if (ImGui.Begin("Isopixel M4"u8, ImGuiWindowFlags.AlwaysAutoResize))
         {
             ImGui.SeparatorText("GPU"u8);
             ImGui.Text($"{gpu.DeviceName} ({gpu.DeviceType})");
@@ -48,7 +48,9 @@ internal sealed class DebugOverlay(GpuInfo gpu, bool validation)
                 ImGui.Text($"Hover tile {world.HoverX}, {world.HoverY}; level {world.EditLevel}; brush {world.SelectedTile}; edits {world.Edits}");
                 ImGui.Text($"Entities {world.Entities}, tick {world.TickMs.Average():F3} ms avg, {world.TickMs.Max():F3} max, ticks this frame {world.TicksThisFrame}");
                 ImGui.Text($"WASD moves the player, F toggles camera follow (now {(world.Follow ? "on" : "off")})");
-                ImGui.Text("RMB place, Shift+RMB clear, 1-9 brush, [ ] level"u8);
+                var viewLevel = world.ViewLevel >= Game.World.Chunk.LEVELS - 1 ? "all" : world.ViewLevel.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                ImGui.Text($"View level {viewLevel} (upper floors hide while you are under a roof)");
+                ImGui.Text("RMB place, Shift+RMB clear, 1-9 or Q/E brush, [ ] level"u8);
             }
 
             ImGui.SeparatorText("Allocations"u8);

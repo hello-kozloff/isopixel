@@ -11,6 +11,9 @@ internal sealed class WorldStats
 
     public int Entities { get; set; }
 
+    /// <summary>Highest level drawn: the player's level while under a roof, otherwise all.</summary>
+    public int ViewLevel { get; set; }
+
     public int TicksThisFrame { get; set; }
 
     public bool Follow { get; set; }

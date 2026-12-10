@@ -15,6 +15,9 @@ public sealed class EntitySimulation
     /// <summary>Half the collision box width in tiles.</summary>
     public const float RADIUS = 0.25f;
 
+    /// <summary>Half the thickness of a wall edge for collision, in tiles.</summary>
+    public const float WALL_HALF_THICKNESS = 0.06f;
+
     public const float PLAYER_SPEED = 3.5f;
     public const float WANDERER_SPEED = 1.5f;
 
@@ -26,6 +29,10 @@ public sealed class EntitySimulation
 
     private readonly WorldMap _world;
     private readonly bool[] _solid;
+    private readonly bool[] _standable;
+    private readonly bool[] _isStairs;
+    private readonly sbyte[] _climbX;
+    private readonly sbyte[] _climbY;
     private readonly uint _seed;
     private readonly int _idleClip;
     private readonly int _walkClip;
@@ -38,8 +45,19 @@ public sealed class EntitySimulation
         _idleClip = animations.IndexOf("person_idle");
         _walkClip = animations.IndexOf("person_walk");
         _solid = new bool[tiles.Count + 1];
+        _standable = new bool[tiles.Count + 1];
+        _isStairs = new bool[tiles.Count + 1];
+        _climbX = new sbyte[tiles.Count + 1];
+        _climbY = new sbyte[tiles.Count + 1];
         for (ushort id = 1; id <= tiles.Count; id++)
-            _solid[id] = tiles[id].Solid;
+        {
+            var def = tiles[id];
+            _solid[id] = def.Solid;
+            _standable[id] = !def.Solid && def.Kind is TileKind.Floor or TileKind.Stairs;
+            _isStairs[id] = def.Kind == TileKind.Stairs;
+            _climbX[id] = (sbyte)def.ClimbX;
+            _climbY[id] = (sbyte)def.ClimbY;
+        }
     }
 
     public EntityStore Store { get; }
@@ -47,7 +65,11 @@ public sealed class EntitySimulation
     /// <summary>Ticks simulated so far.</summary>
     public long TickNumber { get; private set; }
 
-    /// <summary>True when a body of the entity radius centered here would overlap a solid tile or an unloaded chunk.</summary>
+    /// <summary>
+    /// True when a body of the entity radius centered here cannot be on <paramref name="level"/>: it overlaps a solid tile,
+    /// an unloaded chunk or a solid wall edge, or there is no floor (or stairs) under its center. A body may overhang the
+    /// edge of a floor by its radius.
+    /// </summary>
     public bool IsBlocked(float x, float y, int level)
     {
         var minX = (int)MathF.Floor(x - RADIUS);
@@ -59,6 +81,46 @@ public sealed class EntitySimulation
             for (var tx = minX; tx <= maxX; tx++)
             {
                 if (!_world.IsLoaded(tx, ty) || _solid[_world.GetTile(tx, ty, level)])
+                    return true;
+            }
+        }
+
+        return HitsWall(x, y, level) || !Standable((int)MathF.Floor(x), (int)MathF.Floor(y), level);
+    }
+
+    /// <summary>Whether a person can stand in this cell on this level: a non-solid floor or stairs tile.</summary>
+    public bool Standable(int tx, int ty, int level) => _standable[_world.GetTile(tx, ty, level)];
+
+    /// <summary>Whether the cell holds stairs; the climb direction comes out as a unit step.</summary>
+    public bool IsStairs(int tx, int ty, int level, out int climbX, out int climbY)
+    {
+        var id = _world.GetTile(tx, ty, level);
+        climbX = _climbX[id];
+        climbY = _climbY[id];
+        return _isStairs[id];
+    }
+
+    /// <summary>Solid wall edges are thin slabs centered on the cell edge lines; true when the body overlaps one.</summary>
+    private bool HitsWall(float x, float y, int level)
+    {
+        const float half = WALL_HALF_THICKNESS;
+        var minX = x - RADIUS;
+        var maxX = x + RADIUS;
+        var minY = y - RADIUS;
+        var maxY = y + RADIUS;
+        var firstX = (int)MathF.Floor(minX - half);
+        var lastX = (int)MathF.Floor(maxX + half);
+        var firstY = (int)MathF.Floor(minY - half);
+        var lastY = (int)MathF.Floor(maxY + half);
+        for (var ty = firstY; ty <= lastY + 1; ty++)
+        {
+            for (var tx = firstX; tx <= lastX + 1; tx++)
+            {
+                // North edge of cell (tx, ty): the segment y = ty from x = tx to tx + 1.
+                if (ty - half < maxY && ty + half > minY && tx + 1 + half > minX && tx - half < maxX && _solid[_world.GetWall(tx, ty, level, WallEdge.North)])
+                    return true;
+                // West edge of cell (tx, ty): the segment x = tx from y = ty to ty + 1.
+                if (tx - half < maxX && tx + half > minX && ty + 1 + half > minY && ty - half < maxY && _solid[_world.GetWall(tx, ty, level, WallEdge.West)])
                     return true;
             }
         }
@@ -157,26 +219,14 @@ public sealed class EntitySimulation
         if (dx == 0 && dy == 0)
             return false;
 
-        var level = s.Level[i];
-        var x = s.X[i];
-        var y = s.Y[i];
         // Already inside something (an edit landed on the entity): let it walk out instead of freezing it.
-        var inside = IsBlocked(x, y, level);
+        var inside = IsBlocked(s.X[i], s.Y[i], s.Level[i]);
         var moved = false;
-        if (dx != 0 && (inside || !IsBlocked(x + dx, y, level)))
-        {
-            x += dx;
+        if (dx != 0 && TryStep(i, s.X[i] + dx, s.Y[i], inside))
             moved = true;
-        }
-
-        if (dy != 0 && (inside || !IsBlocked(x, y + dy, level)))
-        {
-            y += dy;
+        if (dy != 0 && TryStep(i, s.X[i], s.Y[i] + dy, inside))
             moved = true;
-        }
 
-        s.X[i] = x;
-        s.Y[i] = y;
         s.Facing[i] = (byte)Facing8.FromIntent(s.MoveX[i], s.MoveY[i], s.Facing[i]);
         var screen = s.MoveX[i] - s.MoveY[i];
         if (screen > 0.01f)
@@ -184,6 +234,67 @@ public sealed class EntitySimulation
         else if (screen < -0.01f)
             s.FaceX[i] = -1;
         return moved;
+    }
+
+    /// <summary>
+    /// Moves an entity to a new position if the body fits. Crossing into another cell can change the level: up when the
+    /// cell it leaves is stairs climbing toward the new cell, down when the new cell is a stairwell (empty on this level)
+    /// above stairs whose upper end faces the old cell. Otherwise the level stays.
+    /// </summary>
+    private bool TryStep(int i, float nx, float ny, bool inside)
+    {
+        var s = Store;
+        int level = s.Level[i];
+        var cx = (int)MathF.Floor(s.X[i]);
+        var cy = (int)MathF.Floor(s.Y[i]);
+        var tx = (int)MathF.Floor(nx);
+        var ty = (int)MathF.Floor(ny);
+
+        if (cx == tx && cy == ty)
+        {
+            if (!inside && IsBlocked(nx, ny, level))
+                return false;
+            Place(i, nx, ny, level);
+            return true;
+        }
+
+        Span<int> candidates = stackalloc int[3];
+        var count = 0;
+        if (level + 1 < Chunk.LEVELS && IsStairs(cx, cy, level, out var upX, out var upY) && cx + upX == tx && cy + upY == ty)
+            candidates[count++] = level + 1;
+        if (level > 0 && !Standable(tx, ty, level) && IsStairs(tx, ty, level - 1, out var downX, out var downY) && tx + downX == cx && ty + downY == cy)
+            candidates[count++] = level - 1;
+        candidates[count++] = level;
+
+        for (var c = 0; c < count; c++)
+        {
+            if (inside || !IsBlocked(nx, ny, candidates[c]))
+            {
+                Place(i, nx, ny, candidates[c]);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void Place(int i, float x, float y, int level)
+    {
+        var s = Store;
+        s.X[i] = x;
+        s.Y[i] = y;
+        s.Level[i] = (byte)level;
+        var tx = (int)MathF.Floor(x);
+        var ty = (int)MathF.Floor(y);
+        if (!IsStairs(tx, ty, level, out var climbX, out var climbY))
+        {
+            s.Lift[i] = 0f;
+            return;
+        }
+
+        var fx = x - tx;
+        var fy = y - ty;
+        s.Lift[i] = climbX > 0 ? fx : climbX < 0 ? 1f - fx : climbY > 0 ? fy : 1f - fy;
     }
 
     private void Animate(int i)

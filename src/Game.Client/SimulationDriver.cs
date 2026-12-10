@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Game.Core;
 using Game.Core.Iso;
 using Game.Sim;
+using Game.World;
 
 namespace Game.Client;
 
@@ -20,6 +21,20 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
 
     /// <summary>How far between the last two ticks the frame is, 0..1.</summary>
     public float Alpha { get; private set; }
+
+    /// <summary>
+    /// Highest level to draw: while the player stands under a ceiling (inside a building) levels above theirs are hidden so
+    /// roofs and upper floors do not cover them; outside, everything is drawn. The proper per-room cutaway is M5.
+    /// </summary>
+    public int ViewLevel(WorldMap world)
+    {
+        var store = sim.Store;
+        if (!input.Follow || !store.IsAlive(player))
+            return Chunk.LEVELS - 1;
+        var i = player.Index;
+        var level = store.Level[i];
+        return world.HasCeiling((int)MathF.Floor(store.X[i]), (int)MathF.Floor(store.Y[i]), level) ? level : Chunk.LEVELS - 1;
+    }
 
     public void Advance(float deltaSeconds, IsoCamera camera)
     {
@@ -50,7 +65,7 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
             var i = player.Index;
             var x = store.PrevX[i] + (store.X[i] - store.PrevX[i]) * Alpha;
             var y = store.PrevY[i] + (store.Y[i] - store.PrevY[i]) * Alpha;
-            var (tx, ty) = IsoProjection.ToScreen(x, y, store.Level[i]);
+            var (tx, ty) = IsoProjection.ToScreen(x, y, store.Level[i] + store.Lift[i]);
             var k = 1f - MathF.Exp(-FOLLOW_RATE * deltaSeconds);
             camera.CenterX += (tx - camera.CenterX) * k;
             camera.CenterY += (ty - PLAYER_CHEST_HEIGHT - camera.CenterY) * k;

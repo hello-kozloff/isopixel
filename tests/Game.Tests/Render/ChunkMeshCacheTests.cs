@@ -23,11 +23,11 @@ public sealed class ChunkMeshCacheTests
     {
         var tiles = TileRegistry.Parse(TILES);
         SpriteRegion[] regions = [default, new(0, 0, 0, 0.1f, 0.1f, 64, 32), new(1, 0, 0, 0.1f, 0.2f, 64, 128)];
-        return (new WorldMap(new FlatGenerator(1)), new ChunkMeshCache(tiles, regions));
+        return (new WorldMap(new FlatGenerator(1)), new ChunkMeshCache(tiles, regions, regions));
     }
 
     private static int Collect(WorldMap world, ChunkMeshCache cache, Span<SpriteInstance> output, out int total) =>
-        cache.Collect(world, output, -100000f, -100000f, 200000f, 200000f, out total);
+        cache.Collect(world, output, -100000f, -100000f, 200000f, 200000f, 7, out total);
 
     [Fact]
     public void BuildsOneInstancePerTileAndReusesMeshWhenUnchanged()
@@ -85,7 +85,7 @@ public sealed class ChunkMeshCacheTests
         world.GetOrCreate(new ChunkCoord(30, 30), out _);
         var output = new SpriteInstance[4096];
         // Viewport around the origin chunk only: chunk (30,30) lies about 30000 art pixels further down.
-        var count = cache.Collect(world, output, -2048f, -200f, 4096f, 1500f, out _);
+        var count = cache.Collect(world, output, -2048f, -200f, 4096f, 1500f, 7, out _);
         Assert.Equal(Chunk.AREA, count);
         Assert.Equal(1, cache.MeshCount);
     }
@@ -107,6 +107,6 @@ public sealed class ChunkMeshCacheTests
     [Fact]
     public void RejectsRegionTableOfWrongLength()
     {
-        Assert.Throws<ArgumentException>(() => new ChunkMeshCache(TileRegistry.Parse(TILES), [default]));
+        Assert.Throws<ArgumentException>(() => new ChunkMeshCache(TileRegistry.Parse(TILES), [default], [default]));
     }
 }

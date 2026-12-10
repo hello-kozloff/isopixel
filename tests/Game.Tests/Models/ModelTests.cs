@@ -179,7 +179,7 @@ public sealed class ModelTests
         var builder = new ModelInstanceBuilder(store, anims, model, palette);
         var output = new ModelInstance[4];
 
-        var count = builder.Build(output, 0.5f, -1e5f, -1e5f, 2e5f, 2e5f, out var total);
+        var count = builder.Build(output, 0.5f, -1e5f, -1e5f, 2e5f, 2e5f, 7, out var total);
 
         Assert.Equal(1, count);
         Assert.Equal(1, total);
@@ -196,7 +196,7 @@ public sealed class ModelTests
         var tileDepth = IsoProjection.DepthKey(11, 10, 0, 8);
         Assert.InRange(output[0].Depth, tileDepth, tileDepth + 6f);
 
-        Assert.Equal(0, builder.Build(output, 0.5f, 90000f, 90000f, 100f, 100f, out total));
+        Assert.Equal(0, builder.Build(output, 0.5f, 90000f, 90000f, 100f, 100f, 7, out total));
         Assert.Equal(0, total);
     }
 

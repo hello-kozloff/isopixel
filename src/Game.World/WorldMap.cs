@@ -49,6 +49,35 @@ public sealed class WorldMap(ITerrainGenerator generator)
         return chunk.Get(x & Chunk.MASK, y & Chunk.MASK, level);
     }
 
+    /// <summary>Wall id on a cell edge; empty for unloaded chunks and levels outside 0..7 (does not generate).</summary>
+    public ushort GetWall(int x, int y, int level, WallEdge edge)
+    {
+        if ((uint)level >= Chunk.LEVELS || !_chunks.TryGetValue(ChunkCoord.OfTile(x, y), out var chunk))
+            return TileRegistry.EMPTY;
+        return chunk.GetWall(edge, x & Chunk.MASK, y & Chunk.MASK, level);
+    }
+
+    /// <summary>Places or removes (empty id) a wall on a cell edge, generating the chunk first when needed.</summary>
+    public bool SetWall(int x, int y, int level, WallEdge edge, ushort wall)
+    {
+        if ((uint)level >= Chunk.LEVELS)
+            return false;
+        var chunk = GetOrCreate(ChunkCoord.OfTile(x, y), out _);
+        return chunk.SetWall(edge, x & Chunk.MASK, y & Chunk.MASK, level, wall);
+    }
+
+    /// <summary>True when any tile sits above this cell on a higher level (a roof or an upper floor).</summary>
+    public bool HasCeiling(int x, int y, int level)
+    {
+        for (var l = level + 1; l < Chunk.LEVELS; l++)
+        {
+            if (GetTile(x, y, l) != TileRegistry.EMPTY)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Edits a cell, generating its chunk first when needed. False when nothing changed or the level is out of range.</summary>
     public bool SetTile(int x, int y, int level, ushort tile)
     {

@@ -4,7 +4,8 @@ namespace Game.World;
 
 /// <summary>
 /// Table of tile definitions. Ids follow file order starting at 1; id <see cref="EMPTY"/> (0) means no tile.
-/// Parses a JSON text (no I/O here): <c>{ "tiles": [ { "name", "sprite", "offsetY"?, "layer"?, "solid"? } ] }</c>.
+/// Parses a JSON text (no I/O here): <c>{ "tiles": [ { "name", "sprite", "offsetY"?, "layer"?, "solid"?, "kind"?: "floor" | "wall" | "stairs",
+/// "spriteWest"? (walls), "climb"?: "+x" | "-x" | "+y" | "-y" (stairs) } ] }</c>.
 /// </summary>
 public sealed class TileRegistry
 {
@@ -51,7 +52,33 @@ public sealed class TileRegistry
             if (layer is < 0 or > 15)
                 throw new FormatException($"Tile '{name}': layer {layer} is outside 0..15");
             var solid = element.TryGetProperty("solid", out var solidElement) && solidElement.GetBoolean();
-            defs[index] = new TileDef((ushort)(index + 1), name, sprite, offsetY, layer, solid);
+            var kind = element.TryGetProperty("kind", out var kindElement)
+                ? kindElement.GetString() switch
+                {
+                    "floor" => TileKind.Floor,
+                    "wall" => TileKind.Wall,
+                    "stairs" => TileKind.Stairs,
+                    var other => throw new FormatException($"Tile '{name}': unknown kind '{other}'"),
+                }
+                : TileKind.Floor;
+            var spriteWest = element.TryGetProperty("spriteWest", out var westElement) ? westElement.GetString() : null;
+            if (kind == TileKind.Wall && spriteWest is null)
+                throw new FormatException($"Wall '{name}' needs a spriteWest");
+            var climbX = 0;
+            var climbY = 0;
+            if (kind == TileKind.Stairs)
+            {
+                (climbX, climbY) = (element.TryGetProperty("climb", out var climbElement) ? climbElement.GetString() : null) switch
+                {
+                    "+x" => (1, 0),
+                    "-x" => (-1, 0),
+                    "+y" => (0, 1),
+                    "-y" => (0, -1),
+                    _ => throw new FormatException($"Stairs '{name}' needs climb \"+x\", \"-x\", \"+y\" or \"-y\""),
+                };
+            }
+
+            defs[index] = new TileDef((ushort)(index + 1), name, sprite, offsetY, layer, solid, kind, spriteWest, climbX, climbY);
             index++;
         }
 

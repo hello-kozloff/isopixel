@@ -2,6 +2,13 @@ using System.Runtime.CompilerServices;
 
 namespace Game.World;
 
+/// <summary>Which edge of a cell a wall stands on: north is the edge toward -y (screen upper right), west the edge toward -x (upper left).</summary>
+public enum WallEdge : byte
+{
+    North,
+    West,
+}
+
 /// <summary>Chunk grid position (not tile position): chunk (cx, cy) covers tiles cx*32 .. cx*32+31.</summary>
 public readonly record struct ChunkCoord(int X, int Y)
 {

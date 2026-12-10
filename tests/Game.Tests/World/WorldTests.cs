@@ -8,7 +8,11 @@ public sealed class WorldTests
         { "tiles": [
           { "name": "grass_a" }, { "name": "grass_b" }, { "name": "grass_c" }, { "name": "dirt" }, { "name": "stone" },
           { "name": "block_brick", "offsetY": -96, "layer": 4, "solid": true },
-          { "name": "block_stone", "offsetY": -96, "layer": 4, "solid": true }
+          { "name": "block_stone", "offsetY": -96, "layer": 4, "solid": true },
+          { "name": "floor_wood" },
+          { "name": "wall_brick", "kind": "wall", "spriteWest": "wall_brick_w", "solid": true },
+          { "name": "wall_door", "kind": "wall", "spriteWest": "wall_door_w" },
+          { "name": "stairs_px", "kind": "stairs", "climb": "+x" }
         ] }
         """;
 
@@ -127,7 +131,7 @@ public sealed class WorldTests
     public void RegistryAssignsIdsInFileOrderAndRejectsBadFiles()
     {
         var tiles = Tiles();
-        Assert.Equal(7, tiles.Count);
+        Assert.Equal(11, tiles.Count);
         Assert.Equal(1, tiles.IdOf("grass_a"));
         Assert.Equal(-96, tiles[tiles.IdOf("block_brick")].OffsetY);
         Assert.Equal("grass_a", tiles[1].Sprite);
@@ -143,6 +147,6 @@ public sealed class WorldTests
         var json = File.ReadAllText(Path.Combine(RepoRoot.Path, "assets", "defs", "tiles.json"));
         var tiles = TileRegistry.Parse(json);
         _ = new TerrainGenerator(1, tiles); // resolves every name the generator needs
-        Assert.True(tiles.Count >= 7);
+        Assert.True(tiles.Count >= 11);
     }
 }

@@ -33,6 +33,7 @@ public sealed class EntityStore
         PrevX = new float[capacity];
         PrevY = new float[capacity];
         Level = new byte[capacity];
+        Lift = new float[capacity];
         MoveX = new float[capacity];
         MoveY = new float[capacity];
         Speed = new float[capacity];
@@ -60,6 +61,9 @@ public sealed class EntityStore
     public float[] PrevY { get; }
 
     public byte[] Level { get; }
+
+    /// <summary>Progress up a staircase in levels, 0..1, while the entity stands in a stairs cell of its level; 0 otherwise. Height is Level + Lift.</summary>
+    public float[] Lift { get; }
 
     /// <summary>Desired movement direction in world axes (length at most 1); set by input or AI each tick.</summary>
     public float[] MoveX { get; }
@@ -108,6 +112,7 @@ public sealed class EntityStore
         X[index] = PrevX[index] = x;
         Y[index] = PrevY[index] = y;
         Level[index] = (byte)level;
+        Lift[index] = 0;
         MoveX[index] = 0;
         MoveY[index] = 0;
         Speed[index] = speed;

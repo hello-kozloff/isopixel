@@ -60,10 +60,15 @@ internal static class ClientApp
         var scene = new TestScene(atlas, sceneSize, options.Stack);
         var tiles = TileRegistry.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assets", "defs", "tiles.json")));
         var tileRegions = new SpriteRegion[tiles.Count + 1];
+        var westRegions = new SpriteRegion[tiles.Count + 1];
         for (ushort id = 1; id <= tiles.Count; id++)
+        {
             tileRegions[id] = atlas.Get(tiles[id].Sprite);
+            if (tiles[id].SpriteWest is { } west)
+                westRegions[id] = atlas.Get(west);
+        }
         var world = new WorldMap(new TerrainGenerator(options.Seed, tiles));
-        var meshes = new ChunkMeshCache(tiles, tileRegions);
+        var meshes = new ChunkMeshCache(tiles, tileRegions, westRegions);
         var worldStats = new WorldStats();
         var streamer = new WorldStreamer(world, meshes, worldStats, !options.KeepChunks);
         var animations = AnimationSet.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assets", "defs", "animations.json")), EntitySimulation.TICK_RATE);
@@ -88,14 +93,14 @@ internal static class ClientApp
         var player = EntityId.None;
         if (!stress)
         {
-            player = SpawnEntities(world, sim, options.Entities, options.Seed, options.Spread);
+            player = SpawnEntities(world, sim, options.Entities, options.Seed, options.Spread, options.StartX, options.StartY);
         }
 
         var driver = new SimulationDriver(sim, player, playerInput, worldStats);
         var camera = new IsoCamera();
         var (centerX, centerY) = stress
             ? IsoProjection.ToScreen(sceneSize * 0.5f, sceneSize * 0.5f, 0)
-            : IsoProjection.ToScreen(Chunk.SIZE / 2f, Chunk.SIZE / 2f, 0);
+            : IsoProjection.ToScreen(options.StartX + 0.5f, options.StartY + 0.5f, 0);
         camera.CenterX = centerX;
         camera.CenterY = centerY;
         camera.SetZoom(options.Zoom > 0 ? options.Zoom : (int)Math.Round(window.ContentScale.X));
@@ -174,16 +179,18 @@ internal static class ClientApp
                 DriveEdits(options, world, worldStats, frames, camera);
                 streamer.Update(originX, originY, visibleWidth, visibleHeight);
                 meshes.ResetFrameStats();
-                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, out total);
+                var viewLevel = driver.ViewLevel(world);
+                worldStats.ViewLevel = viewLevel;
+                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, viewLevel, out total);
                 int entityTotal;
                 if (options.EntitySprites)
                 {
-                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, out entityTotal);
+                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, out entityTotal);
                 }
                 else
                 {
                     var modelInstances = renderer.Models!.Begin(renderer.FrameSlot);
-                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, out entityTotal);
+                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, out entityTotal);
                     renderer.Models.SetCount(modelCount);
                 }
 
@@ -268,21 +275,22 @@ internal static class ClientApp
     }
 
     /// <summary>Preloads chunks around the spawn point, then spawns the player and the wanderers on free tiles.</summary>
-    private static EntityId SpawnEntities(WorldMap world, EntitySimulation sim, int wanderers, uint seed, int spreadOverride)
+    private static EntityId SpawnEntities(WorldMap world, EntitySimulation sim, int wanderers, uint seed, int spreadOverride, int startX, int startY)
     {
         var spread = spreadOverride > 0 ? spreadOverride : Math.Max(24, (int)(Math.Sqrt(wanderers) * 2));
         var chunkRadius = spread / Chunk.SIZE + 2;
-        for (var cy = -chunkRadius; cy <= chunkRadius; cy++)
+        var startChunk = ChunkCoord.OfTile(startX, startY);
+        for (var cy = startChunk.Y - chunkRadius; cy <= startChunk.Y + chunkRadius; cy++)
         {
-            for (var cx = -chunkRadius; cx <= chunkRadius; cx++)
+            for (var cx = startChunk.X - chunkRadius; cx <= startChunk.X + chunkRadius; cx++)
                 world.GetOrCreate(new ChunkCoord(cx, cy), out _);
         }
 
-        var player = sim.SpawnNear(EntityKind.Player, Chunk.SIZE / 2f, Chunk.SIZE / 2f, 0);
+        var player = sim.SpawnNear(EntityKind.Player, startX + 0.5f, startY + 0.5f, 0);
         for (var i = 0; i < wanderers; i++)
         {
-            var x = Chunk.SIZE / 2 + (int)(Hashing.Hash2(i, 1, seed) % (uint)(2 * spread)) - spread;
-            var y = Chunk.SIZE / 2 + (int)(Hashing.Hash2(i, 2, seed) % (uint)(2 * spread)) - spread;
+            var x = startX + (int)(Hashing.Hash2(i, 1, seed) % (uint)(2 * spread)) - spread;
+            var y = startY + (int)(Hashing.Hash2(i, 2, seed) % (uint)(2 * spread)) - spread;
             sim.SpawnNear(EntityKind.Wanderer, x, y, 0, spreadOverride > 0 ? 6 : 2);
         }
 

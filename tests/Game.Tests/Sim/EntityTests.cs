@@ -247,7 +247,7 @@ public sealed class EntityTests
         sim.Tick();
         var output = new SpriteInstance[8];
 
-        var count = builder.Build(output, 0.5f, -1e5f, -1e5f, 2e5f, 2e5f, out var total);
+        var count = builder.Build(output, 0.5f, -1e5f, -1e5f, 2e5f, 2e5f, 7, out var total);
         Assert.Equal(1, count);
         Assert.Equal(1, total);
         var midY = (sim.Store.PrevY[id.Index] + sim.Store.Y[id.Index]) / 2f;
@@ -257,7 +257,7 @@ public sealed class EntityTests
         Assert.Equal(0.5f, output[0].U0); // facing left: U range swapped
         Assert.Equal(0f, output[0].U1);
 
-        Assert.Equal(0, builder.Build(output, 0.5f, 90000f, 90000f, 100f, 100f, out total));
+        Assert.Equal(0, builder.Build(output, 0.5f, 90000f, 90000f, 100f, 100f, 7, out total));
         Assert.Equal(0, total);
     }
 
@@ -269,7 +269,7 @@ public sealed class EntityTests
         var builder = new EntitySpriteBuilder(sim.Store, anims, [[region], [region, region, region, region]]);
         sim.SpawnNear(EntityKind.Player, 10.9f, 10.9f, 0);
         var output = new SpriteInstance[2];
-        builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, out _);
+        builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, out _);
 
         var blockInFront = Game.Core.Iso.IsoProjection.DepthKey(11, 10, 0, 4);
         var blockBehind = Game.Core.Iso.IsoProjection.DepthKey(10, 9, 0, 4);

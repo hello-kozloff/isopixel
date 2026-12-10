@@ -42,7 +42,7 @@ public sealed class ModelInstanceBuilder
     /// <summary>Yaw of a facing index in radians.</summary>
     public static float YawOf(int facing) => _yaw[facing];
 
-    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, out int total)
+    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total)
     {
         var s = _store;
         var count = 0;
@@ -55,7 +55,9 @@ public sealed class ModelInstanceBuilder
             var x = s.PrevX[i] + (s.X[i] - s.PrevX[i]) * alpha;
             var y = s.PrevY[i] + (s.Y[i] - s.PrevY[i]) * alpha;
             var level = s.Level[i];
-            var (sx, sy) = IsoProjection.ToScreen(x, y, level);
+            if (level > maxLevel)
+                continue;
+            var (sx, sy) = IsoProjection.ToScreen(x, y, level + s.Lift[i]);
             if (sx + CULL_HALF_WIDTH < originX || sx - CULL_HALF_WIDTH > originX + visibleWidth || sy + 40f < originY || sy - CULL_HEIGHT > originY + visibleHeight)
                 continue;
 

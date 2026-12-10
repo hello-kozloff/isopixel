@@ -6,14 +6,16 @@ using Game.World;
 namespace Game.Client;
 
 /// <summary>
-/// Debug editing: right mouse places the selected tile under the cursor, Shift + right mouse clears it. Keys 1..9 pick
-/// a tile, [ and ] change the edit level (0..7). Ignores the mouse while ImGui wants it.
+/// Debug editing: right mouse places the brush under the cursor, Shift + right mouse clears it. Keys 1..9 pick a tile,
+/// Q and E step through all tiles, [ and ] change the edit level (0..7). A wall brush goes on the cell edge nearest the
+/// cursor (north or west); any other brush fills the cell. Ignores the mouse while ImGui wants it.
 /// </summary>
 internal sealed class WorldEditor(GlfwWindow window, WorldMap world, TileRegistry tiles, WorldStats stats)
 {
     private ushort _selected = 1;
     private int _level;
     private bool _bracketsDown;
+    private bool _cycleDown;
 
     public void Update(IsoCamera camera)
     {
@@ -23,12 +25,19 @@ internal sealed class WorldEditor(GlfwWindow window, WorldMap world, TileRegistr
         var (wx, wy) = IsoProjection.ToWorld(sx, sy, _level);
         var tileX = (int)MathF.Floor(wx);
         var tileY = (int)MathF.Floor(wy);
+        // Inside the cell: the edge toward -y (north) when the cursor is nearer to it than to the -x edge.
+        var edge = wy - tileY < wx - tileX ? WallEdge.North : WallEdge.West;
 
         for (var i = 0; i < Math.Min(9, tiles.Count); i++)
         {
             if (IsDown((GlfwKey)((int)GlfwKey.Number1 + i)))
                 _selected = (ushort)(i + 1);
         }
+
+        var cycle = (IsDown(GlfwKey.E) ? 1 : 0) - (IsDown(GlfwKey.Q) ? 1 : 0);
+        if (cycle != 0 && !_cycleDown && !ImGui.GetIO().WantCaptureKeyboard)
+            _selected = (ushort)((_selected - 1 + cycle + tiles.Count) % tiles.Count + 1);
+        _cycleDown = cycle != 0;
 
         var left = IsDown(GlfwKey.LeftBracket);
         var right = IsDown(GlfwKey.RightBracket);
@@ -39,7 +48,10 @@ internal sealed class WorldEditor(GlfwWindow window, WorldMap world, TileRegistr
         if (!ImGui.GetIO().WantCaptureMouse && (int)window.GetMouseButton(GlfwMouseButton.Right) == Glfw.Constants.GLFW_PRESS)
         {
             var erase = IsDown(GlfwKey.LeftShift) || IsDown(GlfwKey.RightShift);
-            if (world.SetTile(tileX, tileY, _level, erase ? TileRegistry.EMPTY : _selected))
+            var changed = tiles[_selected].Kind == TileKind.Wall
+                ? world.SetWall(tileX, tileY, _level, edge, erase ? TileRegistry.EMPTY : _selected)
+                : world.SetTile(tileX, tileY, _level, erase ? TileRegistry.EMPTY : _selected);
+            if (changed)
                 stats.Edits++;
         }
 
