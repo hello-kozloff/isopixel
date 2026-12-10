@@ -5,6 +5,23 @@ layout(set = 0, binding = 1) uniform sampler2DArray uAtlas; // R8G8B8A8_SRGB: sa
 layout(location = 0) in vec3 vUv;
 layout(location = 1) in vec4 vTint; // sRGB encoded
 layout(location = 2) in vec3 vLight; // linear light multiplier
+layout(location = 3) in vec2 vArt;   // art pixel position of the fragment
+layout(location = 4) in float vOcc;  // 0..1: how much this sprite is an occluder of the player
+
+layout(push_constant) uniform Push {
+    vec2 origin;
+    vec2 viewport;
+    float zoom;
+    float depthScale;
+    float depthBias;
+    float sunR, sunG, sunB;
+    float ambR, ambG, ambB;
+    float holeX, holeY;
+    float holeDepth;
+    float holeOn;
+    float holeRX, holeRY;
+    float holeMinAlpha;
+} pc;
 
 layout(location = 0) out vec4 outColor;
 
@@ -20,11 +37,19 @@ void main() {
     vec4 texel = texture(uAtlas, vUv);
     // Hard-edged pixel art: alpha test with depth write. Translucent sprites get their own pass later.
     if (texel.a < 0.5) discard;
-    // Tint alpha below 1 fades a sprite by ordered dithering (4x4 Bayer on device pixels), so the cutaway keeps hard edges.
-    if (vTint.a < 0.999) {
+    float alpha = vTint.a;
+    // Occlusion hole: sprites between the camera and the player turn see-through in an ellipse around the player's chest,
+    // softly toward the rim, so the player stays visible behind buildings and trees while the rest stays solid.
+    if (vOcc > 0.0) {
+        vec2 q = (vArt - vec2(pc.holeX, pc.holeY)) / vec2(pc.holeRX, pc.holeRY);
+        float hole = mix(pc.holeMinAlpha, 1.0, smoothstep(0.35, 1.0, length(q)));
+        alpha = min(alpha, mix(1.0, hole, vOcc));
+    }
+    // Alpha below 1 fades a sprite by ordered dithering (4x4 Bayer on device pixels), so the cutaway keeps hard edges.
+    if (alpha < 0.999) {
         const float bayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
         ivec2 p = ivec2(gl_FragCoord.xy) & 3;
-        if (vTint.a <= (bayer[p.y * 4 + p.x] + 0.5) / 16.0) discard;
+        if (alpha <= (bayer[p.y * 4 + p.x] + 0.5) / 16.0) discard;
     }
     vec3 linear = texel.rgb * srgbToLinear(vTint.rgb) * vLight;
     // The swapchain is UNORM (ImGui draws gamma-space colors into it), so encode here. See ADR 0003.

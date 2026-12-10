@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Game.Core;
 using Game.Core.Iso;
+using Game.Render;
 using Game.Sim;
 using Game.World;
 
@@ -58,6 +59,18 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
 
         Visibility.Step(deltaSeconds);
         return world.HasCeiling(x, y, level) ? level : Chunk.LEVELS - 1;
+    }
+
+    /// <summary>The player's screen spot for the occlusion hole; null without a followed player (free camera) or when switched off with O.</summary>
+    public PlayerOccluder? Occluder()
+    {
+        var store = sim.Store;
+        if (!input.Follow || !input.Occlusion || !store.IsAlive(player))
+            return null;
+        var i = player.Index;
+        var x = store.PrevX[i] + (store.X[i] - store.PrevX[i]) * Alpha;
+        var y = store.PrevY[i] + (store.Y[i] - store.PrevY[i]) * Alpha;
+        return PlayerOccluder.At(x, y, store.Level[i] + store.Lift[i], store.Level[i]);
     }
 
     public void Advance(float deltaSeconds, IsoCamera camera)

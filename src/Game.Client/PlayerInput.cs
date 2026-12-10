@@ -11,7 +11,12 @@ internal sealed class PlayerInput(GlfwWindow window)
 {
     private bool _followKeyDown;
 
+    private bool _occlusionKeyDown;
+
     public bool Follow { get; private set; } = true;
+
+    /// <summary>O toggles the see-through hole around the player (for comparing).</summary>
+    public bool Occlusion { get; private set; } = true;
 
     public (float X, float Y) Intent { get; private set; }
 
@@ -21,6 +26,11 @@ internal sealed class PlayerInput(GlfwWindow window)
         if (f && !_followKeyDown && !ImGui.GetIO().WantCaptureKeyboard)
             Follow = !Follow;
         _followKeyDown = f;
+
+        var o = IsDown(GlfwKey.O);
+        if (o && !_occlusionKeyDown && !ImGui.GetIO().WantCaptureKeyboard)
+            Occlusion = !Occlusion;
+        _occlusionKeyDown = o;
 
         if (!Follow)
         {

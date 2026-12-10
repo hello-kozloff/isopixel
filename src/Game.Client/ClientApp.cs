@@ -77,7 +77,15 @@ internal static class ClientApp
                 itemRegions[id] = atlas.Get(items[id].Sprite);
         }
 
-        var world = new WorldMap(new TerrainGenerator(options.Seed, tiles));
+        var generator = new TerrainGenerator(options.Seed, tiles);
+        var world = new WorldMap(generator);
+        if (options.Town && options.StressSprites == 0)
+        {
+            if (options is { StartX: 16, StartY: 16 })
+                options = options with { StartX = DemoTown.START_X, StartY = DemoTown.START_Y };
+            DemoTown.Build(world, generator);
+        }
+
         var meshes = new ChunkMeshCache(tiles, tileRegions, westRegions);
         var worldStats = new WorldStats();
         var streamer = new WorldStreamer(world, meshes, worldStats, !options.KeepChunks);
@@ -222,7 +230,7 @@ internal static class ClientApp
                 entityTotal += itemTotal;
                 total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
-                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light };
+                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light, Occluder = driver.Occluder() };
                 worldStats.LoadedChunks = world.ChunkCount;
                 worldStats.MeshCount = meshes.MeshCount;
                 if (frames % 30 == 0)

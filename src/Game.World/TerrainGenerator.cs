@@ -129,6 +129,29 @@ public sealed class TerrainGenerator : ITerrainGenerator
         return new House(x, y, width, depth, floors, doorX, true);
     }
 
+    /// <summary>
+    /// Stamps a house of any height (1..6 storeys, width at least floors + 4) into the world, loading the chunks it touches. Same shape as the generated
+    /// houses: brick walls, a door in the south wall at <paramref name="doorX"/>, a staircase chain along the north side, a roof, a lamp per storey.
+    /// Used for hand-made scenes such as the demo town.
+    /// </summary>
+    public void PlaceHouse(WorldMap world, int x, int y, int width, int depth, int floors, int doorX)
+    {
+        if (floors is < 1 or > 6 || width < floors + 4 || depth < 4)
+            throw new ArgumentOutOfRangeException(nameof(floors), "House does not fit its staircase");
+        var house = new House(x, y, width, depth, floors, doorX, true);
+        var first = ChunkCoord.OfTile(x, y);
+        var last = ChunkCoord.OfTile(x + width, y + depth);
+        for (var cy = first.Y; cy <= last.Y; cy++)
+        {
+            for (var cx = first.X; cx <= last.X; cx++)
+            {
+                var chunk = world.GetOrCreate(new ChunkCoord(cx, cy), out _);
+                Build(chunk, house);
+                AddLamps(chunk, house);
+            }
+        }
+    }
+
     private void Build(Chunk chunk, House house)
     {
         var originX = chunk.Coord.X * Chunk.SIZE;
@@ -150,13 +173,17 @@ public sealed class TerrainGenerator : ITerrainGenerator
                 {
                     for (var level = 0; level <= house.Floors; level++)
                     {
-                        var stairwell = house.Floors == 2 && level == 1 && x == stairsX && y == stairsY;
+                        // Staircase chain: stairs of storey k stand at stairsX + k, the cell above them is open.
+                        var stairwell = level >= 1 && level < house.Floors && x == stairsX + level - 1 && y == stairsY;
                         if (!stairwell)
                             chunk.Set(lx, ly, level, _floorWood);
                     }
 
-                    if (house.Floors == 2 && x == stairsX && y == stairsY)
-                        chunk.Set(lx, ly, 0, _stairs);
+                    for (var storey = 0; storey < house.Floors - 1; storey++)
+                    {
+                        if (x == stairsX + storey && y == stairsY)
+                            chunk.Set(lx, ly, storey, _stairs);
+                    }
                 }
 
                 // North edges: the house's north wall (row Y) and south wall (the north edge of the row below the last).

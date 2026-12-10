@@ -22,11 +22,18 @@ layout(push_constant) uniform Push {
     float depthBias;   // subtracted from every depth key (IsoProjection.DepthBiasAround)
     float sunR, sunG, sunB;       // linear sun colour (DayCycle)
     float ambR, ambG, ambB;       // linear ambient floor
+    float holeX, holeY;           // player chest, art pixels
+    float holeDepth;              // player depth key
+    float holeOn;                 // 1 when the occlusion hole is active
+    float holeRX, holeRY;         // hole radii, art pixels
+    float holeMinAlpha;           // opacity at the centre of the hole
 } pc;
 
 layout(location = 0) out vec3 vUv;
 layout(location = 1) out vec4 vTint;
 layout(location = 2) out vec3 vLight;
+layout(location = 3) out vec2 vArt;
+layout(location = 4) out float vOcc;
 
 void main() {
     Sprite s = sprites[gl_InstanceIndex];
@@ -38,6 +45,12 @@ void main() {
     vec2 ndc = device / pc.viewport * 2.0 - 1.0;
     // Larger key = nearer. Reverse-Z style: depth grows toward the viewer, compare GREATER_OR_EQUAL.
     gl_Position = vec4(ndc, clamp((s.depth - pc.depthBias) * pc.depthScale, 0.0, 1.0), 1.0);
+    vArt = p;
+    // Occlusion hole eligibility (see sprite.frag): nearer than the player (ramped over one diagonal, 16 depth units), and able to cover
+    // a person: tall (walls, blocks, stairs) or on a higher level (roofs, upper floors; half a level is 131072 depth units).
+    float ahead = s.depth - pc.holeDepth;
+    bool covers = s.size.y > 48.0 || ahead > 131072.0;
+    vOcc = (pc.holeOn > 0.5 && covers) ? clamp(ahead / 16.0, 0.0, 1.0) : 0.0;
     vUv = vec3(mix(s.uv.xy, s.uv.zw, c), s.layer);
     vTint = unpackUnorm4x8(s.tint);
     // flags: bit 7 lit, bits 0..6 sky openness, bytes 1..3 lamp light. Flags 0 = unlit.
