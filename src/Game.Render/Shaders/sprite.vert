@@ -25,8 +25,8 @@ layout(push_constant) uniform Push {
     float holeX, holeY;           // player chest, art pixels
     float holeDepth;              // player depth key
     float holeOn;                 // 1 when the occlusion hole is active
-    float holeRX, holeRY;         // hole radii, art pixels
-    float holeMinAlpha;           // opacity at the centre of the hole
+    float holeRadius;             // hole radius, art pixels
+    float holeMinAlpha;           // opacity in the clear core of the hole
 } pc;
 
 layout(location = 0) out vec3 vUv;

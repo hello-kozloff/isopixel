@@ -80,7 +80,7 @@ public sealed class EntitySpriteBuilder
                 V1 = region.V1,
                 Layer = region.Page,
                 // Order by the tile the entity stands in (blocks of that diagonal are not in front of it), refined inside the tile.
-                Depth = IsoProjection.DepthKey(tileX, tileY, level, DEPTH_LAYER) + (x - tileX + y - tileY) * DEPTH_SUBTILE,
+                Depth = IsoProjection.EntityDepthKey(x, y, level),
                 Tint = SpriteInstance.WHITE,
                 Flags = light?.SpriteFlags(x, y, level) ?? 0u,
             };

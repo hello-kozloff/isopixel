@@ -48,6 +48,19 @@ public static class IsoProjection
     public static float DepthKey(float x, float y, int level, int layer) =>
         level * DEPTH_PER_LEVEL + (x + y) * DEPTH_PER_DIAGONAL + layer * DEPTH_PER_LAYER;
 
+    /// <summary>Layer of people inside their tile, and the extra depth across the tile (0 to 2 diagonals worth of fraction) that orders them against neighbours.</summary>
+    public const int ENTITY_LAYER = 8;
+
+    public const float ENTITY_SUBTILE = 3f;
+
+    /// <summary>Draw order key of a person standing at a continuous position; the sprite and model builders and the occlusion hole all use it.</summary>
+    public static float EntityDepthKey(float x, float y, int level)
+    {
+        var tileX = MathF.Floor(x);
+        var tileY = MathF.Floor(y);
+        return DepthKey(tileX, tileY, level, ENTITY_LAYER) + (x - tileX + y - tileY) * ENTITY_SUBTILE;
+    }
+
     /// <summary>
     /// Bias the renderer subtracts from every depth key so the keys near the camera land in the middle of the first
     /// level's range, whatever the world position. Keeps float precision and the 0..1 clamp valid at negative or far coordinates.

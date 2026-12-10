@@ -19,7 +19,7 @@ layout(push_constant) uniform Push {
     float holeX, holeY;
     float holeDepth;
     float holeOn;
-    float holeRX, holeRY;
+    float holeRadius;
     float holeMinAlpha;
 } pc;
 
@@ -38,11 +38,11 @@ void main() {
     // Hard-edged pixel art: alpha test with depth write. Translucent sprites get their own pass later.
     if (texel.a < 0.5) discard;
     float alpha = vTint.a;
-    // Occlusion hole: sprites between the camera and the player turn see-through in an ellipse around the player's chest,
-    // softly toward the rim, so the player stays visible behind buildings and trees while the rest stays solid.
+    // Occlusion hole: sprites between the camera and the player turn see-through in a circle around the player's chest
+    // (clear core, soft band in the outer quarter), so the player stays visible behind buildings and trees while the rest stays solid.
     if (vOcc > 0.0) {
-        vec2 q = (vArt - vec2(pc.holeX, pc.holeY)) / vec2(pc.holeRX, pc.holeRY);
-        float hole = mix(pc.holeMinAlpha, 1.0, smoothstep(0.35, 1.0, length(q)));
+        float r = length(vArt - vec2(pc.holeX, pc.holeY)) / pc.holeRadius;
+        float hole = mix(pc.holeMinAlpha, 1.0, smoothstep(0.75, 1.0, r));
         alpha = min(alpha, mix(1.0, hole, vOcc));
     }
     // Alpha below 1 fades a sprite by ordered dithering (4x4 Bayer on device pixels), so the cutaway keeps hard edges.

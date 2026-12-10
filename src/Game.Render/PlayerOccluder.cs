@@ -12,16 +12,16 @@ public readonly record struct PlayerOccluder(float X, float Y, float Depth)
     /// <summary>Art pixels from the feet up to the centre of the hole.</summary>
     public const float CHEST_HEIGHT = 20f;
 
-    public const float RADIUS_X = 56f;
-    public const float RADIUS_Y = 72f;
+    /// <summary>Radius of the round hole in art pixels (zoom is uniform, so it is a circle on screen): 5 tiles across.</summary>
+    public const float RADIUS = 160f;
 
-    /// <summary>Opacity of occluders at the very centre of the hole (the rim is opaque).</summary>
-    public const float MIN_ALPHA = 0.2f;
+    /// <summary>Opacity of occluders in the clear core of the hole; the outer quarter of the radius blends back to opaque.</summary>
+    public const float MIN_ALPHA = 0f;
 
     /// <summary>The occluder for a player at a (possibly interpolated) position; <paramref name="z"/> is level plus stair lift, <paramref name="level"/> the whole level.</summary>
     public static PlayerOccluder At(float x, float y, float z, int level)
     {
         var (sx, sy) = IsoProjection.ToScreen(x, y, z);
-        return new PlayerOccluder(sx, sy - CHEST_HEIGHT, IsoProjection.DepthKey(x, y, level, 0));
+        return new PlayerOccluder(sx, sy - CHEST_HEIGHT, IsoProjection.EntityDepthKey(x, y, level));
     }
 }
