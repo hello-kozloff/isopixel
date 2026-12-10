@@ -16,7 +16,8 @@ public sealed class WorldTests
           { "name": "wall_brick_head", "kind": "wall", "spriteWest": "wall_brick_w_head", "solid": true },
           { "name": "wall_post", "kind": "wall", "spriteWest": "wall_post" },
           { "id": 17, "name": "sand" },
-          { "name": "water", "water": true }
+          { "name": "water", "water": true },
+          { "name": "wall_window", "kind": "wall", "spriteWest": "wall_window_w", "solid": true, "transparent": true }
         ] }
         """;
 
@@ -135,7 +136,7 @@ public sealed class WorldTests
     public void RegistryAssignsIdsInFileOrderAndRejectsBadFiles()
     {
         var tiles = Tiles();
-        Assert.Equal(18, tiles.Count);
+        Assert.Equal(19, tiles.Count);
         Assert.Equal(17, tiles.IdOf("sand"));
         Assert.Equal(18, tiles.IdOf("water"));
         Assert.True(tiles[18].Water);

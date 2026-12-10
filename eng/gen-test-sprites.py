@@ -141,6 +141,24 @@ def wall_sprites(suffix, thick, door):
     solid_sprite("wall_%s_w.png" % suffix, west, (190, 150, 120) if not door else (150, 110, 80), brick, 0.8)
 
 
+def window_sprites():
+    """Wall with a window: an opening (no glass drawn, sight passes) split by a cross bar, sill at 34 px, lintel at 74 px."""
+
+    def opening(along, h):
+        inside = 0.24 < along < 0.76 and 34 <= h < 74
+        bar = abs(along - 0.5) < 0.03 or 52 <= h < 56
+        return inside and not bar
+
+    def n(u, v, h):
+        return 0 <= h < 96 and v < 0.12 and not opening(u, h)
+
+    def west(u, v, h):
+        return 0 <= h < 96 and u < 0.12 and not opening(v, h)
+
+    solid_sprite("wall_window_n.png", n, (190, 150, 120), brick, 0.62)
+    solid_sprite("wall_window_w.png", west, (190, 150, 120), brick, 0.8)
+
+
 def wall_head():
     """West wall segment of the north-west corner cell: the corner square belongs to the north wall's sprite, so this one starts after it
     (both sprites draw the same cell, and the west slab's inner face inside the corner square would paint over the north wall)."""
@@ -247,6 +265,7 @@ def main():
     wall_sprites("door", 0.12, True)
     wall_post()
     wall_head()
+    window_sprites()
     stairs_sprite("stairs_px.png", "x", 1)
     stairs_sprite("stairs_nx.png", "x", -1)
     stairs_sprite("stairs_py.png", "y", 1)

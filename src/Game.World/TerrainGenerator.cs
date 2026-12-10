@@ -40,6 +40,7 @@ public sealed class TerrainGenerator : ITerrainGenerator
     private readonly ushort _wallDoor;
     private readonly ushort _wallPost;
     private readonly ushort _wallHead;
+    private readonly ushort _wallWindow;
     private readonly ushort _stairs;
     private readonly ushort _sand;
     private readonly ushort _water;
@@ -56,6 +57,7 @@ public sealed class TerrainGenerator : ITerrainGenerator
         _wallDoor = tiles.IdOf("wall_door");
         _wallPost = tiles.IdOf("wall_post");
         _wallHead = tiles.IdOf("wall_brick_head");
+        _wallWindow = tiles.IdOf("wall_window");
         _stairs = tiles.IdOf("stairs_px");
         _sand = tiles.IdOf("sand");
         _water = tiles.IdOf("water");
@@ -193,7 +195,8 @@ public sealed class TerrainGenerator : ITerrainGenerator
                     for (var level = 0; level < house.Floors; level++)
                     {
                         var door = level == 0 && y == house.Y + house.Depth && x == house.DoorX;
-                        chunk.SetWall(WallEdge.North, lx, ly, level, door ? _wallDoor : _wallBrick);
+                        var window = !door && IsWindow(x - house.X, house.Width) && !(level == 0 && y == house.Y + house.Depth && Math.Abs(x - house.DoorX) <= 1);
+                        chunk.SetWall(WallEdge.North, lx, ly, level, door ? _wallDoor : window ? _wallWindow : _wallBrick);
                     }
                 }
 
@@ -215,11 +218,17 @@ public sealed class TerrainGenerator : ITerrainGenerator
                 if (y < house.Y + house.Depth && (x == house.X || x == house.X + house.Width))
                 {
                     for (var level = 0; level < house.Floors; level++)
-                        chunk.SetWall(WallEdge.West, lx, ly, level, x == house.X && y == house.Y ? _wallHead : _wallBrick);
+                        chunk.SetWall(WallEdge.West, lx, ly, level, x == house.X && y == house.Y ? _wallHead : IsWindow(y - house.Y, house.Depth) ? _wallWindow : _wallBrick);
                 }
             }
         }
     }
+
+    /// <summary>
+    /// Whether the outer wall segment at <paramref name="offset"/> along a side of <paramref name="length"/> cells holds a window: every
+    /// third segment from the third, never the first or last (corners). Doors and their neighbours are checked by the caller.
+    /// </summary>
+    private static bool IsWindow(int offset, int length) => offset > 0 && offset < length - 1 && offset % 3 == 2;
 
     /// <summary>Width from which a house gets a partition wall.</summary>
     public const int PARTITION_WIDTH = 8;
