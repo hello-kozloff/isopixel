@@ -145,7 +145,7 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
             refresh = true;
         }
 
-        refresh |= View.Step(deltaSeconds, tuning.CutawaySeconds);
+        refresh |= View.Step(deltaSeconds, tuning.LevelFadeSeconds);
         if (refresh)
         {
             if (tuning.Cutaway)

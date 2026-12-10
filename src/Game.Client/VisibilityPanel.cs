@@ -31,7 +31,8 @@ internal sealed class VisibilityPanel(VisibilityTuning tuning)
             Check("Cursor see-through (aim)"u8, tuning.CursorHole, v => tuning.CursorHole = v);
             Slide("Camera spring 1/s"u8, tuning.CameraFrequency, 2f, 40f, "%.1f"u8, v => tuning.CameraFrequency = v);
             Slide("Look-ahead s"u8, tuning.LookAheadSeconds, 0f, 1f, "%.2f"u8, v => tuning.LookAheadSeconds = v);
-            Slide("Cutaway seconds"u8, tuning.CutawaySeconds, 0.02f, 1f, "%.2f"u8, v => tuning.CutawaySeconds = v);
+            Slide("Cutaway seconds"u8, tuning.CutawaySeconds, 0f, 1f, "%.2f"u8, v => tuning.CutawaySeconds = v);
+            Slide("Level fade s"u8, tuning.LevelFadeSeconds, 0f, 1f, "%.2f"u8, v => tuning.LevelFadeSeconds = v);
 
             ImGui.SeparatorText("Overlays"u8);
             Check("Room cells"u8, tuning.ShowRoom, v => tuning.ShowRoom = v);

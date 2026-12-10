@@ -52,11 +52,13 @@ layout(location = 4) out float vOcc;
 layout(location = 7) out float vCursorOcc;
 layout(location = 8) out float vDesat;
 
-uint sightAt(int cx, int cy) {
+// half 0: the cell's own shade; half 1: the shade of what stands above the player's level on it (a building's roof takes the
+// brightest shade around the building, see Game.Render.SightWindow).
+uint sightAt(int cx, int cy, int part) {
     int dx = (cx - int(pc.sightX)) & 4095;
     int dy = (cy - int(pc.sightY)) & 4095;
     if (dx >= 128 || dy >= 128) return 0u;
-    int index = dy * 128 + dx;
+    int index = part * 16384 + dy * 128 + dx;
     return (sight[index >> 2] >> uint((index & 3) * 8)) & 255u;
 }
 layout(location = 5) flat out vec2 vAnchor; // wall anchor (cell top corner), art pixels
@@ -94,11 +96,13 @@ void main() {
         float feet = pc.holeY + 20.0;
         float left = pc.holeX - 12.0, right = pc.holeX + 12.0, top = feet - 74.0;
         uint wallEdge = (s.cell >> 31) != 0u ? (s.cell >> 28) & 3u : 0u;
-        if (wallEdge == 1u || wallEdge == 2u) {
+        if (wallEdge != 0u) {
+            // A corner post (edge 3) stands on a north edge and is tested like a north wall.
+            bool north = wallEdge != 2u;
             vec2 a = vec2(s.pos.x + s.size.x * 0.5, s.pos.y + s.size.y - 32.0);
-            float dir = wallEdge == 1u ? 1.0 : -1.0;
-            float lo = max(wallEdge == 1u ? a.x : a.x - 32.0, left);
-            float hi = min(wallEdge == 1u ? a.x + 32.0 : a.x, right);
+            float dir = north ? 1.0 : -1.0;
+            float lo = max(north ? a.x : a.x - 32.0, left);
+            float hi = min(north ? a.x + 32.0 : a.x, right);
             if (lo <= hi) {
                 float b1 = a.y + dir * (lo - a.x) * 0.5;
                 float b2 = a.y + dir * (hi - a.x) * 0.5;
@@ -123,20 +127,26 @@ void main() {
     } else {
         vLight = vec3(1.0);
     }
-    // Line of sight on the player's level: cells seen before are dimmed and greyed, cells never seen nearly black. A wall also
-    // counts as visible from the cell across its edge (its other face), so a stub seen from inside the room stays lit.
+    // Line of sight: cells seen before are dimmed and greyed, cells never seen nearly black. A wall also counts as visible from the
+    // cell across its edge (its other face), so a stub seen from inside the room stays lit; a corner post from the four cells around
+    // its corner. Walls on every level take the shade of their cell on the player's level, so a facade is shaded the same on every
+    // storey, and walls of other buildings the shade of their whole side (half 1 of the window). Lower levels take the shade of the cell above them on the player's level: from upstairs the ground is seen through the
+    // open air above it (out of a window), or not (behind the player's own walls). Floors and roofs above the player's level take the
+    // shade of their building's outside (half 1 of the window).
     vDesat = 0.0;
-    // Lower levels take the shade of the cell above them on the player's level: from upstairs the ground is seen through the open
-    // air above it (out of a window), or not (behind the player's own walls).
-    if (pc.sightOn > 0.5 && (s.cell >> 31) != 0u && int((s.cell >> 24) & 15u) <= int(pc.sightLevel)) {
+    if (pc.sightOn > 0.5 && (s.cell >> 31) != 0u) {
         int cx = int(s.cell & 4095u);
         int cy = int((s.cell >> 12) & 4095u);
+        int level = int((s.cell >> 24) & 15u);
         uint edge = (s.cell >> 28) & 3u;
-        uint shade = sightAt(cx, cy);
-        if (edge == 1u) shade = max(shade, sightAt(cx, cy - 1));
-        if (edge == 2u) shade = max(shade, sightAt(cx - 1, cy));
+        // Walls read half 1 on the cell their visible face looks at, so a facade of another building is shaded as a whole.
+        uint shade = sightAt(cx, cy, edge != 0u || level > int(pc.sightLevel) ? 1 : 0);
+        if (edge == 1u) shade = max(shade, sightAt(cx, cy - 1, 0));
+        if (edge == 2u) shade = max(shade, sightAt(cx - 1, cy, 0));
+        // A post takes the brighter of the two walls it joins (its own cell is the diagonal one outside the corner).
+        if (edge == 3u) shade = max(sightAt(cx - 1, cy - 1, 0), max(sightAt(cx - 1, cy, 1), sightAt(cx, cy - 1, 1)));
         // Below the player's level at least "seen": what is not in sight through the open air shows as remembered, never black.
-        if (int((s.cell >> 24) & 15u) < int(pc.sightLevel)) shade = max(shade, 128u);
+        if (level < int(pc.sightLevel)) shade = max(shade, 128u);
         // 255 in sight: as lit; 128 seen: x0.45 and 80 percent grey; 0 never seen: x0.08 and grey; linear in between.
         float v = float(shade) / 255.0;
         float upper = clamp((v - 0.502) / 0.498, 0.0, 1.0);
@@ -145,8 +155,9 @@ void main() {
         vDesat = v >= 0.502 ? mix(0.8, 0.0, upper) : mix(1.0, 0.8, lower);
         vLight *= lightScale;
     }
-    // Levels below the player's are darker while the player is upstairs (Project Zomboid: light x0.85).
-    if ((s.cell >> 31) != 0u && float((s.cell >> 24) & 15u) < pc.dimBelow) {
+    // Floors below the player's level are darker while the player is upstairs (Project Zomboid: light x0.85). Walls are not, so a
+    // facade does not change shade at a storey line.
+    if ((s.cell >> 31) != 0u && ((s.cell >> 28) & 3u) == 0u && float((s.cell >> 24) & 15u) < pc.dimBelow) {
         vLight *= 0.85;
     }
 }

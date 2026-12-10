@@ -28,7 +28,8 @@ public sealed class SightWindow
     private readonly uint[] _packed = new uint[SIDE * SIDE / 4];
     private readonly byte[] _shade = new byte[SIDE * SIDE];
     private readonly byte[] _scratch = new byte[SIDE * SIDE];
-    private readonly uint[] _shadePacked = new uint[SIDE * SIDE / 4];
+    private readonly uint[] _shadePacked = new uint[SIDE * SIDE / 2];
+    private readonly byte[] _upper = new byte[SIDE * SIDE];
     private bool _animating;
     private StructureMap? _structure;
     private int _own;
@@ -59,7 +60,12 @@ public sealed class SightWindow
 
     public ReadOnlySpan<uint> Packed => _packed;
 
-    /// <summary>The shade of every cell (row-major from the origin, four per uint) for the GPU, see the class summary.</summary>
+    /// <summary>
+    /// The shade of every cell (row-major from the origin, four per uint) for the GPU, see the class summary; then, in a second
+    /// <see cref="SIDE"/> x <see cref="SIDE"/> half, the shade of buildings other than the player's: a cell of one takes at least the
+    /// brightest shade of the cells around it (its roof is lit when a facade is), a cell on its south or east side the brightest shade
+    /// along that side (the walls standing there are shaded as one facade).
+    /// </summary>
     public ReadOnlySpan<uint> ShadePacked => _shadePacked;
 
     /// <summary>Shade of a cell, 0..255 (see the class summary); 0 outside the window.</summary>
@@ -106,8 +112,74 @@ public sealed class SightWindow
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Pack()
     {
-        for (var i = 0; i < _shadePacked.Length; i++)
+        const int half = SIDE * SIDE / 4;
+        for (var i = 0; i < half; i++)
             _shadePacked[i] = _shade[i * 4] | (uint)_shade[i * 4 + 1] << 8 | (uint)_shade[i * 4 + 2] << 16 | (uint)_shade[i * 4 + 3] << 24;
+        if (_structure is not { BuildingCount: > 0 } structure)
+        {
+            _shadePacked.AsSpan(0, half).CopyTo(_shadePacked.AsSpan(half));
+            return;
+        }
+
+        // Other buildings (not the player's own): every cell takes the brightest shade on the ring of cells around the building (roofs,
+        // inside walls), and each cell on the ring south and east of it the brightest shade along that side, so a facade (the walls the
+        // camera sees, standing on those cells) is shaded as a whole instead of in stripes cell by cell.
+        _shade.CopyTo(_upper, 0);
+        for (var b = 1; b <= structure.BuildingCount; b++)
+        {
+            if (b == _own)
+                continue;
+            ref readonly var building = ref structure[b];
+            byte ring = 0, south = 0, east = 0;
+            // The ring leaves out the four diagonal corner cells: from there no wall of the building is seen face on.
+            for (var x = building.MinX; x <= building.MaxX; x++)
+                ring = Math.Max(ring, Math.Max(ShadeAt(x, building.MinY - 1), ShadeAt(x, building.MaxY + 1)));
+            for (var y = building.MinY; y <= building.MaxY; y++)
+                ring = Math.Max(ring, Math.Max(ShadeAt(building.MinX - 1, y), ShadeAt(building.MaxX + 1, y)));
+            for (var x = building.MinX; x <= building.MaxX; x++)
+            {
+                if (structure.BuildingAt(x, building.MaxY) == b)
+                    south = Math.Max(south, ShadeAt(x, building.MaxY + 1));
+            }
+
+            for (var y = building.MinY; y <= building.MaxY; y++)
+            {
+                if (structure.BuildingAt(building.MaxX, y) == b)
+                    east = Math.Max(east, ShadeAt(building.MaxX + 1, y));
+            }
+
+            for (var y = building.MinY; y <= building.MaxY; y++)
+            {
+                for (var x = building.MinX; x <= building.MaxX; x++)
+                {
+                    if (structure.BuildingAt(x, y) == b)
+                        Raise(x, y, ring);
+                }
+            }
+
+            for (var x = building.MinX; x <= building.MaxX; x++)
+            {
+                if (structure.BuildingAt(x, building.MaxY) == b && structure.BuildingAt(x, building.MaxY + 1) == 0)
+                    Raise(x, building.MaxY + 1, south);
+            }
+
+            for (var y = building.MinY; y <= building.MaxY; y++)
+            {
+                if (structure.BuildingAt(building.MaxX, y) == b && structure.BuildingAt(building.MaxX + 1, y) == 0)
+                    Raise(building.MaxX + 1, y, east);
+            }
+        }
+
+        for (var i = 0; i < half; i++)
+            _shadePacked[half + i] = _upper[i * 4] | (uint)_upper[i * 4 + 1] << 8 | (uint)_upper[i * 4 + 2] << 16 | (uint)_upper[i * 4 + 3] << 24;
+    }
+
+    private void Raise(int x, int y, byte shade)
+    {
+        var gx = x - OriginX;
+        var gy = y - OriginY;
+        if ((uint)gx < SIDE && (uint)gy < SIDE)
+            _upper[gy * SIDE + gx] = Math.Max(_upper[gy * SIDE + gx], shade);
     }
 
     public void Disable()

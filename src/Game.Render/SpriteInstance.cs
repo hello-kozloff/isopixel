@@ -62,8 +62,8 @@ public struct SpriteInstance
     }
 
     /// <summary>
-    /// Packs a world cell: x and y wrapped to 12 bits, level in bits 24..27, the wall edge in bits 28..29 (0 none, 1 north, 2 west: the
-    /// line of sight shading then also looks at the cell across the edge), bit 31 marks it valid.
+    /// Packs a world cell: x and y wrapped to 12 bits, level in bits 24..27, the wall edge in bits 28..29 (0 none, 1 north, 2 west, 3 corner
+    /// post on a north edge: the line of sight shading then also looks at the cells across the edge, or around the corner), bit 31 marks it valid.
     /// </summary>
     public static uint PackCell(int x, int y, int level, int edge = 0) => (uint)x & 4095u | ((uint)y & 4095u) << 12 | ((uint)level & 15u) << 24 | ((uint)edge & 3u) << 28 | 1u << 31;
 

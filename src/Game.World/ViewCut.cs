@@ -139,6 +139,10 @@ public sealed class ViewCut
                 {
                     if ((dx < 0 && dy < 0) || Math.Abs(dy - dx) > 4 || !vision.CanSee(x + dx, y + dy))
                         continue;
+                    // A cell inside a building, seen through its door or window, does not collapse it: standing at a house's
+                    // door, the house stayed opened up although the player was outside with their nose to the wall.
+                    if (structure.BuildingAt(x + dx, y + dy) != 0)
+                        continue;
                     Cover(structure, x + dx, y + dy, level);
                 }
             }

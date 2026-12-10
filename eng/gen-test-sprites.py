@@ -120,13 +120,19 @@ def solid_sprite(name, solid, base, pattern, top_k=1.0):
     write_png(name, w, hgt, px)
 
 
-def brick(u, v, h, face):
+def brick(u, v, h, face, top_as="v"):
+    # The top face repeats the brick of the front face it continues: the ray march classifies the last 1.5 px under the top edge as
+    # top, and a flat top band showed as a thin line between stacked storeys.
     if face == "top":
-        return 1.0
+        face = top_as
     along = u if face == "v" else v
     row = int(h // 8)
     col = int((along * 64 + (row % 2) * 8) // 16)
     return 0.92 + 0.12 * ((row + col) % 2)
+
+
+def brick_w(u, v, h, face):
+    return brick(u, v, h, face, "u")
 
 
 def wall_sprites(suffix, thick, door):
@@ -138,7 +144,7 @@ def wall_sprites(suffix, thick, door):
 
     # The top face takes the shade of the side face, so stacked storeys show no lit cap line between them.
     solid_sprite("wall_%s_n.png" % suffix, n, (190, 150, 120) if not door else (150, 110, 80), brick, 0.62)
-    solid_sprite("wall_%s_w.png" % suffix, west, (190, 150, 120) if not door else (150, 110, 80), brick, 0.8)
+    solid_sprite("wall_%s_w.png" % suffix, west, (190, 150, 120) if not door else (150, 110, 80), brick_w, 0.8)
 
 
 def window_sprites():
@@ -157,7 +163,7 @@ def window_sprites():
         return 0 <= h < 96 and u < 0.12 and not opening(v, h)
 
     solid_sprite("wall_window_n.png", n, (190, 150, 120), brick, 0.62)
-    solid_sprite("wall_window_w.png", west, (190, 150, 120), brick, 0.8)
+    solid_sprite("wall_window_w.png", west, (190, 150, 120), brick_w, 0.8)
 
 
 def wall_head():
@@ -167,7 +173,7 @@ def wall_head():
     def head(u, v, h):
         return 0 <= h < 96 and u < 0.12 and v >= 0.12
 
-    solid_sprite("wall_brick_w_head.png", head, (190, 150, 120), brick, 0.8)
+    solid_sprite("wall_brick_w_head.png", head, (190, 150, 120), brick_w, 0.8)
 
 
 def wall_post():
@@ -176,7 +182,7 @@ def wall_post():
     def post(u, v, h):
         return 0 <= h < 96 and u < 0.12 and v < 0.12
 
-    solid_sprite("wall_post.png", post, (190, 150, 120), brick, 0.8)
+    solid_sprite("wall_post.png", post, (190, 150, 120), brick_w, 0.8)
 
 
 def water_tile(name):

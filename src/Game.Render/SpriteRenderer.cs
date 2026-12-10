@@ -6,7 +6,7 @@ using Game.Core.Iso;
 namespace Game.Render;
 
 /// <summary>Where the scene is looking, in iso art pixels. Built by the client from <see cref="IsoCamera"/>.</summary>
-/// <remarks><paramref name="DimBelow"/>: sprites whose cell is on a lower level are drawn at x0.85 light (the player is upstairs); 0 dims nothing.
+/// <remarks><paramref name="DimBelow"/>: floor tiles whose cell is on a lower level are drawn at x0.85 light (the player is upstairs); 0 dims nothing.
 /// <paramref name="Cursor"/>: the aim cursor in art pixels while aiming (a second, depth-free hole), null otherwise.</remarks>
 public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, float DepthBias = 0f, SceneLight? Light = null, PlayerOccluder? Occluder = null, int DimBelow = 0, (float X, float Y)? Cursor = null);
 
@@ -68,8 +68,8 @@ public sealed unsafe class SpriteRenderer : IDisposable
         _sightVersions = new int[framesInFlight];
         for (var i = 0; i < framesInFlight; i++)
         {
-            _sightBuffers[i] = new GpuBuffer(context, SightWindow.SIDE * SightWindow.SIDE, VkBufferUsageFlags.StorageBufferBit);
-            new Span<byte>(_sightBuffers[i].Mapped, SightWindow.SIDE * SightWindow.SIDE).Clear();
+            _sightBuffers[i] = new GpuBuffer(context, SightWindow.SIDE * SightWindow.SIDE * 2, VkBufferUsageFlags.StorageBufferBit);
+            new Span<byte>(_sightBuffers[i].Mapped, SightWindow.SIDE * SightWindow.SIDE * 2).Clear();
             _sightVersions[i] = -1;
         }
 

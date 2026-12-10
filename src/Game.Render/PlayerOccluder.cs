@@ -67,13 +67,15 @@ public readonly record struct PlayerOccluder(float X, float Y, float Depth, int 
         var right = X + BODY_HALF_WIDTH;
         var top = feet - BODY_HEIGHT;
         var edge = s.Cell >> 31 != 0 ? (s.Cell >> 28) & 3 : 0;
-        if (edge is 1 or 2)
+        if (edge != 0)
         {
+            // A corner post (edge 3) stands on a north edge and is tested like a north wall.
+            var north = edge != 2;
             var ax = s.X + s.Width / 2f;
             var ay = s.Y + s.Height - 32f;
-            var dir = edge == 1 ? 1f : -1f;
-            var lo = MathF.Max(edge == 1 ? ax : ax - 32f, left);
-            var hi = MathF.Min(edge == 1 ? ax + 32f : ax, right);
+            var dir = north ? 1f : -1f;
+            var lo = MathF.Max(north ? ax : ax - 32f, left);
+            var hi = MathF.Min(north ? ax + 32f : ax, right);
             if (lo > hi)
                 return false;
             var b1 = ay + dir * (lo - ax) * 0.5f;

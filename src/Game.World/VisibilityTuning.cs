@@ -20,8 +20,11 @@ public sealed class VisibilityTuning
     /// <summary>Art pixels a cut wall keeps above its base.</summary>
     public float CutawayStub { get; set; } = Game.World.Cutaway.STUB;
 
-    /// <summary>Seconds a wall takes to go down to its stub or back up.</summary>
-    public float CutawaySeconds { get; set; } = 0.2f;
+    /// <summary>Seconds a wall takes to go down to its stub or back up; 0 cuts at once (the default: a sliding wall read as lag).</summary>
+    public float CutawaySeconds { get; set; }
+
+    /// <summary>Seconds a storey or a collapsing building takes to fade in or out.</summary>
+    public float LevelFadeSeconds { get; set; } = 0.2f;
 
     /// <summary>Line of sight, view cone and fog of war.</summary>
     public bool LineOfSight { get; set; } = true;

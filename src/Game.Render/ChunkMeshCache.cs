@@ -24,11 +24,14 @@ public sealed class ChunkMeshCache
         /// <summary>Screen box of each row's instances, art pixels: min x, min y, max x, max y (empty rows: min &gt; max).</summary>
         public readonly float[] RowBox = new float[ROWS * 4];
 
-        /// <summary>Per instance: local x | local y &lt;&lt; 5 | edge &lt;&lt; 10 (0 cell, 1 north wall, 2 west wall, 3 corner post on a north edge), so the cutaway can find walls.</summary>
+        /// <summary>Per instance: local x | local y &lt;&lt; 5 | edge &lt;&lt; 10 (0 cell, 1 north wall, 2 west wall, 3 corner post on a north edge) | door &lt;&lt; 12, so the cutaway can find walls.</summary>
         public ushort[] Cell = [];
     }
 
     private const int ROWS = Chunk.LEVELS * Chunk.SIZE;
+
+    /// <summary>Bit of &lt;c&gt;Mesh.Cell&lt;/c&gt; marking a door (a wall that is neither solid nor a post).</summary>
+    private const int DOOR = 1 << 12;
 
     private readonly TileRegistry _tiles;
     private readonly SpriteRegion[] _regions;
@@ -173,7 +176,7 @@ public sealed class ChunkMeshCache
                 for (var i = run; i < end; i++)
                 {
                     var meta = mesh.Cell[i];
-                    var edge = meta >> 10;
+                    var edge = (meta >> 10) & 3;
                     var wx = x0 + (meta & Chunk.MASK);
                     var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
                     var building = edge == 0 ? structure.BuildingAt(wx, wy) : structure.EdgeOwner(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
@@ -292,7 +295,7 @@ public sealed class ChunkMeshCache
             for (var i = run; i < end; i++)
             {
                 var meta = mesh.Cell[i];
-                var edge = meta >> 10;
+                var edge = (meta >> 10) & 3;
                 var wx = x0 + (meta & Chunk.MASK);
                 var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
                 var building = edge == 0 ? structure.BuildingAt(wx, wy) : structure.EdgeOwner(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
@@ -302,7 +305,7 @@ public sealed class ChunkMeshCache
                     continue;
                 Flush(mesh.Instances, run, i, output, ref written);
                 run = i + 1;
-                if (alpha <= 0f)
+                if (alpha <= 0f || (height < Cutaway.FULL && (meta & DOOR) != 0))
                 {
                     hidden++;
                     continue;
@@ -338,7 +341,7 @@ public sealed class ChunkMeshCache
             for (var i = run; i < end; i++)
             {
                 var meta = mesh.Cell[i];
-                var edge = meta >> 10;
+                var edge = (meta >> 10) & 3;
                 if (edge == 0)
                     continue;
                 var wx = x0 + (meta & Chunk.MASK);
@@ -348,6 +351,9 @@ public sealed class ChunkMeshCache
                     continue;
                 Flush(mesh.Instances, run, i, output, ref written);
                 run = i + 1;
+                // A cut door keeps no stub: its two jambs alone stood up as slivers at the ends of the opening.
+                if ((meta & DOOR) != 0)
+                    continue;
                 var axis = edge switch { 1 => SpriteInstance.AXIS_NORTH, 2 => SpriteInstance.AXIS_WEST, _ => SpriteInstance.AXIS_POST };
                 var s = mesh.Instances[i];
                 s.Cut = SpriteInstance.PackCut((uint)MathF.Round(height), axis, rim: true);
@@ -525,8 +531,9 @@ public sealed class ChunkMeshCache
 
     private void Emit(SpriteInstance[] output, ushort[] cells, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level, int lx, int ly, int edge, uint flags)
     {
-        cells[written] = (ushort)(lx | ly << Chunk.SHIFT | edge << 10);
         var def = _tiles[id];
+        var door = def.Kind == TileKind.Wall && !def.Solid && !def.Post;
+        cells[written] = (ushort)(lx | ly << Chunk.SHIFT | edge << 10 | (door ? DOOR : 0));
         var (sx, sy) = IsoProjection.ToScreen(wx, wy, level);
         output[written++] = new SpriteInstance
         {
@@ -542,7 +549,7 @@ public sealed class ChunkMeshCache
             Depth = IsoProjection.DepthKey(wx, wy, level, def.Layer),
             Tint = SpriteInstance.WHITE,
             Flags = flags,
-            Cell = SpriteInstance.PackCell(wx, wy, level, edge == 2 ? 2 : edge == 0 ? 0 : 1),
+            Cell = SpriteInstance.PackCell(wx, wy, level, edge),
         };
     }
 }
