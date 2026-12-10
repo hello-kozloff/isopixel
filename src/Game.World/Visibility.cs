@@ -107,14 +107,14 @@ public sealed class Visibility
 
     /// <summary>
     /// Whether a wall edge stands between the camera and the room's interior: a north wall below the player's row or a
-    /// west wall right of the player's column, next to a room cell.
+    /// west wall right of the player's column, next to a room cell (or diagonal to one, for the corner post).
     /// </summary>
     public bool IsFrontWall(WallEdge edge, int x, int y, int level)
     {
         if (!HasRoom || level != Level)
             return false;
         return edge == WallEdge.North
-            ? y > PlayerY && Contains(x, y - 1)
+            ? y > PlayerY && (Contains(x, y - 1) || Contains(x - 1, y - 1)) // the diagonal cell catches the corner post past the east wall
             : x > PlayerX && Contains(x - 1, y);
     }
 

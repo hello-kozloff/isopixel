@@ -86,6 +86,8 @@ public sealed class VisibilityTests
         Assert.True(room.IsFrontWall(WallEdge.North, 11, 14, 0), "south wall");
         Assert.True(room.IsFrontWall(WallEdge.North, 12, 14, 0), "the door in the south wall");
         Assert.True(room.IsFrontWall(WallEdge.West, 15, 11, 0), "east wall");
+        Assert.True(room.IsFrontWall(WallEdge.North, 15, 14, 0), "corner post past the east wall");
+        Assert.False(room.IsFrontWall(WallEdge.North, 16, 14, 0), "beyond the corner");
         Assert.False(room.IsFrontWall(WallEdge.North, 11, 10, 0), "north wall is behind the player");
         Assert.False(room.IsFrontWall(WallEdge.West, 10, 11, 0), "west wall is behind the player");
         Assert.False(room.IsFrontWall(WallEdge.North, 11, 14, 1), "other level");
