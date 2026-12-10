@@ -4,6 +4,7 @@ using Brutal.ImGuiApi.Backends;
 using Brutal.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
+using Game.Core.Imaging;
 
 namespace Game.Render;
 
@@ -52,6 +53,9 @@ public sealed unsafe class FrameRenderer : IDisposable
     private double _fenceWaitMs;
     private double _acquireMs;
     private bool _disposed;
+    private bool _captureRequested;
+    private GpuBuffer? _captureBuffer;
+    private RgbaImage? _capture;
 
     public FrameRenderer(VulkanContext context, TextureArray atlas, int2 framebufferSize, VkPresentModeKHR presentMode, int spriteCapacity)
     {
@@ -122,6 +126,20 @@ public sealed unsafe class FrameRenderer : IDisposable
     public int SwapchainRebuildCount { get; private set; }
 
     public FrameTimings LastTimings { get; private set; }
+
+    /// <summary>
+    /// Asks for a copy of the next frame's scene (sprites and models, without the ImGui overlay). The copy is taken in
+    /// <see cref="EndFrame"/>, which then waits for the GPU, so a capture frame is slow; read it with <see cref="TakeCapture"/>.
+    /// </summary>
+    public void RequestCapture() => _captureRequested = true;
+
+    /// <summary>The captured frame as RGBA (row 0 at the top) once a requested capture has finished, else null. Clears it.</summary>
+    public RgbaImage? TakeCapture()
+    {
+        var image = _capture;
+        _capture = null;
+        return image;
+    }
 
     public void RequestPresentMode(VkPresentModeKHR mode)
     {
@@ -255,6 +273,11 @@ public sealed unsafe class FrameRenderer : IDisposable
         Models?.Record(commandBuffer, _frame, extent, view);
         commandBuffer.EndRendering();
 
+        var capturing = _captureRequested && _swapchain.CanCapture;
+        if (capturing)
+            RecordCapture(commandBuffer, extent);
+        _captureRequested = false;
+
         // Overlay pass: loads the scene, draws ImGui, final layout PresentSrcKHR.
         commandBuffer.BeginRenderPass(
             new VkRenderPassBeginInfo
@@ -302,6 +325,9 @@ public sealed unsafe class FrameRenderer : IDisposable
         else if (result != VkResult.Success)
             throw new VkResultError(result, $"vkQueuePresentKHR failed: {result}");
 
+        if (capturing)
+            ReadCapture(extent);
+
         LastTimings = new FrameTimings(_fenceWaitMs, _acquireMs, recordMs, submitMs, presentMs);
         _frame = (_frame + 1) % FRAMES_IN_FLIGHT;
     }
@@ -316,6 +342,7 @@ public sealed unsafe class FrameRenderer : IDisposable
         device.WaitIdle();
         _imgui.Dispose();
         Sprites.Dispose();
+        _captureBuffer?.Dispose();
         DestroyDepthTargets();
         DestroyPerImageResources();
         device.DestroyRenderPass(_overlayPass, null);
@@ -326,6 +353,83 @@ public sealed unsafe class FrameRenderer : IDisposable
             device.DestroyCommandPool(_commandPools[i], null);
         }
         _swapchain.Dispose();
+    }
+
+    /// <summary>Copies the swapchain image after the scene pass into the capture buffer and returns it to the attachment layout for the overlay.</summary>
+    private void RecordCapture(CommandBuffer commandBuffer, VkExtent2D extent)
+    {
+        var size = (long)extent.Width * extent.Height * 4;
+        if (_captureBuffer is null || _captureBuffer.Size < size)
+        {
+            _captureBuffer?.Dispose();
+            _captureBuffer = new GpuBuffer(_context, size, VkBufferUsageFlags.TransferDstBit);
+        }
+
+        var image = _swapchain.Images[_imageIndex];
+        ImageBarrier(commandBuffer, image, VkImageLayout.ColorAttachmentOptimal, VkImageLayout.TransferSrcOptimal,
+            VkPipelineStageFlags.ColorAttachmentOutputBit, VkAccessFlags.ColorAttachmentWriteBit, VkPipelineStageFlags.TransferBit, VkAccessFlags.TransferReadBit);
+        var copy = new VkBufferImageCopy
+        {
+            ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = 0, BaseArrayLayer = 0, LayerCount = 1 },
+            ImageOffset = new VkOffset3D(0, 0, 0),
+            ImageExtent = new VkExtent3D(extent.Width, extent.Height, 1),
+        };
+        commandBuffer.CopyImageToBuffer(image, VkImageLayout.TransferSrcOptimal, _captureBuffer.Buffer, [copy]);
+        commandBuffer.PipelineBarrier(
+            VkPipelineStageFlags.TransferBit,
+            VkPipelineStageFlags.HostBit,
+            VkDependencyFlags.None,
+            [new VkMemoryBarrier { SrcAccessMask = VkAccessFlags.TransferWriteBit, DstAccessMask = VkAccessFlags.HostReadBit }],
+            [],
+            []
+        );
+        ImageBarrier(commandBuffer, image, VkImageLayout.TransferSrcOptimal, VkImageLayout.ColorAttachmentOptimal,
+            VkPipelineStageFlags.TransferBit, VkAccessFlags.TransferReadBit, VkPipelineStageFlags.ColorAttachmentOutputBit, VkAccessFlags.ColorAttachmentReadBit | VkAccessFlags.ColorAttachmentWriteBit);
+    }
+
+    /// <summary>Waits for the frame that holds the copy and converts it to RGBA.</summary>
+    private void ReadCapture(VkExtent2D extent)
+    {
+        _context.Device.WaitForFence(_inFlight[_frame], -1);
+        var width = (int)extent.Width;
+        var height = (int)extent.Height;
+        var pixels = new byte[width * height * 4];
+        new ReadOnlySpan<byte>(_captureBuffer!.Mapped, pixels.Length).CopyTo(pixels);
+        if (_swapchain.Format is VkFormat.B8G8R8A8UNorm or VkFormat.B8G8R8A8SRGB)
+        {
+            for (var i = 0; i < pixels.Length; i += 4)
+                (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
+        }
+
+        // The scene writes opaque pixels, but the clear and the alpha channel of the surface format may not be 255: store opaque.
+        for (var i = 3; i < pixels.Length; i += 4)
+            pixels[i] = 255;
+        _capture = new RgbaImage(width, height, pixels);
+    }
+
+    private static void ImageBarrier(CommandBuffer commandBuffer, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout,
+        VkPipelineStageFlags srcStage, VkAccessFlags srcAccess, VkPipelineStageFlags dstStage, VkAccessFlags dstAccess)
+    {
+        commandBuffer.PipelineBarrier(
+            srcStage,
+            dstStage,
+            VkDependencyFlags.None,
+            [],
+            [],
+            [
+                new VkImageMemoryBarrier
+                {
+                    SrcAccessMask = srcAccess,
+                    DstAccessMask = dstAccess,
+                    OldLayout = oldLayout,
+                    NewLayout = newLayout,
+                    SrcQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED,
+                    DstQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED,
+                    Image = image,
+                    SubresourceRange = Swapchain.ColorRange,
+                },
+            ]
+        );
     }
 
     private void RecreateSwapchain(int2 framebufferSize)

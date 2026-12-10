@@ -36,6 +36,8 @@ public sealed unsafe class Swapchain : IDisposable
         PresentMode = SurfaceSelection.ChoosePresentMode(presentModes, preferredPresentMode);
         SupportedPresentModes = presentModes.ToArray();
         Extent = SurfaceSelection.ChooseExtent(capabilities, framebufferSize);
+        // Frame capture (--capture) copies the image to a buffer, which needs TRANSFER_SRC; skipped where the surface does not offer it.
+        CanCapture = (capabilities.SupportedUsageFlags & VkImageUsageFlags.TransferSrcBit) != 0;
 
         Handle = _device.CreateSwapchainKHR(
             new VkSwapchainCreateInfoKHR
@@ -46,7 +48,7 @@ public sealed unsafe class Swapchain : IDisposable
                 ImageColorSpace = ColorSpace,
                 ImageExtent = Extent,
                 ImageArrayLayers = 1,
-                ImageUsage = VkImageUsageFlags.ColorAttachmentBit,
+                ImageUsage = CanCapture ? VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.TransferSrcBit : VkImageUsageFlags.ColorAttachmentBit,
                 ImageSharingMode = VkSharingMode.Exclusive,
                 PreTransform = capabilities.CurrentTransform,
                 CompositeAlpha = SurfaceSelection.ChooseCompositeAlpha(capabilities.SupportedCompositeAlpha),
@@ -93,6 +95,9 @@ public sealed unsafe class Swapchain : IDisposable
     public VkExtent2D Extent { get; }
 
     public VkPresentModeKHR PresentMode { get; }
+
+    /// <summary>Whether the images can be copied out (TRANSFER_SRC usage), see <see cref="FrameRenderer.RequestCapture"/>.</summary>
+    public bool CanCapture { get; }
 
     public int ImageCount => Images.Length;
 

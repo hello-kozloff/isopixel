@@ -12,7 +12,7 @@ namespace Game.Client;
 /// <see cref="MAX_TICKS_PER_FRAME"/>, so a stall never spirals), applies player input before each tick, and
 /// exposes the interpolation factor for rendering. Also steers the camera to follow the player.
 /// </summary>
-internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, PlayerInput input, WorldStats stats)
+internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, PlayerInput input, WorldStats stats, VisibilityTuning tuning)
 {
     private const int MAX_TICKS_PER_FRAME = 5;
     private const float FOLLOW_RATE = 12f;
@@ -57,20 +57,20 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
             (_lastX, _lastY, _lastLevel, _framesSinceFlood) = (x, y, level, 0);
         }
 
-        Visibility.Step(deltaSeconds);
-        return world.HasCeiling(x, y, level) ? level : Chunk.LEVELS - 1;
+        Visibility.Step(deltaSeconds, tuning.CutawaySeconds);
+        return tuning.LevelCut && world.HasCeiling(x, y, level) ? level : Chunk.LEVELS - 1;
     }
 
     /// <summary>The player's screen spot for the occlusion hole; null without a followed player (free camera) or when switched off with O.</summary>
     public PlayerOccluder? Occluder()
     {
         var store = sim.Store;
-        if (!input.Follow || !input.Occlusion || !store.IsAlive(player))
+        if (!input.Follow || !input.Occlusion || !tuning.Hole || !store.IsAlive(player))
             return null;
         var i = player.Index;
         var x = store.PrevX[i] + (store.X[i] - store.PrevX[i]) * Alpha;
         var y = store.PrevY[i] + (store.Y[i] - store.PrevY[i]) * Alpha;
-        return PlayerOccluder.At(x, y, store.Level[i] + store.Lift[i], store.Level[i]);
+        return PlayerOccluder.At(x, y, store.Level[i] + store.Lift[i], store.Level[i]) with { HoleRadius = tuning.HoleRadius, CoreAlpha = tuning.HoleMinAlpha };
     }
 
     public void Advance(float deltaSeconds, IsoCamera camera)

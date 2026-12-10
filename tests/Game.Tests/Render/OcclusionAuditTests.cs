@@ -1,0 +1,82 @@
+using Game.Core.Imaging;
+using Game.Core.Iso;
+using Game.Render;
+
+namespace Game.Tests.Render;
+
+public sealed class OcclusionAuditTests
+{
+    private const int PAGE = 256;
+
+    /// <summary>A solid 64x128 wall image at texel (0, 0) of page 0 and a solid 16x40 person at (100, 0).</summary>
+    private static (SpriteMasks Masks, SpriteRegion Wall, SpriteMask Person) Setup()
+    {
+        var masks = new SpriteMasks(PAGE);
+        var wall = new SpriteRegion(0, 0f, 0f, 64f / PAGE, 128f / PAGE, 64, 128);
+        masks.Add(wall, Solid(64, 128));
+        var personRegion = new SpriteRegion(0, 100f / PAGE, 0f, 116f / PAGE, 40f / PAGE, 16, 40);
+        masks.Add(personRegion, Solid(16, 40));
+        return (masks, wall, masks.Get(personRegion)!);
+    }
+
+    private static RgbaImage Solid(int w, int h)
+    {
+        var pixels = new byte[w * h * 4];
+        Array.Fill(pixels, (byte)255);
+        return new RgbaImage(w, h, pixels);
+    }
+
+    /// <summary>A north wall on cell (x, y) as ChunkMeshCache emits it.</summary>
+    private static SpriteInstance Wall(in SpriteRegion region, int x, int y, byte alpha = 255)
+    {
+        var (sx, sy) = IsoProjection.ToScreen(x, y, 0);
+        return new SpriteInstance
+        {
+            X = sx - region.Width / 2f,
+            Y = sy - 96,
+            Width = region.Width,
+            Height = region.Height,
+            U0 = region.U0,
+            V0 = region.V0,
+            U1 = region.U1,
+            V1 = region.V1,
+            Depth = IsoProjection.DepthKey(x, y, 0, 2),
+            Tint = SpriteInstance.PackTint(255, 255, 255, alpha),
+        };
+    }
+
+    [Fact]
+    public void OpenFieldShowsAllOfThePlayer()
+    {
+        var (masks, _, person) = Setup();
+        var target = Silhouette.At(10.5f, 10.5f, 0f, 0, person);
+        Assert.Equal(1f, OcclusionAudit.VisibleFraction([], masks, target, null));
+    }
+
+    [Fact]
+    public void WallOneDiagonalAheadCoversTheFeetAndTheHoleClearsThem()
+    {
+        var (masks, wall, person) = Setup();
+        var target = Silhouette.At(10.5f, 10.5f, 0f, 0, person);
+        SpriteInstance[] front = [Wall(wall, 11, 11)];
+        var covered = OcclusionAudit.VisibleFraction(front, masks, target, null);
+        Assert.True(covered < 0.6f, $"wall in front should hide much of the player, visible {covered}");
+
+        var hole = PlayerOccluder.At(10.5f, 10.5f, 0f, 0);
+        Assert.Equal(1f, OcclusionAudit.VisibleFraction(front, masks, target, hole));
+
+        SpriteInstance[] behind = [Wall(wall, 10, 10)];
+        Assert.Equal(1f, OcclusionAudit.VisibleFraction(behind, masks, target, null));
+    }
+
+    [Fact]
+    public void DitheredWallLetsPartOfThePlayerThrough()
+    {
+        var (masks, wall, person) = Setup();
+        var target = Silhouette.At(10.5f, 10.5f, 0f, 0, person);
+        var solid = OcclusionAudit.VisibleFraction([Wall(wall, 11, 11)], masks, target, null);
+        var faded = OcclusionAudit.VisibleFraction([Wall(wall, 11, 11, 80)], masks, target, null);
+        Assert.True(faded > solid + 0.3f, $"faded {faded} vs solid {solid}");
+        Assert.Equal(1, OcclusionAudit.CountCut([Wall(wall, 11, 11, 80), Wall(wall, 3, 3)]));
+    }
+}

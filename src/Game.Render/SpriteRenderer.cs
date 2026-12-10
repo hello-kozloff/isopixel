@@ -166,7 +166,7 @@ public sealed unsafe class SpriteRenderer : IDisposable
         var push = new PushData(view.OriginX, view.OriginY, extent.Width, extent.Height, view.Zoom, 1f / IsoProjection.DEPTH_RANGE, view.DepthBias,
             light.SunR, light.SunG, light.SunB, light.AmbientR, light.AmbientG, light.AmbientB,
             view.Occluder?.X ?? 0f, view.Occluder?.Y ?? 0f, view.Occluder?.Depth ?? 0f, view.Occluder is null ? 0f : 1f,
-            PlayerOccluder.RADIUS, PlayerOccluder.MIN_ALPHA);
+            view.Occluder?.HoleRadius ?? PlayerOccluder.RADIUS, view.Occluder?.CoreAlpha ?? PlayerOccluder.MIN_ALPHA);
         commandBuffer.PushConstants(_pipelineLayout, VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit, (ByteSize)0, push);
         commandBuffer.Draw(6, _count, 0, 0);
     }

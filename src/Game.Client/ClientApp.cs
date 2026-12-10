@@ -51,7 +51,10 @@ internal static class ClientApp
 
         // Declared before the renderer: the atlas texture must outlive the frames that sample it.
         using var texture = new TextureArray(context, ATLAS_PAGE_SIZE, ATLAS_PAGES);
-        var atlas = LoadTestAtlas(texture);
+        var masks = new SpriteMasks(ATLAS_PAGE_SIZE);
+        var atlas = LoadTestAtlas(texture, masks);
+        var scenario = options.Scenario is null ? null : ViewScenarios.Get(options.Scenario);
+        var tuning = new VisibilityTuning();
         var sceneSize = options.StressSprites > 0 ? (int)Math.Ceiling(Math.Sqrt(options.StressSprites / (double)options.Stack)) : DEFAULT_SCENE_SIZE;
         var spriteCapacity = options.StressSprites > 0 ? Math.Max(MIN_SPRITE_CAPACITY, sceneSize * sceneSize * (options.Stack + 1) + 1024) : WORLD_SPRITE_CAPACITY;
         using var renderer = new FrameRenderer(context, texture, window.FramebufferSize, options.PresentMode, spriteCapacity);
@@ -113,7 +116,13 @@ internal static class ClientApp
         var player = EntityId.None;
         if (!stress)
         {
-            player = SpawnEntities(world, sim, options.Entities, options.Seed, options.Spread, options.StartX, options.StartY);
+            player = SpawnEntities(world, sim, options.Entities, options.Seed, options.Spread, options.StartX, options.StartY, scenario?.Level ?? 0);
+            if (scenario is not null && store.IsAlive(player))
+            {
+                store.Facing[player.Index] = (byte)scenario.Facing;
+                store.FaceX[player.Index] = (sbyte)(Facing8.Dx(scenario.Facing) - Facing8.Dy(scenario.Facing) >= 0 ? 1 : -1);
+            }
+
             ItemScatter.Around(sim, items, options.StartX, options.StartY, 30, 3, options.Seed);
         }
 
@@ -121,13 +130,14 @@ internal static class ClientApp
 
         var dayClock = new DayClock(window, options.Hour, options.DaySeconds);
         var entityLight = new EntityLight(world);
-        var driver = new SimulationDriver(sim, player, playerInput, worldStats);
+        var driver = new SimulationDriver(sim, player, playerInput, worldStats, tuning);
         var camera = new IsoCamera();
         var (centerX, centerY) = stress
             ? IsoProjection.ToScreen(sceneSize * 0.5f, sceneSize * 0.5f, 0)
-            : IsoProjection.ToScreen(options.StartX + 0.5f, options.StartY + 0.5f, 0);
+            : IsoProjection.ToScreen(options.StartX + 0.5f, options.StartY + 0.5f, scenario?.Level ?? 0);
         camera.CenterX = centerX;
-        camera.CenterY = centerY;
+        // Scenarios start already settled on the player's chest, so frame N does not depend on how the follow converged.
+        camera.CenterY = scenario is null ? centerY : centerY - PlayerOccluder.CHEST_HEIGHT;
         camera.SetZoom(options.Zoom > 0 ? options.Zoom : (int)Math.Round(window.ContentScale.X));
         var controller = new CameraController(window);
         var editor = new WorldEditor(window, world, tiles, worldStats);
@@ -137,6 +147,10 @@ internal static class ClientApp
         var defaultClear = renderer.ClearColor;
 
         var overlay = new DebugOverlay(context.Gpu, context.ValidationEnabled);
+        var visibilityPanel = new VisibilityPanel(tuning);
+        var personMask = masks.Get(animationFrames[0][0]) ?? throw new InvalidOperationException("No mask for the person sprite");
+        SpriteInstance[]? auditSprites = null;
+        var auditLine = "";
         var stats = new FrameStats();
         var frames = 0;
         var runStart = Stopwatch.GetTimestamp();
@@ -179,7 +193,8 @@ internal static class ClientApp
             }
 
             var sceneStart = Stopwatch.GetTimestamp();
-            var deltaSeconds = (float)Math.Min(period, 100.0) / 1000f;
+            // Scenarios step a fixed 1/120 s per frame, so frame N shows the same world on every run.
+            var deltaSeconds = scenario is not null ? 1f / 120f : (float)Math.Min(period, 100.0) / 1000f;
             dayClock.Update(deltaSeconds);
             entityLight.Sun = dayClock.Light;
             worldStats.Hour = dayClock.Hour;
@@ -237,6 +252,13 @@ internal static class ClientApp
                     worldStats.MeshBytes = meshes.InstanceBytes;
                 worldStats.RebuildsThisFrame = meshes.Rebuilds;
                 worldStats.TotalRebuilds = meshes.TotalRebuilds;
+                worldStats.HiddenSprites = meshes.LastHidden;
+                if (options.CapturePath is not null && frames + 1 == options.CaptureFrame)
+                {
+                    renderer.RequestCapture();
+                    auditSprites = instances[..Math.Min(written, instances.Length)].ToArray();
+                    auditLine = Audit(auditSprites, masks, personMask, sim, player, visibility, view.Occluder, meshes.LastHidden, options.Scenario ?? "-");
+                }
             }
 
             renderer.Sprites.SetCount(written);
@@ -254,6 +276,8 @@ internal static class ClientApp
             ImString.SharedStorage.Reset();
             overlay.Draw(stats, worldStats, !stress, renderer, camera, window.Size, window.FramebufferSize, window.ContentScale);
             if (!stress)
+                visibilityPanel.Draw(camera, framebuffer, window.ContentScale, driver.Visibility);
+            if (!stress)
                 inventoryControls.Draw();
             ImGui.Render();
             var uiMs = Stopwatch.GetElapsedTime(uiStart).TotalMilliseconds;
@@ -261,11 +285,18 @@ internal static class ClientApp
             var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
             lastFrameStart = frameStart;
             frames++;
-            var steady = Stopwatch.GetElapsedTime(runStart, frameStart) > _warmup;
+            var steady = Stopwatch.GetElapsedTime(runStart, frameStart) > _warmup && auditSprites is null; // capture frames copy and allocate
             stats.Record(frames, period, platformMs, uiMs, sceneMs, renderer.LastTimings, allocated, steady);
 
             if (options.SmokeFrames > 0)
                 DriveSmokeRun(options, window, frames);
+            if (auditSprites is not null && renderer.TakeCapture() is { } image)
+            {
+                File.WriteAllBytes(options.CapturePath!, PngWriter.Encode(image));
+                Console.WriteLine(auditLine);
+                Console.WriteLine($"capture: {options.CapturePath} {image.Width}x{image.Height} frame {frames}");
+                window.ShouldClose = true;
+            }
         }
 
         if (options.SmokeFrames > 0)
@@ -274,7 +305,43 @@ internal static class ClientApp
         return VulkanContext.ValidationErrorCount == 0 ? 0 : 1;
     }
 
-    private static SpriteAtlas LoadTestAtlas(TextureArray texture)
+    /// <summary>
+    /// Occlusion metrics of a captured frame (see <see cref="OcclusionAudit"/>): the player's visible share with and without the hole,
+    /// the average of probe people standing around the player (0 for a probe the visibility rules would not draw), cut and hidden sprites.
+    /// </summary>
+    private static string Audit(SpriteInstance[] sprites, SpriteMasks masks, SpriteMask person, EntitySimulation sim, EntityId player, Visibility visibility, PlayerOccluder? hole, int hidden, string name)
+    {
+        var store = sim.Store;
+        if (!store.IsAlive(player))
+            return "audit: no player";
+        var i = player.Index;
+        var level = (int)store.Level[i];
+        var target = Silhouette.At(store.X[i], store.Y[i], level + store.Lift[i], level, person);
+        var withHole = OcclusionAudit.VisibleFraction(sprites, masks, target, hole);
+        var withoutHole = OcclusionAudit.VisibleFraction(sprites, masks, target, null);
+        var px = (int)MathF.Floor(store.X[i]);
+        var py = (int)MathF.Floor(store.Y[i]);
+        var probes = 0;
+        var probeSum = 0f;
+        for (var dy = -4; dy <= 4; dy += 2)
+        {
+            for (var dx = -4; dx <= 4; dx += 2)
+            {
+                var cx = px + dx;
+                var cy = py + dy;
+                if ((dx == 0 && dy == 0) || !sim.Standable(cx, cy, level) || sim.IsBlocked(cx + 0.5f, cy + 0.5f, level))
+                    continue;
+                probes++;
+                if (visibility.CanSee(cx, cy, level))
+                    probeSum += OcclusionAudit.VisibleFraction(sprites, masks, Silhouette.At(cx + 0.5f, cy + 0.5f, level, level, person), hole);
+            }
+        }
+
+        var c = CultureInfo.InvariantCulture;
+        return string.Create(c, $"audit scenario={name} player={withHole:F3} player_nohole={withoutHole:F3} probes={(probes == 0 ? 1f : probeSum / probes):F3} probe_count={probes} cut={OcclusionAudit.CountCut(sprites)} hidden={hidden} sprites={sprites.Length}");
+    }
+
+    private static SpriteAtlas LoadTestAtlas(TextureArray texture, SpriteMasks masks)
     {
         var atlas = new SpriteAtlas(texture);
         // BRUTAL license 2.2: the official logo, unaltered except for scaling (4096x896 shrunk 4x to fit a page).
@@ -282,7 +349,10 @@ internal static class ClientApp
         atlas.Add(LOGO_SPRITE, ImageScaling.BoxDownscale(logo, 4));
         var directory = Path.Combine(AppContext.BaseDirectory, "assets", "test");
         foreach (var path in Directory.GetFiles(directory, "*.png").Order(StringComparer.Ordinal))
-            atlas.Add(Path.GetFileNameWithoutExtension(path), PngReader.Decode(File.ReadAllBytes(path)));
+        {
+            var image = PngReader.Decode(File.ReadAllBytes(path));
+            masks.Add(atlas.Add(Path.GetFileNameWithoutExtension(path), image), image);
+        }
         return atlas;
     }
 
@@ -311,7 +381,7 @@ internal static class ClientApp
     }
 
     /// <summary>Preloads chunks around the spawn point, then spawns the player and the wanderers on free tiles.</summary>
-    private static EntityId SpawnEntities(WorldMap world, EntitySimulation sim, int wanderers, uint seed, int spreadOverride, int startX, int startY)
+    private static EntityId SpawnEntities(WorldMap world, EntitySimulation sim, int wanderers, uint seed, int spreadOverride, int startX, int startY, int startLevel)
     {
         var spread = spreadOverride > 0 ? spreadOverride : Math.Max(24, (int)(Math.Sqrt(wanderers) * 2));
         var chunkRadius = spread / Chunk.SIZE + 2;
@@ -322,7 +392,7 @@ internal static class ClientApp
                 world.GetOrCreate(new ChunkCoord(cx, cy), out _);
         }
 
-        var player = sim.SpawnNear(EntityKind.Player, startX + 0.5f, startY + 0.5f, 0);
+        var player = sim.SpawnNear(EntityKind.Player, startX + 0.5f, startY + 0.5f, startLevel);
         for (var i = 0; i < wanderers; i++)
         {
             var x = startX + (int)(Hashing.Hash2(i, 1, seed) % (uint)(2 * spread)) - spread;

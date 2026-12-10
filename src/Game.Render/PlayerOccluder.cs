@@ -7,7 +7,7 @@ namespace Game.Render;
 /// (tall ones, and anything on a higher level) turn see-through inside an ellipse around the player's chest.
 /// <see cref="X"/> and <see cref="Y"/> are art pixels, <see cref="Depth"/> an <see cref="IsoProjection.DepthKey"/> value.
 /// </summary>
-public readonly record struct PlayerOccluder(float X, float Y, float Depth)
+public readonly record struct PlayerOccluder(float X, float Y, float Depth, float HoleRadius = PlayerOccluder.RADIUS, float CoreAlpha = PlayerOccluder.MIN_ALPHA)
 {
     /// <summary>Art pixels from the feet up to the centre of the hole.</summary>
     public const float CHEST_HEIGHT = 20f;

@@ -65,6 +65,9 @@ public sealed class ChunkMeshCache
 
     public void ResetFrameStats() => Rebuilds = 0;
 
+    /// <summary>Instances of the chunks on screen that the last <c>Collect</c> left out (levels above its max level).</summary>
+    public int LastHidden { get; private set; }
+
     /// <summary>
     /// Writes the instances of every chunk whose screen bounds touch the viewport (art pixels), only of levels up to
     /// <paramref name="maxLevel"/>, and returns how many were written. <paramref name="total"/> counts everything that wanted a slot, so a full span shows up as dropped sprites.
@@ -79,6 +82,7 @@ public sealed class ChunkMeshCache
     public int Collect(WorldMap world, Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, out int total)
     {
         var written = 0;
+        var hidden = 0;
         total = 0;
         foreach (var chunk in world.Chunks)
         {
@@ -88,6 +92,7 @@ public sealed class ChunkMeshCache
             var mesh = GetMesh(world, chunk);
             var visible = mesh.LevelEnd[Math.Clamp(maxLevel, 0, Chunk.LEVELS - 1)];
             total += visible;
+            hidden += mesh.Count - visible;
             var room = output.Length - written;
             var take = Math.Min(room, visible);
             if (take > 0)
@@ -99,6 +104,7 @@ public sealed class ChunkMeshCache
             }
         }
 
+        LastHidden = hidden;
         return written;
     }
 

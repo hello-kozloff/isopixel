@@ -9,9 +9,12 @@ namespace Game.Client;
 /// so most of them are on screen), --fly (camera flies diagonally, to exercise chunk streaming),
 /// --entities N (wandering NPCs, default 24), --start-tile X,Y (where the player and camera start, default 16,16), --spread T (wanderers spawn within T tiles of the start, default grows with the count; small values make a dense crowd), --entity-sprites (draw entities as 2D sprites instead of 3D models), --town (demo town of houses 1 to 4 storeys high, starts south of it), --keep-chunks (never evict chunks: keeps far entities simulating, for load tests),
 /// --hour H (start time of day, default 9), --day-seconds S (real seconds per day, default 600, 0 freezes time; hold T to run time fast),
-/// --edits N (N random tile edits per frame near the camera, to exercise chunk mesh rebuilds), --seed S (terrain seed), --zoom Z, --no-splash, --stock-imgui-platform (use Brutal's GlfwBackend.NewFrame, for comparison).
+/// --edits N (N random tile edits per frame near the camera, to exercise chunk mesh rebuilds), --seed S (terrain seed), --zoom Z, --no-splash, --stock-imgui-platform (use Brutal's GlfwBackend.NewFrame, for comparison),
+/// --scenario NAME (a fixed viewpoint of Game.World.ViewScenarios in the demo town: no NPCs, no splash, zoom 2, frozen hour, fixed 1/120 s frame step),
+/// --capture PATH (write the scene of frame --capture-frame N, default 120, as PNG without the UI, print occlusion metrics, then quit).
 /// </summary>
-internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Stack, int Zoom, bool StockImGuiPlatform, bool Splash, bool Fly, int EditsPerFrame, uint Seed, int Entities, bool KeepChunks, bool Town, bool EntitySprites, int Spread, int StartX, int StartY, float Hour, float DaySeconds)
+internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Stack, int Zoom, bool StockImGuiPlatform, bool Splash, bool Fly, int EditsPerFrame, uint Seed, int Entities, bool KeepChunks, bool Town, bool EntitySprites, int Spread, int StartX, int StartY, float Hour, float DaySeconds,
+    string? Scenario = null, string? CapturePath = null, int CaptureFrame = 120)
 {
     public static ClientOptions Parse(ReadOnlySpan<string> args)
     {
@@ -35,6 +38,9 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
         var hour = 9f;
         var daySeconds = 600f;
         var presentMode = VkPresentModeKHR.FifoKHR;
+        string? scenario = null;
+        string? capturePath = null;
+        var captureFrame = 120;
 #if DEBUG
         var validation = true;
 #else
@@ -107,6 +113,15 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
                 case "--day-seconds" when i + 1 < args.Length:
                     daySeconds = float.Parse(args[++i], CultureInfo.InvariantCulture);
                     break;
+                case "--scenario" when i + 1 < args.Length:
+                    scenario = args[++i];
+                    break;
+                case "--capture" when i + 1 < args.Length:
+                    capturePath = args[++i];
+                    break;
+                case "--capture-frame" when i + 1 < args.Length:
+                    captureFrame = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture));
+                    break;
                 case "--no-splash":
                     splash = false;
                     break;
@@ -121,6 +136,15 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
             }
         }
 
-        return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, stack, zoom, stockPlatform, splash, fly, edits, seed, entities, keepChunks, town, entitySprites, spread, startX, startY, hour, daySeconds);
+        if (scenario is not null)
+        {
+            var view = Game.World.ViewScenarios.Get(scenario);
+            (town, entities, splash, startX, startY, hour, daySeconds) = (true, 0, false, view.X, view.Y, view.Hour, 0f);
+            if (zoom == 0)
+                zoom = 2;
+        }
+
+        return new ClientOptions(smokeFrames, smokeResize, presentMode, validation, stress, stack, zoom, stockPlatform, splash, fly, edits, seed, entities, keepChunks, town, entitySprites, spread, startX, startY, hour, daySeconds,
+            scenario, capturePath, captureFrame);
     }
 }
