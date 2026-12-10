@@ -5,7 +5,7 @@ namespace Game.Render;
 
 /// <summary>
 /// Per-chunk sprite instance blocks, built once and rebuilt only when a chunk's <see cref="Chunk.Version"/> changes.
-/// Each frame <see cref="Collect"/> copies the blocks of chunks that touch the viewport into the frame's instance span.
+/// Each frame <c>Collect</c> copies the blocks of chunks that touch the viewport into the frame's instance span.
 /// Pure CPU work on sprite regions, so it is testable without a GPU.
 /// </summary>
 public sealed class ChunkMeshCache
@@ -16,6 +16,9 @@ public sealed class ChunkMeshCache
         public int Count;
         public int Version = -1;
         public readonly int[] LevelEnd = new int[Chunk.LEVELS];
+
+        /// <summary>Per instance: local x | local y &lt;&lt; 5 | edge &lt;&lt; 10 (0 cell, 1 north wall, 2 west wall), so the cutaway can find walls.</summary>
+        public ushort[] Cell = [];
     }
 
     private readonly TileRegistry _tiles;
@@ -61,7 +64,14 @@ public sealed class ChunkMeshCache
     /// Writes the instances of every chunk whose screen bounds touch the viewport (art pixels), only of levels up to
     /// <paramref name="maxLevel"/>, and returns how many were written. <paramref name="total"/> counts everything that wanted a slot, so a full span shows up as dropped sprites.
     /// </summary>
-    public int Collect(WorldMap world, Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total)
+    public int Collect(WorldMap world, Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total) =>
+        Collect(world, output, originX, originY, visibleWidth, visibleHeight, maxLevel, null, out total);
+
+    /// <summary>Strongest fade of a cut-away wall: tint alpha at <c>Fade = 1</c>. The sprite shader dithers alpha below 1.</summary>
+    public const byte CUT_ALPHA = 80;
+
+    /// <summary>As the other overload, and fades the walls in front of the player's room (see <see cref="Visibility.IsFrontWall"/>) by <see cref="Visibility.Fade"/>.</summary>
+    public int Collect(WorldMap world, Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, out int total)
     {
         var written = 0;
         total = 0;
@@ -78,11 +88,38 @@ public sealed class ChunkMeshCache
             if (take > 0)
             {
                 mesh.Instances.AsSpan(0, take).CopyTo(output.Slice(written, take));
+                if (visibility is { HasRoom: true, Fade: > 0f } && visibility.Level <= maxLevel)
+                    ApplyCutaway(chunk, mesh, visibility, output.Slice(written, take));
                 written += take;
             }
         }
 
         return written;
+    }
+
+    private static void ApplyCutaway(Chunk chunk, Mesh mesh, Visibility room, Span<SpriteInstance> copied)
+    {
+        var x0 = chunk.Coord.X * Chunk.SIZE;
+        var y0 = chunk.Coord.Y * Chunk.SIZE;
+        if (room.MaxX + 1 < x0 || room.MinX > x0 + Chunk.SIZE || room.MaxY + 1 < y0 || room.MinY > y0 + Chunk.SIZE)
+            return;
+
+        var level = room.Level;
+        var start = level == 0 ? 0 : mesh.LevelEnd[level - 1];
+        var end = Math.Min(mesh.LevelEnd[level], copied.Length);
+        var alpha = (byte)(255 - (int)(room.Fade * (255 - CUT_ALPHA)));
+        var tint = SpriteInstance.PackTint(255, 255, 255, alpha);
+        for (var i = start; i < end; i++)
+        {
+            var meta = mesh.Cell[i];
+            var edge = meta >> 10;
+            if (edge == 0)
+                continue;
+            var wx = x0 + (meta & Chunk.MASK);
+            var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
+            if (room.IsFrontWall(edge == 1 ? WallEdge.North : WallEdge.West, wx, wy, level))
+                copied[i].Tint = tint;
+        }
     }
 
     /// <summary>Forgets the meshes of chunks that are no longer loaded.</summary>
@@ -153,7 +190,10 @@ public sealed class ChunkMeshCache
         }
 
         if (mesh.Instances.Length < count || mesh.Instances.Length > count * 2 + 64)
+        {
             mesh.Instances = new SpriteInstance[count + count / 8 + 16];
+            mesh.Cell = new ushort[mesh.Instances.Length];
+        }
 
         var output = mesh.Instances;
         var written = 0;
@@ -172,11 +212,11 @@ public sealed class ChunkMeshCache
                         var wy = originY + ly;
                         var id = tiles[index];
                         if (id != TileRegistry.EMPTY)
-                            Emit(output, ref written, id, _regions[id], wx, wy, level);
+                            Emit(output, mesh.Cell, ref written, id, _regions[id], wx, wy, level, lx, ly, 0);
                         if (wallNorth is not null && wallNorth[index] != TileRegistry.EMPTY)
-                            Emit(output, ref written, wallNorth[index], _regions[wallNorth[index]], wx, wy, level);
+                            Emit(output, mesh.Cell, ref written, wallNorth[index], _regions[wallNorth[index]], wx, wy, level, lx, ly, 1);
                         if (wallWest is not null && wallWest[index] != TileRegistry.EMPTY)
-                            Emit(output, ref written, wallWest[index], _westRegions[wallWest[index]], wx, wy, level);
+                            Emit(output, mesh.Cell, ref written, wallWest[index], _westRegions[wallWest[index]], wx, wy, level, lx, ly, 2);
                     }
                 }
             }
@@ -188,8 +228,9 @@ public sealed class ChunkMeshCache
         mesh.Version = chunk.Version;
     }
 
-    private void Emit(SpriteInstance[] output, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level)
+    private void Emit(SpriteInstance[] output, ushort[] cells, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level, int lx, int ly, int edge)
     {
+        cells[written] = (ushort)(lx | ly << Chunk.SHIFT | edge << 10);
         var def = _tiles[id];
         var (sx, sy) = IsoProjection.ToScreen(wx, wy, level);
         output[written++] = new SpriteInstance

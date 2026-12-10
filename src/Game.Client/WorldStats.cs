@@ -14,6 +14,11 @@ internal sealed class WorldStats
     /// <summary>Highest level drawn: the player's level while under a roof, otherwise all.</summary>
     public int ViewLevel { get; set; }
 
+    /// <summary>Cells of the room the player stands in (0 outside), and how far its front walls have faded.</summary>
+    public int RoomCells { get; set; }
+
+    public float CutawayFade { get; set; }
+
     public int TicksThisFrame { get; set; }
 
     public bool Follow { get; set; }

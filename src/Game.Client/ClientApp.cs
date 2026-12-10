@@ -179,18 +179,21 @@ internal static class ClientApp
                 DriveEdits(options, world, worldStats, frames, camera);
                 streamer.Update(originX, originY, visibleWidth, visibleHeight);
                 meshes.ResetFrameStats();
-                var viewLevel = driver.ViewLevel(world);
+                var viewLevel = driver.UpdateVisibility(world, deltaSeconds);
+                var visibility = driver.Visibility;
+                worldStats.RoomCells = visibility.Inside ? visibility.CellCount : 0;
+                worldStats.CutawayFade = visibility.Fade;
                 worldStats.ViewLevel = viewLevel;
-                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, viewLevel, out total);
+                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, out total);
                 int entityTotal;
                 if (options.EntitySprites)
                 {
-                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, out entityTotal);
+                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, out entityTotal);
                 }
                 else
                 {
                     var modelInstances = renderer.Models!.Begin(renderer.FrameSlot);
-                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, out entityTotal);
+                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, out entityTotal);
                     renderer.Models.SetCount(modelCount);
                 }
 

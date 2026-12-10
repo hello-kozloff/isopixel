@@ -16,24 +16,48 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     private const int MAX_TICKS_PER_FRAME = 5;
     private const float FOLLOW_RATE = 12f;
     private const float PLAYER_CHEST_HEIGHT = 20f;
+    private const int REFLOOD_FRAMES = 15;
 
     private float _accumulator;
 
     /// <summary>How far between the last two ticks the frame is, 0..1.</summary>
     public float Alpha { get; private set; }
 
+    /// <summary>Room, cutaway fade and who-sees-whom around the player.</summary>
+    public Visibility Visibility { get; } = new();
+
+    private int _lastX = int.MinValue;
+    private int _lastY;
+    private int _lastLevel;
+    private int _framesSinceFlood;
+
     /// <summary>
-    /// Highest level to draw: while the player stands under a ceiling (inside a building) levels above theirs are hidden so
-    /// roofs and upper floors do not cover them; outside, everything is drawn. The proper per-room cutaway is M5.
+    /// Refreshes <see cref="Visibility"/> and returns the highest level to draw: while the player stands under a ceiling
+    /// (inside a building) levels above theirs are hidden so roofs and upper floors do not cover them; outside, everything is drawn.
+    /// The room is recomputed when the player changes cell or level, and every few frames to catch edits.
     /// </summary>
-    public int ViewLevel(WorldMap world)
+    public int UpdateVisibility(WorldMap world, float deltaSeconds)
     {
         var store = sim.Store;
         if (!input.Follow || !store.IsAlive(player))
+        {
+            Visibility.Disable();
+            _lastX = int.MinValue;
             return Chunk.LEVELS - 1;
+        }
+
         var i = player.Index;
+        var x = (int)MathF.Floor(store.X[i]);
+        var y = (int)MathF.Floor(store.Y[i]);
         var level = store.Level[i];
-        return world.HasCeiling((int)MathF.Floor(store.X[i]), (int)MathF.Floor(store.Y[i]), level) ? level : Chunk.LEVELS - 1;
+        if (x != _lastX || y != _lastY || level != _lastLevel || ++_framesSinceFlood >= REFLOOD_FRAMES)
+        {
+            Visibility.Update(world, x, y, level);
+            (_lastX, _lastY, _lastLevel, _framesSinceFlood) = (x, y, level, 0);
+        }
+
+        Visibility.Step(deltaSeconds);
+        return world.HasCeiling(x, y, level) ? level : Chunk.LEVELS - 1;
     }
 
     public void Advance(float deltaSeconds, IsoCamera camera)

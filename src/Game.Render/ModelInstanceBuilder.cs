@@ -1,6 +1,7 @@
 using Game.Core.Iso;
 using Game.Core.Models;
 using Game.Sim;
+using Game.World;
 
 namespace Game.Render;
 
@@ -42,7 +43,11 @@ public sealed class ModelInstanceBuilder
     /// <summary>Yaw of a facing index in radians.</summary>
     public static float YawOf(int facing) => _yaw[facing];
 
-    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total)
+    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total) =>
+        Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, null, out total);
+
+    /// <summary>As the other overload; entities the player cannot see (see <see cref="Visibility.CanSee"/>) are skipped.</summary>
+    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, out int total)
     {
         var s = _store;
         var count = 0;
@@ -55,7 +60,7 @@ public sealed class ModelInstanceBuilder
             var x = s.PrevX[i] + (s.X[i] - s.PrevX[i]) * alpha;
             var y = s.PrevY[i] + (s.Y[i] - s.PrevY[i]) * alpha;
             var level = s.Level[i];
-            if (level > maxLevel)
+            if (level > maxLevel || (visibility is not null && !visibility.CanSee((int)MathF.Floor(x), (int)MathF.Floor(y), level)))
                 continue;
             var (sx, sy) = IsoProjection.ToScreen(x, y, level + s.Lift[i]);
             if (sx + CULL_HALF_WIDTH < originX || sx - CULL_HALF_WIDTH > originX + visibleWidth || sy + 40f < originY || sy - CULL_HEIGHT > originY + visibleHeight)

@@ -1,5 +1,6 @@
 using Game.Core.Iso;
 using Game.Sim;
+using Game.World;
 
 namespace Game.Render;
 
@@ -29,7 +30,11 @@ public sealed class EntitySpriteBuilder
     }
 
     /// <summary>Writes visible entities; returns how many. <paramref name="total"/> counts the visible ones that wanted a slot.</summary>
-    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total)
+    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total) =>
+        Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, null, out total);
+
+    /// <summary>As the other overload; entities the player cannot see (see <see cref="Visibility.CanSee"/>) are skipped.</summary>
+    public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, out int total)
     {
         var s = _store;
         var count = 0;
@@ -42,7 +47,7 @@ public sealed class EntitySpriteBuilder
             var x = s.PrevX[i] + (s.X[i] - s.PrevX[i]) * alpha;
             var y = s.PrevY[i] + (s.Y[i] - s.PrevY[i]) * alpha;
             var level = s.Level[i];
-            if (level > maxLevel)
+            if (level > maxLevel || (visibility is not null && !visibility.CanSee((int)MathF.Floor(x), (int)MathF.Floor(y), level)))
                 continue;
             var (sx, sy) = IsoProjection.ToScreen(x, y, level + s.Lift[i]);
             var clip = s.Clip[i];
