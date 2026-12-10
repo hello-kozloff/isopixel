@@ -31,6 +31,7 @@ layout(push_constant) uniform Push {
     float holeOn;                 // 1 when the occlusion hole is active
     float holeRadius;             // hole radius, art pixels
     float holeMinAlpha;           // opacity in the clear core of the hole
+    float dimBelow;               // cells on a level below this are lit x0.85 (player upstairs); 0 dims nothing
 } pc;
 
 layout(location = 0) out vec3 vUv;
@@ -71,5 +72,9 @@ void main() {
         vLight = min(sun * (sky + (1.0 - sky) * 0.35) + lamp + vec3(pc.ambR, pc.ambG, pc.ambB), vec3(1.0));
     } else {
         vLight = vec3(1.0);
+    }
+    // Levels below the player's are darker while the player is upstairs (Project Zomboid: light x0.85).
+    if ((s.cell >> 31) != 0u && float((s.cell >> 24) & 15u) < pc.dimBelow) {
+        vLight *= 0.85;
     }
 }

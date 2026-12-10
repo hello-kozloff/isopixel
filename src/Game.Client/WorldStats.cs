@@ -12,6 +12,11 @@ internal sealed class WorldStats
     /// <summary>Time of each structure map relabel (buildings and rooms around the player).</summary>
     public RollingSamples RelabelMs { get; } = new(128);
 
+    /// <summary>Time of the chunk mesh collect (level cut, cutaway patch) and of the visibility update per frame.</summary>
+    public RollingSamples CollectMs { get; } = new(240);
+
+    public RollingSamples VisibilityMs { get; } = new(240);
+
     public int Entities { get; set; }
 
     /// <summary>Highest level drawn: the player's level while under a roof, otherwise all.</summary>
@@ -19,6 +24,9 @@ internal sealed class WorldStats
 
     /// <summary>Cells of the room the player stands in (0 outside).</summary>
     public int RoomCells { get; set; }
+
+    /// <summary>Buildings collapsed in front of the player (own building not counted).</summary>
+    public int Collapsed { get; set; }
 
     /// <summary>Wall edges below full height (cut or moving).</summary>
     public int CutEdges { get; set; }

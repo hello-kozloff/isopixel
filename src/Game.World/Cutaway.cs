@@ -127,6 +127,27 @@ public sealed class Cutaway
         }
     }
 
+    /// <summary>
+    /// Adds every wall edge on <see cref="Level"/> that belongs to <paramref name="building"/> (see <see cref="StructureMap.EdgeOwner"/>):
+    /// a collapsed building drops all its walls on the player's level to stubs. Call after <see cref="Update"/>.
+    /// </summary>
+    public void AddBuilding(WorldMap world, StructureMap structure, int building)
+    {
+        if (building == 0)
+            return;
+        ref readonly var b = ref structure[building];
+        for (var y = b.MinY; y <= b.MaxY + 1; y++)
+        {
+            for (var x = b.MinX; x <= b.MaxX + 1; x++)
+            {
+                if (world.GetWall(x, y, Level, WallEdge.North) != TileRegistry.EMPTY && structure.EdgeOwner(WallEdge.North, x, y) == building)
+                    Target(x, y, WallEdge.North);
+                if (world.GetWall(x, y, Level, WallEdge.West) != TileRegistry.EMPTY && structure.EdgeOwner(WallEdge.West, x, y) == building)
+                    Target(x, y, WallEdge.West);
+            }
+        }
+    }
+
     /// <summary>Moves every active edge toward its target (stub or full) at a speed that takes <paramref name="seconds"/> for the whole way.</summary>
     public void Step(float deltaSeconds, float seconds)
     {
@@ -214,6 +235,11 @@ public sealed class Cutaway
         var wall = world.GetWall(x, y, level, edge);
         if (wall == TileRegistry.EMPTY || _tiles[wall].Post != post)
             return;
+        Target(x, y, edge);
+    }
+
+    private void Target(int x, int y, WallEdge edge)
+    {
         var slot = Slot(x, y, (byte)edge);
         if (_target[slot] != 0 || _targetCount == MAX_EDGES)
             return;

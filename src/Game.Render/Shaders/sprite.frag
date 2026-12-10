@@ -23,6 +23,7 @@ layout(push_constant) uniform Push {
     float holeOn;
     float holeRadius;
     float holeMinAlpha;
+    float dimBelow;
 } pc;
 
 layout(location = 0) out vec4 outColor;

@@ -18,9 +18,17 @@ public sealed class ChunkMeshCache
         public int LightStamp;
         public readonly int[] LevelEnd = new int[Chunk.LEVELS];
 
+        /// <summary>First instance of each row (level * SIZE + local y); the last entry is the count. Instances are emitted level by level, row by row.</summary>
+        public readonly int[] RowStart = new int[ROWS + 1];
+
+        /// <summary>Screen box of each row's instances, art pixels: min x, min y, max x, max y (empty rows: min &gt; max).</summary>
+        public readonly float[] RowBox = new float[ROWS * 4];
+
         /// <summary>Per instance: local x | local y &lt;&lt; 5 | edge &lt;&lt; 10 (0 cell, 1 north wall, 2 west wall, 3 corner post on a north edge), so the cutaway can find walls.</summary>
         public ushort[] Cell = [];
     }
+
+    private const int ROWS = Chunk.LEVELS * Chunk.SIZE;
 
     private readonly TileRegistry _tiles;
     private readonly SpriteRegion[] _regions;
@@ -30,6 +38,13 @@ public sealed class ChunkMeshCache
     private readonly LightField _light;
     private readonly uint[] _lamp = new uint[Chunk.VOLUME];
     private readonly int[] _top = new int[Chunk.AREA];
+
+    // Viewport of the current Collect, art pixels: instances outside it are not copied.
+    private float _viewMinX;
+    private float _viewMinY;
+    private float _viewMaxX;
+    private float _viewMaxY;
+    private int _total;
 
     /// <param name="tiles">Tile definitions (sprite offset and layer).</param>
     /// <param name="regions">Atlas region per tile id; index 0 is unused. Length must be Count + 1.</param>
@@ -80,54 +95,203 @@ public sealed class ChunkMeshCache
     {
         var written = 0;
         var hidden = 0;
-        total = 0;
+        SetView(originX, originY, visibleWidth, visibleHeight);
+        var top = Math.Clamp(maxLevel, 0, Chunk.LEVELS - 1);
         foreach (var chunk in world.Chunks)
         {
             if (chunk.HighestLevel < 0 || !Touches(chunk, originX, originY, visibleWidth, visibleHeight))
                 continue;
 
             var mesh = GetMesh(world, chunk);
-            var visible = mesh.LevelEnd[Math.Clamp(maxLevel, 0, Chunk.LEVELS - 1)];
-            total += visible;
-            hidden += mesh.Count - visible;
-            var room = output.Length - written;
-            var take = Math.Min(room, visible);
-            if (take > 0)
+            hidden += mesh.Count - mesh.LevelEnd[top];
+            if (cutaway is { ActiveCount: > 0 } && cutaway.Level <= top && TouchesCut(chunk, cutaway))
             {
-                mesh.Instances.AsSpan(0, take).CopyTo(output.Slice(written, take));
-                if (cutaway is { ActiveCount: > 0 } && cutaway.Level <= maxLevel)
-                    ApplyCutaway(chunk, mesh, cutaway, output.Slice(written, take));
-                written += take;
+                CopyRows(mesh, 0, cutaway.Level * Chunk.SIZE, output, ref written);
+                CopyCut(chunk, mesh, cutaway, output, ref written);
+                CopyRows(mesh, (cutaway.Level + 1) * Chunk.SIZE, (top + 1) * Chunk.SIZE, output, ref written);
+            }
+            else
+            {
+                CopyRows(mesh, 0, (top + 1) * Chunk.SIZE, output, ref written);
             }
         }
 
         LastHidden = hidden;
+        total = _total;
         return written;
     }
 
-    private static void ApplyCutaway(Chunk chunk, Mesh mesh, Cutaway cutaway, Span<SpriteInstance> copied)
+    /// <summary>
+    /// Per-building level cut (M7.5): levels up to <see cref="ViewCut.Level"/> are copied whole (the player's level patched by the
+    /// cutaway; lower levels are darkened by the shader, see <see cref="SceneView.DimBelow"/>); higher levels are copied per instance, leaving out or fading the
+    /// tiles and walls of buildings the view cut hides (walls by <see cref="StructureMap.EdgeOwner"/>, so south and east walls and
+    /// posts go with their house). Without an enabled view cut everything is drawn. Rows of a chunk whose screen box misses the
+    /// viewport are skipped; the output (mapped GPU memory) is written strictly in order, patched instances changed on the way.
+    /// </summary>
+    public int Collect(WorldMap world, Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, ViewCut? view, Cutaway? cutaway, out int total)
+    {
+        if (view is not { Enabled: true, Structure: { } structure })
+            return Collect(world, output, originX, originY, visibleWidth, visibleHeight, Chunk.LEVELS - 1, cutaway, out total);
+
+        var written = 0;
+        var hidden = 0;
+        SetView(originX, originY, visibleWidth, visibleHeight);
+        var level = Math.Clamp(view.Level, 0, Chunk.LEVELS - 1);
+        foreach (var chunk in world.Chunks)
+        {
+            if (chunk.HighestLevel < 0 || !Touches(chunk, originX, originY, visibleWidth, visibleHeight))
+                continue;
+
+            var mesh = GetMesh(world, chunk);
+            if (level > 0)
+                CopyRows(mesh, 0, level * Chunk.SIZE, output, ref written);
+            if (cutaway is { ActiveCount: > 0 } && cutaway.Level == level && TouchesCut(chunk, cutaway))
+                CopyCut(chunk, mesh, cutaway, output, ref written);
+            else
+                CopyRows(mesh, level * Chunk.SIZE, (level + 1) * Chunk.SIZE, output, ref written);
+
+            var levelEnd = mesh.LevelEnd[level];
+            if (mesh.Count == levelEnd)
+                continue;
+            var x0 = chunk.Coord.X * Chunk.SIZE;
+            var y0 = chunk.Coord.Y * Chunk.SIZE;
+            if (!view.AnyHidden || view.HiddenMaxX < x0 || view.HiddenMinX >= x0 + Chunk.SIZE || view.HiddenMaxY < y0 || view.HiddenMinY >= y0 + Chunk.SIZE)
+            {
+                CopyRows(mesh, (level + 1) * Chunk.SIZE, ROWS, output, ref written);
+                continue;
+            }
+
+            for (var row = (level + 1) * Chunk.SIZE; row < ROWS; row++)
+            {
+                if (!RowVisible(mesh, row))
+                    continue;
+                var end = mesh.RowStart[row + 1];
+                var run = mesh.RowStart[row];
+                for (var i = run; i < end; i++)
+                {
+                    var meta = mesh.Cell[i];
+                    var edge = meta >> 10;
+                    var wx = x0 + (meta & Chunk.MASK);
+                    var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
+                    var building = edge == 0 ? structure.BuildingAt(wx, wy) : structure.EdgeOwner(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
+                    var alpha = view.UpperAlpha(building);
+                    if (alpha >= 1f)
+                        continue;
+                    Flush(mesh.Instances, run, i, output, ref written);
+                    run = i + 1;
+                    if (alpha <= 0f)
+                    {
+                        hidden++;
+                        continue;
+                    }
+
+                    var s = mesh.Instances[i];
+                    s.Tint = SpriteInstance.PackTint(255, 255, 255, (byte)(alpha * 255f));
+                    Put(s, output, ref written);
+                }
+
+                Flush(mesh.Instances, run, end, output, ref written);
+            }
+        }
+
+        LastHidden = hidden;
+        total = _total;
+        return written;
+    }
+
+    private void SetView(float originX, float originY, float visibleWidth, float visibleHeight)
+    {
+        (_viewMinX, _viewMinY, _viewMaxX, _viewMaxY) = (originX, originY, originX + visibleWidth, originY + visibleHeight);
+        _total = 0;
+    }
+
+    private bool RowVisible(Mesh mesh, int row)
+    {
+        var b = row * 4;
+        return mesh.RowBox[b + 2] >= _viewMinX && mesh.RowBox[b] <= _viewMaxX && mesh.RowBox[b + 3] >= _viewMinY && mesh.RowBox[b + 1] <= _viewMaxY;
+    }
+
+    /// <summary>Copies the rows [rowFrom, rowTo) whose screen box meets the viewport, merging neighbours into one block copy.</summary>
+    private void CopyRows(Mesh mesh, int rowFrom, int rowTo, Span<SpriteInstance> output, ref int written)
+    {
+        var run = -1;
+        for (var row = rowFrom; row < rowTo; row++)
+        {
+            if (RowVisible(mesh, row))
+            {
+                if (run < 0)
+                    run = mesh.RowStart[row];
+                continue;
+            }
+
+            if (run >= 0)
+            {
+                Flush(mesh.Instances, run, mesh.RowStart[row], output, ref written);
+                run = -1;
+            }
+        }
+
+        if (run >= 0)
+            Flush(mesh.Instances, run, mesh.RowStart[rowTo], output, ref written);
+    }
+
+    private void Flush(SpriteInstance[] instances, int from, int to, Span<SpriteInstance> output, ref int written)
+    {
+        if (to <= from)
+            return;
+        _total += to - from;
+        var take = Math.Min(output.Length - written, to - from);
+        if (take <= 0)
+            return;
+        instances.AsSpan(from, take).CopyTo(output.Slice(written, take));
+        written += take;
+    }
+
+    private void Put(in SpriteInstance s, Span<SpriteInstance> output, ref int written)
+    {
+        _total++;
+        if (written < output.Length)
+            output[written++] = s;
+    }
+
+    private static bool TouchesCut(Chunk chunk, Cutaway cutaway)
     {
         var x0 = chunk.Coord.X * Chunk.SIZE;
         var y0 = chunk.Coord.Y * Chunk.SIZE;
-        if (cutaway.MaxX < x0 || cutaway.MinX >= x0 + Chunk.SIZE || cutaway.MaxY < y0 || cutaway.MinY >= y0 + Chunk.SIZE)
-            return;
+        return !(cutaway.MaxX < x0 || cutaway.MinX >= x0 + Chunk.SIZE || cutaway.MaxY < y0 || cutaway.MinY >= y0 + Chunk.SIZE);
+    }
 
-        var level = cutaway.Level;
-        var start = level == 0 ? 0 : mesh.LevelEnd[level - 1];
-        var end = Math.Min(mesh.LevelEnd[level], copied.Length);
-        for (var i = start; i < end; i++)
+    /// <summary>Copies the visible rows of the cutaway's level, writing the current stub into the walls the cutaway holds below full height.</summary>
+    private void CopyCut(Chunk chunk, Mesh mesh, Cutaway cutaway, Span<SpriteInstance> output, ref int written)
+    {
+        var x0 = chunk.Coord.X * Chunk.SIZE;
+        var y0 = chunk.Coord.Y * Chunk.SIZE;
+        for (var row = cutaway.Level * Chunk.SIZE; row < (cutaway.Level + 1) * Chunk.SIZE; row++)
         {
-            var meta = mesh.Cell[i];
-            var edge = meta >> 10;
-            if (edge == 0)
+            if (!RowVisible(mesh, row))
                 continue;
-            var wx = x0 + (meta & Chunk.MASK);
-            var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
-            var height = cutaway.HeightAt(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
-            if (height >= Cutaway.FULL)
-                continue;
-            var axis = edge switch { 1 => SpriteInstance.AXIS_NORTH, 2 => SpriteInstance.AXIS_WEST, _ => SpriteInstance.AXIS_POST };
-            copied[i].Cut = SpriteInstance.PackCut((uint)MathF.Round(height), axis, rim: true);
+            var end = mesh.RowStart[row + 1];
+            var run = mesh.RowStart[row];
+            for (var i = run; i < end; i++)
+            {
+                var meta = mesh.Cell[i];
+                var edge = meta >> 10;
+                if (edge == 0)
+                    continue;
+                var wx = x0 + (meta & Chunk.MASK);
+                var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
+                var height = cutaway.HeightAt(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
+                if (height >= Cutaway.FULL)
+                    continue;
+                Flush(mesh.Instances, run, i, output, ref written);
+                run = i + 1;
+                var axis = edge switch { 1 => SpriteInstance.AXIS_NORTH, 2 => SpriteInstance.AXIS_WEST, _ => SpriteInstance.AXIS_POST };
+                var s = mesh.Instances[i];
+                s.Cut = SpriteInstance.PackCut((uint)MathF.Round(height), axis, rim: true);
+                Put(s, output, ref written);
+            }
+
+            Flush(mesh.Instances, run, end, output, ref written);
         }
     }
 
@@ -225,10 +389,16 @@ public sealed class ChunkMeshCache
         var originY = chunk.Coord.Y * Chunk.SIZE;
         for (var level = 0; level < Chunk.LEVELS; level++)
         {
-            if (level <= chunk.HighestLevel)
+            if (level > chunk.HighestLevel)
+            {
+                for (var ly = 0; ly < Chunk.SIZE; ly++)
+                    EndRow(mesh, level * Chunk.SIZE + ly, written, written);
+            }
+            else
             {
                 for (var ly = 0; ly < Chunk.SIZE; ly++)
                 {
+                    var rowStart = written;
                     for (var lx = 0; lx < Chunk.SIZE; lx++)
                     {
                         var index = Chunk.Index(lx, ly, level);
@@ -244,14 +414,34 @@ public sealed class ChunkMeshCache
                         if (wallWest is not null && wallWest[index] != TileRegistry.EMPTY)
                             Emit(output, mesh.Cell, ref written, wallWest[index], _westRegions[wallWest[index]], wx, wy, level, lx, ly, 2, flags);
                     }
+
+                    EndRow(mesh, level * Chunk.SIZE + ly, rowStart, written);
                 }
             }
 
             mesh.LevelEnd[level] = written;
         }
 
+        mesh.RowStart[ROWS] = written;
         mesh.Count = written;
         mesh.Version = chunk.Version;
+    }
+
+    private static void EndRow(Mesh mesh, int row, int from, int to)
+    {
+        mesh.RowStart[row] = from;
+        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+        for (var i = from; i < to; i++)
+        {
+            ref readonly var s = ref mesh.Instances[i];
+            minX = MathF.Min(minX, s.X);
+            minY = MathF.Min(minY, s.Y);
+            maxX = MathF.Max(maxX, s.X + s.Width);
+            maxY = MathF.Max(maxY, s.Y + s.Height);
+        }
+
+        var b = row * 4;
+        (mesh.RowBox[b], mesh.RowBox[b + 1], mesh.RowBox[b + 2], mesh.RowBox[b + 3]) = (minX, minY, maxX, maxY);
     }
 
     private void Emit(SpriteInstance[] output, ushort[] cells, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level, int lx, int ly, int edge, uint flags)

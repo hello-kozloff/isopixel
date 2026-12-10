@@ -1,0 +1,232 @@
+namespace Game.World;
+
+/// <summary>
+/// Which levels are drawn, per building (M7.5, Project Zomboid B38+): levels above the player's level L are hidden only for the
+/// player's own building and for buildings that collapse because they would cover the player or the room around them. A point
+/// of interest (x, y) on L is covered by a building when one of its columns reaching level L+k lies at (x+3k-j, y+3k-j) for
+/// j = 0..2, or one cell to either side on screen (a level up is three cells down the screen diagonal). Points of interest are the
+/// player's cell and, inside, the cells of the player's room within 5 cells. A collapsed building has its walls on L cut to stubs
+/// (see <see cref="Cutaway.AddBuilding"/>) and its upper levels fade out; it stays collapsed for <see cref="HOLD_SECONDS"/>
+/// after it stops covering, so walking back and forth does not flicker. State follows buildings across relabels by their
+/// bounds. Pure CPU, deterministic, no allocation after construction.
+/// </summary>
+public sealed class ViewCut
+{
+    public const float HOLD_SECONDS = 0.3f;
+    public const int ROOM_RADIUS = 5;
+
+    private const int SLOTS = StructureMap.MAX_BUILDINGS + 1;
+
+    private readonly float[] _alpha = new float[SLOTS];
+    private readonly float[] _hold = new float[SLOTS];
+    private readonly byte[] _covering = new byte[SLOTS];
+    private readonly byte[] _hidden = new byte[SLOTS];
+    private readonly int[] _keyX = new int[SLOTS];
+    private readonly int[] _keyY = new int[SLOTS];
+    private readonly float[] _oldAlpha = new float[SLOTS];
+    private readonly float[] _oldHold = new float[SLOTS];
+    private readonly byte[] _oldHidden = new byte[SLOTS];
+    private readonly int[] _oldKeyX = new int[SLOTS];
+    private readonly int[] _oldKeyY = new int[SLOTS];
+    private StructureMap? _structure;
+    private long _relabels = -1;
+    private int _count;
+
+    public ViewCut() => Array.Fill(_alpha, 1f);
+
+    /// <summary>False with no player to look through (free camera): everything is drawn.</summary>
+    public bool Enabled { get; private set; }
+
+    /// <summary>The player's level: levels up to it are always drawn.</summary>
+    public int Level { get; private set; }
+
+    /// <summary>The building the player stands in (0: outside).</summary>
+    public int Own { get; private set; }
+
+    /// <summary>Buildings collapsed now (own one not counted).</summary>
+    public int CollapsedCount { get; private set; }
+
+    /// <summary>Whether any building has hidden or fading levels.</summary>
+    public bool AnyHidden { get; private set; }
+
+    public StructureMap? Structure => _structure;
+
+    /// <summary>Inclusive cell bounds (plus one on the south-east, where a house's south and east walls stand) of the buildings with hidden or fading levels.</summary>
+    public int HiddenMinX { get; private set; }
+
+    public int HiddenMinY { get; private set; }
+
+    public int HiddenMaxX { get; private set; }
+
+    public int HiddenMaxY { get; private set; }
+
+    public void Disable()
+    {
+        Enabled = false;
+        AnyHidden = false;
+    }
+
+    /// <summary>
+    /// Finds the buildings that cover the points of interest of a player in (x, y) on <paramref name="level"/>. <paramref name="structure"/>
+    /// must be labelled on this level. Returns true when the set of collapsed buildings changed (the cutaway targets must be refreshed).
+    /// </summary>
+    public bool Update(StructureMap structure, int x, int y, int level)
+    {
+        Enabled = true;
+        Remap(structure);
+        Level = level;
+        Array.Clear(_covering, 0, _count + 1);
+        var room = structure.Level == level ? structure.RoomAt(x, y) : 0;
+        Own = room != 0 ? structure.RoomBuilding(room) : 0;
+        Cover(structure, x, y, level);
+        if (room != 0)
+        {
+            for (var cy = y - ROOM_RADIUS; cy <= y + ROOM_RADIUS; cy++)
+            {
+                for (var cx = x - ROOM_RADIUS; cx <= x + ROOM_RADIUS; cx++)
+                {
+                    var dx = cx - x;
+                    var dy = cy - y;
+                    if (dx * dx + dy * dy <= ROOM_RADIUS * ROOM_RADIUS && structure.RoomAt(cx, cy) == room)
+                        Cover(structure, cx, cy, level);
+                }
+            }
+        }
+
+        if (Own != 0)
+            _covering[Own] = 1;
+        return Settle(0f);
+    }
+
+    /// <summary>Advances the hold timers and the upper-level fades. Returns true when the set of collapsed buildings changed.</summary>
+    public bool Step(float deltaSeconds, float fadeSeconds)
+    {
+        if (!Enabled)
+            return false;
+        var changed = Settle(deltaSeconds);
+        var step = fadeSeconds <= 0f ? 1f : deltaSeconds / fadeSeconds;
+        var any = false;
+        int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+        for (var b = 1; b <= _count; b++)
+        {
+            var target = _hidden[b] != 0 ? 0f : 1f;
+            var a = _alpha[b];
+            a = a < target ? MathF.Min(target, a + step) : MathF.Max(target, a - step);
+            _alpha[b] = a;
+            if (a >= 1f || _structure is null)
+                continue;
+            any = true;
+            ref readonly var building = ref _structure[b];
+            minX = Math.Min(minX, building.MinX);
+            minY = Math.Min(minY, building.MinY);
+            maxX = Math.Max(maxX, building.MaxX + 1);
+            maxY = Math.Max(maxY, building.MaxY + 1);
+        }
+
+        AnyHidden = any;
+        (HiddenMinX, HiddenMinY, HiddenMaxX, HiddenMaxY) = any ? (minX, minY, maxX, maxY) : (1, 1, 0, 0);
+        return changed;
+    }
+
+    /// <summary>Whether building <paramref name="building"/> is collapsed (or is the player's own building).</summary>
+    public bool IsCollapsed(int building) => Enabled && (uint)building <= (uint)_count && building != 0 && _hidden[building] != 0;
+
+    /// <summary>How opaque the levels above <see cref="Level"/> of a building are, 0..1 (1 for building 0 and when disabled).</summary>
+    public float UpperAlpha(int building) => Enabled && (uint)building <= (uint)_count ? (building == 0 ? 1f : _alpha[building]) : 1f;
+
+    /// <summary>Whether something on (x, y, level) is drawn: levels up to the player's always, higher ones unless their building is (mostly) faded out.</summary>
+    public bool IsDrawn(int x, int y, int level)
+    {
+        if (!Enabled || level <= Level || _structure is null)
+            return true;
+        return UpperAlpha(_structure.BuildingAt(x, y)) >= 0.5f;
+    }
+
+    private void Cover(StructureMap structure, int x, int y, int level)
+    {
+        for (var k = 1; level + k < Chunk.LEVELS; k++)
+        {
+            for (var j = 0; j <= 2; j++)
+            {
+                var cx = x + 3 * k - j;
+                var cy = y + 3 * k - j;
+                Mark(structure, cx, cy, level + k);
+                Mark(structure, cx + 1, cy - 1, level + k);
+                Mark(structure, cx - 1, cy + 1, level + k);
+            }
+        }
+    }
+
+    private void Mark(StructureMap structure, int x, int y, int needLevel)
+    {
+        var b = structure.BuildingAt(x, y);
+        if (b != 0 && structure.TopAt(x, y) >= needLevel)
+            _covering[b] = 1;
+    }
+
+    /// <summary>Covering buildings collapse at once; the others after their hold runs out. True when the hidden set changed.</summary>
+    private bool Settle(float deltaSeconds)
+    {
+        var changed = false;
+        var collapsed = 0;
+        for (var b = 1; b <= _count; b++)
+        {
+            if (_covering[b] != 0)
+            {
+                _hold[b] = HOLD_SECONDS;
+            }
+            else if (_hold[b] > 0f)
+            {
+                _hold[b] = MathF.Max(0f, _hold[b] - deltaSeconds);
+            }
+
+            var hidden = (byte)(_covering[b] != 0 || _hold[b] > 0f ? 1 : 0);
+            if (hidden != _hidden[b])
+            {
+                _hidden[b] = hidden;
+                changed = true;
+            }
+
+            if (hidden != 0 && b != Own)
+                collapsed++;
+        }
+
+        CollapsedCount = collapsed;
+        return changed;
+    }
+
+    /// <summary>After a relabel, carries each building's state over to its new id (matched by its bounds' corner).</summary>
+    private void Remap(StructureMap structure)
+    {
+        if (ReferenceEquals(structure, _structure) && structure.Relabels == _relabels)
+            return;
+        var oldCount = _count;
+        Array.Copy(_alpha, _oldAlpha, oldCount + 1);
+        Array.Copy(_hold, _oldHold, oldCount + 1);
+        Array.Copy(_hidden, _oldHidden, oldCount + 1);
+        Array.Copy(_keyX, _oldKeyX, oldCount + 1);
+        Array.Copy(_keyY, _oldKeyY, oldCount + 1);
+        _structure = structure;
+        _relabels = structure.Relabels;
+        _count = structure.BuildingCount;
+        for (var b = 1; b <= _count; b++)
+        {
+            ref readonly var building = ref structure[b];
+            _keyX[b] = building.MinX;
+            _keyY[b] = building.MinY;
+            _alpha[b] = 1f;
+            _hold[b] = 0f;
+            _hidden[b] = 0;
+            for (var o = 1; o <= oldCount; o++)
+            {
+                if (_oldKeyX[o] == building.MinX && _oldKeyY[o] == building.MinY)
+                {
+                    _alpha[b] = _oldAlpha[o];
+                    _hold[b] = _oldHold[o];
+                    _hidden[b] = _oldHidden[o];
+                    break;
+                }
+            }
+        }
+    }
+}

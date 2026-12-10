@@ -20,6 +20,9 @@ public sealed class Visibility
     /// <summary>True while the player stands in a room (same as <see cref="Inside"/>).</summary>
     public bool HasRoom => _inside;
 
+    /// <summary>Per-building level cut: entities on levels it hides are not visible either (null: no level cut).</summary>
+    public ViewCut? View { get; set; }
+
     /// <summary>False when there is no player to look through (free camera): everything is visible.</summary>
     public bool Enabled { get; private set; }
 
@@ -95,6 +98,8 @@ public sealed class Visibility
     {
         if (!Enabled || _world is null)
             return true;
+        if (View is not null && !View.IsDrawn(x, y, level))
+            return false;
         if (!_world.HasCeiling(x, y, level))
             return true;
         return _inside && level == Level && Contains(x, y);

@@ -37,24 +37,30 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     private int _lastLevel;
     private int _lastFacing = -1;
     private bool _lastCutaway;
+    private bool _lastLevelCut;
+
+    /// <summary>Levels hidden per building, and the buildings that collapse in front of the player.</summary>
+    public ViewCut View { get; } = new();
 
     /// <summary>
-    /// Refreshes <see cref="Visibility"/> and returns the highest level to draw: while the player stands under a ceiling
-    /// (inside a building) levels above theirs are hidden so roofs and upper floors do not cover them; outside, everything is drawn.
-    /// The structure map relabels when the player changes chunk or level or a chunk around them changes; the room is taken again
-    /// whenever the player changes cell or the map relabels.
+    /// Refreshes the structure map, <see cref="Visibility"/>, <see cref="View"/> and <see cref="Cutaway"/>, and returns the view cut
+    /// to draw with (disabled without a followed player or with the level cut switched off: everything is drawn). The structure
+    /// map relabels when the player changes chunk or level or a chunk around them changes; room, collapse and cut edges are
+    /// picked again when the player changes cell or facing, the map relabels, or a collapse starts or ends. The view level is
+    /// the whole <c>Level</c>: on stairs the next floor appears on arrival.
     /// </summary>
-    public int UpdateVisibility(WorldMap world, float deltaSeconds)
+    public ViewCut UpdateVisibility(WorldMap world, float deltaSeconds)
     {
         var store = sim.Store;
         if (!input.Follow || !store.IsAlive(player))
         {
             Visibility.Disable();
+            View.Disable();
             Cutaway.Clear();
             Cutaway.StubHeight = tuning.CutawayStub;
             Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
             _lastX = int.MinValue;
-            return Chunk.LEVELS - 1;
+            return View;
         }
 
         var i = player.Index;
@@ -66,19 +72,40 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         if (relabelled)
             stats.RelabelMs.Add((float)Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         var facing = store.Facing[i];
-        if (relabelled || x != _lastX || y != _lastY || level != _lastLevel || facing != _lastFacing || tuning.Cutaway != _lastCutaway)
+        var refresh = false;
+        if (relabelled || x != _lastX || y != _lastY || level != _lastLevel || facing != _lastFacing || tuning.Cutaway != _lastCutaway || tuning.LevelCut != _lastLevelCut)
         {
             Visibility.Update(world, Structure, x, y, level);
-            if (tuning.Cutaway)
-                Cutaway.Update(world, Structure, x, y, level, Facing8.Dx(facing), Facing8.Dy(facing));
+            if (tuning.LevelCut)
+                View.Update(Structure, x, y, level);
             else
+                View.Disable();
+            (_lastX, _lastY, _lastLevel, _lastFacing, _lastCutaway, _lastLevelCut) = (x, y, level, facing, tuning.Cutaway, tuning.LevelCut);
+            refresh = true;
+        }
+
+        refresh |= View.Step(deltaSeconds, tuning.CutawaySeconds);
+        if (refresh)
+        {
+            if (tuning.Cutaway)
+            {
+                Cutaway.Update(world, Structure, x, y, level, Facing8.Dx(facing), Facing8.Dy(facing));
+                for (var b = 1; b <= Structure.BuildingCount; b++)
+                {
+                    if (b != View.Own && View.IsCollapsed(b))
+                        Cutaway.AddBuilding(world, Structure, b);
+                }
+            }
+            else
+            {
                 Cutaway.Clear();
-            (_lastX, _lastY, _lastLevel, _lastFacing, _lastCutaway) = (x, y, level, facing, tuning.Cutaway);
+            }
         }
 
         Cutaway.StubHeight = tuning.CutawayStub;
         Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
-        return tuning.LevelCut && world.HasCeiling(x, y, level) ? level : Chunk.LEVELS - 1;
+        Visibility.View = View.Enabled ? View : null;
+        return View;
     }
 
     /// <summary>The player's screen spot for the occlusion hole; null without a followed player (free camera) or when switched off with O.</summary>

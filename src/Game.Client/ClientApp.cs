@@ -222,12 +222,18 @@ internal static class ClientApp
                 DriveEdits(options, world, worldStats, frames, camera);
                 streamer.Update(originX, originY, visibleWidth, visibleHeight);
                 meshes.ResetFrameStats();
-                var viewLevel = driver.UpdateVisibility(world, deltaSeconds);
+                var visibilityStart = Stopwatch.GetTimestamp();
+                var viewCut = driver.UpdateVisibility(world, deltaSeconds);
+                worldStats.VisibilityMs.Add((float)Stopwatch.GetElapsedTime(visibilityStart).TotalMilliseconds);
+                const int viewLevel = Chunk.LEVELS - 1; // entities and items are cut per building through Visibility.View
                 var visibility = driver.Visibility;
                 worldStats.RoomCells = visibility.Inside ? visibility.CellCount : 0;
                 worldStats.CutEdges = driver.Cutaway.ActiveCount;
-                worldStats.ViewLevel = viewLevel;
-                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, viewLevel, driver.Cutaway, out total);
+                worldStats.ViewLevel = viewCut.Enabled ? viewCut.Level : Chunk.LEVELS - 1;
+                worldStats.Collapsed = viewCut.Enabled ? viewCut.CollapsedCount : 0;
+                var collectStart = Stopwatch.GetTimestamp();
+                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, viewCut, driver.Cutaway, out total);
+                worldStats.CollectMs.Add((float)Stopwatch.GetElapsedTime(collectStart).TotalMilliseconds);
                 int entityTotal;
                 if (options.EntitySprites)
                 {
@@ -245,7 +251,7 @@ internal static class ClientApp
                 entityTotal += itemTotal;
                 total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
-                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light, Occluder = driver.Occluder() };
+                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light, Occluder = driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0 };
                 worldStats.LoadedChunks = world.ChunkCount;
                 worldStats.MeshCount = meshes.MeshCount;
                 if (frames % 30 == 0)
@@ -257,7 +263,7 @@ internal static class ClientApp
                 {
                     renderer.RequestCapture();
                     auditSprites = instances[..Math.Min(written, instances.Length)].ToArray();
-                    auditLine = Audit(auditSprites, masks, personMask, sim, player, visibility, view.Occluder, meshes.LastHidden, options.Scenario ?? "-");
+                    auditLine = Audit(auditSprites, masks, personMask, sim, player, visibility, view.Occluder, meshes.LastHidden, viewCut, options.Scenario ?? "-");
                 }
             }
 
@@ -309,7 +315,7 @@ internal static class ClientApp
     /// Occlusion metrics of a captured frame (see <see cref="OcclusionAudit"/>): the player's visible share with and without the hole,
     /// the average of probe people standing around the player (0 for a probe the visibility rules would not draw), cut and hidden sprites.
     /// </summary>
-    private static string Audit(SpriteInstance[] sprites, SpriteMasks masks, SpriteMask person, EntitySimulation sim, EntityId player, Visibility visibility, PlayerOccluder? hole, int hidden, string name)
+    private static string Audit(SpriteInstance[] sprites, SpriteMasks masks, SpriteMask person, EntitySimulation sim, EntityId player, Visibility visibility, PlayerOccluder? hole, int hidden, ViewCut viewCut, string name)
     {
         var store = sim.Store;
         if (!store.IsAlive(player))
@@ -337,8 +343,17 @@ internal static class ClientApp
             }
         }
 
+        // Sprites drawn above the player's level (walls and tiles carry their cell): roofs and upper floors of other buildings.
+        var upper = 0;
+        foreach (ref readonly var s in sprites.AsSpan())
+        {
+            if (s.Cell >> 31 != 0 && (int)((s.Cell >> 24) & 15) > level)
+                upper++;
+        }
+
+        var collapsed = viewCut.Enabled ? viewCut.CollapsedCount : 0;
         var c = CultureInfo.InvariantCulture;
-        return string.Create(c, $"audit scenario={name} player={withHole:F3} player_nohole={withoutHole:F3} probes={(probes == 0 ? 1f : probeSum / probes):F3} probe_count={probes} cut={OcclusionAudit.CountCut(sprites)} hidden={hidden} sprites={sprites.Length}");
+        return string.Create(c, $"audit scenario={name} player={withHole:F3} player_nohole={withoutHole:F3} probes={(probes == 0 ? 1f : probeSum / probes):F3} probe_count={probes} cut={OcclusionAudit.CountCut(sprites)} hidden={hidden} upper={upper} collapsed={collapsed} sprites={sprites.Length}");
     }
 
     private static SpriteAtlas LoadTestAtlas(TextureArray texture, SpriteMasks masks)
@@ -454,6 +469,7 @@ internal static class ClientApp
         {
             report.AppendLine(c, $"world: {worldStats.LoadedChunks} chunks loaded, {worldStats.GeneratedChunks} generated, {worldStats.EvictedChunks} evicted, generate ms/batch avg {worldStats.GenerateMs.Average():F3} max {worldStats.GenerateMs.Max():F3}");
             report.AppendLine(c, $"entities: {worldStats.Entities}, tick ms avg {worldStats.TickMs.Average():F3} p99 {worldStats.TickMs.Percentile(0.99f):F3} max {worldStats.TickMs.Max():F3} ({EntitySimulation.TICK_RATE} Hz, budget {1000f / EntitySimulation.TICK_RATE:F0} ms)");
+            report.AppendLine(c, $"  collect ms avg {worldStats.CollectMs.Average():F3} max {worldStats.CollectMs.Max():F3}, visibility ms avg {worldStats.VisibilityMs.Average():F3} max {worldStats.VisibilityMs.Max():F3}");
             report.AppendLine(c, $"  structure relabels: {worldStats.RelabelMs.Count} in window, ms avg {worldStats.RelabelMs.Average():F3} max {worldStats.RelabelMs.Max():F3}");
             report.AppendLine(c, $"  meshes: {worldStats.MeshCount} cached, {worldStats.MeshBytes / 1024} KiB, rebuilds {worldStats.TotalRebuilds} total, edits {worldStats.Edits}");
         }

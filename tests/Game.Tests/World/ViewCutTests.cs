@@ -1,0 +1,166 @@
+using Game.Render;
+using Game.World;
+
+namespace Game.Tests.World;
+
+public sealed class ViewCutTests
+{
+    private static (WorldMap World, TileRegistry Tiles, StructureMap Map, ViewCut View) At(int x, int y, int level)
+    {
+        var (world, _, tiles) = Town.Build();
+        var map = new StructureMap();
+        map.Update(world, x, y, level);
+        var view = new ViewCut();
+        view.Update(map, x, y, level);
+        view.Step(1f, 0.2f);
+        return (world, tiles, map, view);
+    }
+
+    private static int Id(StructureMap map, int house)
+    {
+        var h = DemoTown.House(house);
+        return map.BuildingAt(h.X + 1, h.Y + 1);
+    }
+
+    private static int CollapsedHouses(StructureMap map, ViewCut view)
+    {
+        var count = 0;
+        for (var i = 0; i < DemoTown.HOUSE_COUNT; i++)
+        {
+            var id = Id(map, i);
+            if (id != view.Own && view.IsCollapsed(id))
+                count++;
+        }
+
+        return count;
+    }
+
+    [Fact]
+    public void InsideOnlyTheOwnUpperLevelsAndCoveringNeighboursAreHidden()
+    {
+        var (_, _, map, view) = At(19, 30, 0); // house 7, 3 storeys
+        Assert.Equal(Id(map, 7), view.Own);
+        Assert.False(view.IsDrawn(19, 30, 1), "own first floor");
+        Assert.True(view.IsDrawn(19, 30, 0));
+        for (var i = 0; i < DemoTown.HOUSE_COUNT; i++)
+        {
+            var id = Id(map, i);
+            if (id == view.Own || view.IsCollapsed(id))
+                continue;
+            var h = DemoTown.House(i);
+            Assert.True(view.IsDrawn(h.X + 1, h.Y + 1, h.Floors), $"house {i} keeps its roof");
+        }
+
+        // House 1 to the north (4 storeys) stays whole: it is behind the player.
+        Assert.False(view.IsCollapsed(Id(map, 1)));
+    }
+
+    [Fact]
+    public void ANeighbourWhoseUpperFloorCoversTheRoomCollapsesFromInside()
+    {
+        var (_, _, map, view) = At(19, 30, 0);
+        // House 8 (2 storeys, 26..33 x 26..33): its roof is drawn over the south-east cells of the room.
+        Assert.True(view.IsCollapsed(Id(map, 8)));
+    }
+
+    [Fact]
+    public void BehindATallHouseOnlyThatHouseCollapses()
+    {
+        var (_, _, map, view) = At(30, 12, 0); // north of house 5 (4 storeys)
+        Assert.True(view.IsCollapsed(Id(map, 5)));
+        Assert.Equal(1, CollapsedHouses(map, view));
+        Assert.Equal(0, view.Own);
+    }
+
+    [Fact]
+    public void InTheOpenNothingCollapses()
+    {
+        var (_, _, map, view) = At(20, 39, 0); // south of the town
+        Assert.Equal(0, CollapsedHouses(map, view));
+        Assert.Equal(0, view.CollapsedCount);
+    }
+
+    [Fact]
+    public void WalkingInAndOutOfCoverWithinTheHoldDoesNotFlicker()
+    {
+        var (world, _, _) = Town.Build();
+        var map = new StructureMap();
+        var view = new ViewCut();
+        map.Update(world, 30, 12, 0);
+        view.Update(map, 30, 12, 0);
+        var house = map.BuildingAt(27, 15);
+        Assert.True(view.IsCollapsed(house));
+        for (var i = 0; i < 6; i++)
+        {
+            // Step to a cell from which house 5 covers nothing (south of the town), back again, every 0.1 s.
+            view.Update(map, i % 2 == 0 ? 20 : 30, i % 2 == 0 ? 39 : 12, 0);
+            view.Step(0.1f, 0.2f);
+            Assert.True(view.IsCollapsed(house), $"step {i}");
+        }
+
+        view.Update(map, 20, 39, 0);
+        view.Step(0.2f, 0.2f);
+        view.Step(0.2f, 0.2f);
+        Assert.False(view.IsCollapsed(house), "after the hold");
+    }
+
+    [Fact]
+    public void OnTheStairsTheNextFloorWaitsForTheArrival()
+    {
+        var (_, _, _, view) = At(15, 27, 0); // bottom of house 7's stairs
+        Assert.False(view.IsDrawn(16, 27, 1), "level 1 stays hidden until Level becomes 1");
+        var (_, _, _, upstairs) = At(17, 27, 1);
+        Assert.True(upstairs.IsDrawn(17, 27, 1));
+        Assert.False(upstairs.IsDrawn(17, 27, 2));
+    }
+
+    [Fact]
+    public void HiddenFloorsLoseTheirSouthAndEastWallsAndPost()
+    {
+        var (world, tiles, map, view) = At(19, 30, 0);
+        var regions = new SpriteRegion[tiles.Count + 1];
+        var west = new SpriteRegion[tiles.Count + 1];
+        for (var i = 1; i <= tiles.Count; i++)
+        {
+            regions[i] = new SpriteRegion(0, 0, 0, 1, 1, 64, 128);
+            west[i] = new SpriteRegion(0, 0, 0, 1, 1, 64, 128);
+        }
+
+        var cache = new ChunkMeshCache(tiles, regions, west);
+        var output = new SpriteInstance[200_000];
+        var count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, view, null, out _);
+        var h = DemoTown.House(7);
+        var own = view.Own;
+        var upperOwn = 0;
+        var upperOther = 0;
+        foreach (var s in output.AsSpan(0, count))
+        {
+            var level = (int)(s.Cell >> 24 & 15);
+            var x = (int)(s.Cell & 4095);
+            var y = (int)(s.Cell >> 12 & 4095);
+            if (level == 0)
+                continue;
+            // Walls on the cells just outside the south and east sides, and the post, sit on cells outside the house.
+            if (x >= h.X && x <= h.X + h.Width && y >= h.Y && y <= h.Y + h.Depth)
+                upperOwn++;
+            else if (map.BuildingAt(x, y) != 0 && map.BuildingAt(x, y) != own)
+                upperOther++;
+        }
+
+        Assert.Equal(0, upperOwn);
+        Assert.True(upperOther > 0, "other buildings keep their upper floors");
+        Assert.True(cache.LastHidden > 0);
+    }
+
+    [Fact]
+    public void EntitiesOnHiddenFloorsAreNotSeen()
+    {
+        var (world, _, map, view) = At(19, 30, 0);
+        var visibility = new Visibility();
+        visibility.Update(world, map, 19, 30, 0);
+        visibility.View = view;
+        Assert.False(visibility.CanSee(19, 30, 1), "own first floor");
+        var h = DemoTown.House(1);
+        Assert.True(visibility.CanSee(h.X + 1, h.Y + 1, h.Floors), "on the roof of a house behind");
+    }
+}
