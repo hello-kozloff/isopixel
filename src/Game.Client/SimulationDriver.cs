@@ -21,6 +21,28 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     private bool _wasFollowing;
     private (float X, float Y)? _latched;
     private (float X, float Y) _lastIntent;
+    private bool _aiming;
+    private float _aimX;
+    private float _aimY;
+
+    /// <summary>
+    /// While aiming, the direction (world axes) from the player to the ground point under the cursor on the player's level;
+    /// <paramref name="aimX"/>, <paramref name="aimY"/> are device pixels from the screen centre.
+    /// </summary>
+    private void UpdateAim(IsoCamera camera, float aimX, float aimY)
+    {
+        var store = sim.Store;
+        _aiming = input.Aim && store.IsAlive(player) && float.IsFinite(aimX) && float.IsFinite(aimY);
+        if (!_aiming)
+            return;
+        var i = player.Index;
+        var height = store.RenderHeight(i, Alpha);
+        var (cursorX, cursorY) = IsoProjection.ToWorld(camera.CenterX + aimX / camera.Zoom, camera.CenterY + aimY / camera.Zoom, height);
+        _aimX = cursorX - store.RenderX(i, Alpha);
+        _aimY = cursorY - store.RenderY(i, Alpha);
+        if (_aimX * _aimX + _aimY * _aimY < 0.01f)
+            (_aimX, _aimY) = (0f, 0f);
+    }
 
     /// <summary>How far between the last two ticks the frame is, 0..1.</summary>
     public float Alpha { get; private set; }
@@ -168,6 +190,7 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     public void Advance(float deltaSeconds, IsoCamera camera, float aimX = 0f, float aimY = 0f, int viewportWidth = 0, int viewportHeight = 0)
     {
         input.Update();
+        UpdateAim(camera, aimX, aimY);
         // A key tapped between two ticks still moves the player one tick: a fresh press waits for the next tick. Held keys are not
         // latched, so a release stops the walker at the next tick.
         if (input.Intent != default && _lastIntent == default)
@@ -180,6 +203,8 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
             var intent = input.Intent != default ? input.Intent : _latched ?? default;
             _latched = null;
             sim.SetIntent(player, intent.X, intent.Y);
+            sim.SetRunning(player, input.Run);
+            sim.SetAim(player, _aiming, _aimX, _aimY);
             var start = Stopwatch.GetTimestamp();
             sim.Tick();
             stats.TickMs.Add((float)Stopwatch.GetElapsedTime(start).TotalMilliseconds);
@@ -205,6 +230,7 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
             // Walking velocity on screen (art px/s) from the last tick.
             var vx = (store.X[i] - store.PrevX[i]) / EntitySimulation.TICK_SECONDS;
             var vy = (store.Y[i] - store.PrevY[i]) / EntitySimulation.TICK_SECONDS;
+            Rig.Locked = tuning.CameraLocked;
             Rig.Frequency = tuning.CameraFrequency;
             Rig.LookAheadSeconds = tuning.LookAheadSeconds;
             var (px, py) = input.Aim && viewportWidth > 0 ? CameraRig.AimPan(aimX, aimY, viewportWidth, viewportHeight) : (0f, 0f);

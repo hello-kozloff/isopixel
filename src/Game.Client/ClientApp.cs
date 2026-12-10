@@ -141,7 +141,8 @@ internal static class ClientApp
         camera.CenterX = centerX;
         // Scenarios start already settled on the player's chest, so frame N does not depend on how the follow converged.
         camera.CenterY = scenario is null && !options.Tour ? centerY : centerY - PlayerOccluder.CHEST_HEIGHT;
-        camera.SetZoom(options.Zoom > 0 ? options.Zoom : (int)Math.Round(window.ContentScale.X));
+        // Default: 1.5 device pixels per art pixel per point of content scale (3 on Retina), close to the player like Project Zomboid.
+        camera.SetZoom(options.Zoom > 0 ? options.Zoom : DefaultZoom(window.ContentScale.X));
         var controller = new CameraController(window);
         var editor = new WorldEditor(window, world, tiles, worldStats);
         var logoRegion = atlas.Get(LOGO_SPRITE);
@@ -285,7 +286,7 @@ internal static class ClientApp
                 entityTotal += itemTotal;
                 total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
-                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light, Occluder = driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0, Cursor = AimCursor(playerInput, camera, originX, originY, window.ContentScale) };
+                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light, Occluder = driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0, Cursor = tuning.CursorHole ? AimCursor(playerInput, camera, originX, originY, window.ContentScale) : null };
                 worldStats.LoadedChunks = world.ChunkCount;
                 worldStats.MeshCount = meshes.MeshCount;
                 if (frames % 30 == 0)
@@ -451,6 +452,20 @@ internal static class ClientApp
         };
         renderer.Sprites.SetCount(1);
         view = new SceneView(0f, 0f, zoom);
+    }
+
+    /// <summary>The zoom step nearest to 1.5 x the content scale.</summary>
+    private static int DefaultZoom(float contentScale)
+    {
+        var wanted = 1.5f * Math.Max(1f, contentScale);
+        var best = IsoCamera.ZoomSteps[0];
+        foreach (var step in IsoCamera.ZoomSteps)
+        {
+            if (MathF.Abs(step - wanted) < MathF.Abs(best - wanted))
+                best = step;
+        }
+
+        return best;
     }
 
     /// <summary>Preloads chunks around the spawn point, then spawns the player and the wanderers on free tiles.</summary>

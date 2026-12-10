@@ -19,7 +19,11 @@ public sealed class EntitySimulation
     /// <summary>Half the thickness of a wall edge for collision, in tiles.</summary>
     public const float WALL_HALF_THICKNESS = 0.06f;
 
-    public const float PLAYER_SPEED = 3.5f;
+    /// <summary>Walking speed of the player, tiles (meters) per second: a calm walk, the speed the walk clip is made for.</summary>
+    public const float PLAYER_SPEED = 1.5f;
+
+    /// <summary>Running speed (Shift), tiles per second.</summary>
+    public const float RUN_SPEED = 3.5f;
     public const float WANDERER_SPEED = 1.5f;
 
     /// <summary>Corner assist: how far to the side (tiles) a blocked step looks for a free lane.</summary>
@@ -232,6 +236,26 @@ public sealed class EntitySimulation
         return dropped;
     }
 
+    /// <summary>
+    /// Sets the aim of an entity: while aiming it faces (<paramref name="x"/>, <paramref name="y"/>) in world axes (the cursor's
+    /// direction) whether it walks or stands, and walks without turning. Ignored for stale ids.
+    /// </summary>
+    public void SetAim(EntityId id, bool aiming, float x = 0f, float y = 0f)
+    {
+        if (!Store.IsAlive(id))
+            return;
+        Store.Aiming[id.Index] = aiming;
+        Store.AimX[id.Index] = x;
+        Store.AimY[id.Index] = y;
+    }
+
+    /// <summary>Sets whether an entity runs (<see cref="RUN_SPEED"/>) or walks at its own speed. Ignored for stale ids.</summary>
+    public void SetRunning(EntityId id, bool running)
+    {
+        if (Store.IsAlive(id))
+            Store.Running[id.Index] = running;
+    }
+
     /// <summary>Sets the movement intent of an entity (clamped to length 1). Ignored for stale ids.</summary>
     public void SetIntent(EntityId id, float moveX, float moveY)
     {
@@ -265,6 +289,8 @@ public sealed class EntitySimulation
                 Think(i);
 
             var moved = Move(i);
+            if (s.Aiming[i])
+                Aim(i);
             if (s.Kind[i] == EntityKind.Wanderer && !moved && (s.MoveX[i] != 0 || s.MoveY[i] != 0))
                 s.ThinkAt[i] = TickNumber; // bumped into something: choose again next tick
 
@@ -297,8 +323,9 @@ public sealed class EntitySimulation
     private bool Move(int i)
     {
         var s = Store;
-        var dx = s.MoveX[i] * s.Speed[i] * TICK_SECONDS;
-        var dy = s.MoveY[i] * s.Speed[i] * TICK_SECONDS;
+        var speed = SpeedOf(i);
+        var dx = s.MoveX[i] * speed * TICK_SECONDS;
+        var dy = s.MoveY[i] * speed * TICK_SECONDS;
         if (dx == 0 && dy == 0)
             return false;
 
@@ -329,6 +356,8 @@ public sealed class EntitySimulation
         else if (blockedY && MathF.Abs(s.MoveX[i]) < NUDGE_MAX_CROSS && Nudge(i, 0f, dy))
             moved = true;
 
+        if (s.Aiming[i])
+            return moved;
         Turn(i, Facing8.FromIntent(s.MoveX[i], s.MoveY[i], s.Facing[i]));
         var screen = s.MoveX[i] - s.MoveY[i];
         if (screen > 0.01f)
@@ -461,6 +490,20 @@ public sealed class EntitySimulation
         s.Lift[i] = climbX > 0 ? fx : climbX < 0 ? 1f - fx : climbY > 0 ? fy : 1f - fy;
     }
 
+    private float SpeedOf(int i) => Store.Running[i] ? RUN_SPEED : Store.Speed[i];
+
+    /// <summary>Faces the aim direction (8-way for the view cone and the cutaway; the renderer turns the model to the exact angle).</summary>
+    private void Aim(int i)
+    {
+        var s = Store;
+        Turn(i, Facing8.FromIntent(s.AimX[i], s.AimY[i], s.Facing[i]));
+        var screen = s.AimX[i] - s.AimY[i];
+        if (screen > 0.01f)
+            s.FaceX[i] = 1;
+        else if (screen < -0.01f)
+            s.FaceX[i] = -1;
+    }
+
     /// <summary>Applies a wanted facing: 45 degree turns wait for <see cref="FACING_COMMIT_TICKS"/>, larger ones are immediate.</summary>
     private void Turn(int i, int wanted)
     {
@@ -501,7 +544,7 @@ public sealed class EntitySimulation
         var walking = dx != 0 || dy != 0;
         var moved = MathF.Sqrt(dx * dx + dy * dy);
         // The gait follows the wanted speed, so a slower tick (corner assist, a slide) does not flip between walk and jog.
-        var wanted = s.Speed[i] * MathF.Sqrt(s.MoveX[i] * s.MoveX[i] + s.MoveY[i] * s.MoveY[i]);
+        var wanted = SpeedOf(i) * MathF.Sqrt(s.MoveX[i] * s.MoveX[i] + s.MoveY[i] * s.MoveY[i]);
         var clip = (ushort)(!walking ? _idleClip : wanted >= JOG_SPEED ? _jogClip : _walkClip);
         if (s.Clip[i] != clip)
         {

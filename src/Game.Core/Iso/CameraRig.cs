@@ -49,6 +49,12 @@ public sealed class CameraRig
 
     public float Frequency { get; set; } = DEFAULT_FREQUENCY;
 
+    /// <summary>
+    /// Locked: the camera sits exactly on the followed point (plus the aim pan) with no spring and no look-ahead, so the player stays
+    /// in the middle of the screen while walking. Unlocked: the spring follow with look-ahead.
+    /// </summary>
+    public bool Locked { get; set; } = true;
+
     public float LookAheadSeconds { get; set; } = LOOK_AHEAD_SECONDS;
 
     /// <summary>Moves the camera toward (targetX, targetY) art pixels by one spring step.</summary>
@@ -74,12 +80,21 @@ public sealed class CameraRig
         var keep = MathF.Exp(-deltaSeconds / VELOCITY_SMOOTHING);
         _walkX = walkX + (_walkX - walkX) * keep;
         _walkY = walkY + (_walkY - walkY) * keep;
-        var (leadX, leadY) = LookAhead(_walkX, _walkY);
+        var (leadX, leadY) = Locked ? (0f, 0f) : LookAhead(_walkX, _walkY);
         (_leadX, _leadVelocityX) = Spring(_leadX, _leadVelocityX, leadX, LOOK_AHEAD_FREQUENCY, deltaSeconds);
         (_leadY, _leadVelocityY) = Spring(_leadY, _leadVelocityY, leadY, LOOK_AHEAD_FREQUENCY, deltaSeconds);
         (_panX, _panVelocityX) = Spring(_panX, _panVelocityX, panX, AIM_FREQUENCY, deltaSeconds);
         (_panY, _panVelocityY) = Spring(_panY, _panVelocityY, panY, AIM_FREQUENCY, deltaSeconds);
-        Step(camera, anchorX + _leadX + _panX, anchorY + _leadY + _panY, deltaSeconds);
+        if (Locked)
+        {
+            (_leadX, _leadY, _leadVelocityX, _leadVelocityY) = (0f, 0f, 0f, 0f);
+            (camera.CenterX, camera.CenterY) = (anchorX + _panX, anchorY + _panY);
+            (_velocityX, _velocityY) = (0f, 0f);
+        }
+        else
+        {
+            Step(camera, anchorX + _leadX + _panX, anchorY + _leadY + _panY, deltaSeconds);
+        }
         if (!float.IsFinite(camera.CenterX) || !float.IsFinite(camera.CenterY) || !float.IsFinite(_leadX + _leadY + _panX + _panY))
             Snap(camera, anchorX, anchorY);
     }

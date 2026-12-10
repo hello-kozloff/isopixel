@@ -18,7 +18,7 @@ public sealed class CameraFeelTests
     [Fact]
     public void AKeyTapBarelyMovesTheLookAhead()
     {
-        var rig = new CameraRig();
+        var rig = new CameraRig { Locked = false };
         var camera = new IsoCamera();
         Run(rig, camera, 1f / 60f, WALK); // one tick of walking
         var max = 0f;
@@ -34,7 +34,7 @@ public sealed class CameraFeelTests
     [Fact]
     public void WalkingLeansAheadAndStoppingGlidesBack()
     {
-        var rig = new CameraRig();
+        var rig = new CameraRig { Locked = false };
         var camera = new IsoCamera();
         Run(rig, camera, 0.1f, WALK);
         Assert.True(rig.Lead.X < 0.25f * WALK * CameraRig.LOOK_AHEAD_SECONDS, "no jump at the first step");
@@ -47,6 +47,20 @@ public sealed class CameraFeelTests
         Assert.True(rig.Lead.X > 0.6f * full, $"lead after 0.1 s {rig.Lead.X}");
         Run(rig, camera, 3f, 0f);
         Assert.True(MathF.Abs(rig.Lead.X) < 0.5f);
+    }
+
+    [Fact]
+    public void ALockedCameraSitsOnThePlayer()
+    {
+        var rig = new CameraRig();
+        var camera = new IsoCamera();
+        for (var frame = 0; frame < 120; frame++)
+        {
+            var x = frame * 1.3127f;
+            rig.Follow(camera, x, -20f, WALK, 0f, 0f, 0f, FRAME);
+            Assert.Equal(x, camera.CenterX, 4);
+            Assert.Equal(-20f, camera.CenterY, 4);
+        }
     }
 
     [Fact]

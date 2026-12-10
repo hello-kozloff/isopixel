@@ -38,6 +38,10 @@ public sealed class EntityStore
         Level = new byte[capacity];
         Lift = new float[capacity];
         PrevHeight = new float[capacity];
+        Running = new bool[capacity];
+        Aiming = new bool[capacity];
+        AimX = new float[capacity];
+        AimY = new float[capacity];
         MoveX = new float[capacity];
         MoveY = new float[capacity];
         Speed = new float[capacity];
@@ -91,6 +95,16 @@ public sealed class EntityStore
     public float[] MoveX { get; }
 
     public float[] MoveY { get; }
+
+    /// <summary>Set by input: moves at EntitySimulation.RUN_SPEED instead of <see cref="Speed"/>.</summary>
+    public bool[] Running { get; }
+
+    /// <summary>Set by input: faces <see cref="AimX"/>, <see cref="AimY"/> (world axes) instead of the walking direction.</summary>
+    public bool[] Aiming { get; }
+
+    public float[] AimX { get; }
+
+    public float[] AimY { get; }
 
     /// <summary>Tiles per second.</summary>
     public float[] Speed { get; }
@@ -160,6 +174,10 @@ public sealed class EntityStore
         Level[index] = (byte)level;
         Lift[index] = 0;
         PrevHeight[index] = level;
+        Running[index] = false;
+        Aiming[index] = false;
+        AimX[index] = 0f;
+        AimY[index] = 0f;
         MoveX[index] = 0;
         MoveY[index] = 0;
         Speed[index] = speed;

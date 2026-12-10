@@ -23,8 +23,11 @@ internal sealed class PlayerInput(GlfwWindow window)
     /// <summary>When set, replaces the keys as the movement intent (screen right, screen down), for scripted smoke runs.</summary>
     public (float Right, float Down)? Scripted { get; set; }
 
-    /// <summary>Space held: aiming (opens a hole at the cursor, pans the camera toward it).</summary>
+    /// <summary>Space held: aiming (the player faces the cursor, the camera pans toward it).</summary>
     public bool Aim { get; private set; }
+
+    /// <summary>Shift held: running instead of walking.</summary>
+    public bool Run { get; private set; }
 
     public void Update()
     {
@@ -39,6 +42,7 @@ internal sealed class PlayerInput(GlfwWindow window)
         _occlusionKeyDown = o;
 
         Aim = Follow && IsDown(GlfwKey.Space) && !ImGui.GetIO().WantCaptureKeyboard;
+        Run = Follow && (IsDown(GlfwKey.LeftShift) || IsDown(GlfwKey.RightShift)) && !ImGui.GetIO().WantCaptureKeyboard;
         if (!Follow)
         {
             Intent = default;

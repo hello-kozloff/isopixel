@@ -29,6 +29,12 @@ public sealed class VisibilityTuning
     /// <summary>Hide levels above the player where they would cover them.</summary>
     public bool LevelCut { get; set; } = true;
 
+    /// <summary>Camera locked on the player (centre of the screen, no spring, no look-ahead); off for the spring follow below.</summary>
+    public bool CameraLocked { get; set; } = true;
+
+    /// <summary>Aim cursor stencil: tall sprites under the cursor turn see-through while aiming (Project Zomboid B42). Off by default.</summary>
+    public bool CursorHole { get; set; }
+
     /// <summary>Follow camera spring rate, 1/s (Game.Core.Iso.CameraRig).</summary>
     public float CameraFrequency { get; set; } = 14f;
 

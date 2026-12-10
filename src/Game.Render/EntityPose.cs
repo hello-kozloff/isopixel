@@ -46,7 +46,9 @@ public sealed class EntityPose
                 continue;
             }
 
-            var target = ModelInstanceBuilder.YawOf(store.Facing[i]);
+            // Aiming turns the model to the exact cursor angle; otherwise to the 8-way facing.
+            var aiming = store.Aiming[i] && (store.AimX[i] != 0f || store.AimY[i] != 0f);
+            var target = aiming ? MathF.Atan2(store.AimY[i], store.AimX[i]) : ModelInstanceBuilder.YawOf(store.Facing[i]);
             if (!_known[i] || _generation[i] != store.GenerationAt(i))
             {
                 _known[i] = true;

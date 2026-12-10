@@ -109,10 +109,14 @@ public sealed class BuildingTests
         world.SetWall(11, 12, 0, WallEdge.North, tiles.IdOf("wall_brick"));
 
         var blocked = sim.SpawnNear(EntityKind.Player, 9.5f, 14.5f, 0);
+
+        sim.SetRunning(blocked, true);
         Walk(sim, blocked, 0, -1, 80);
         Assert.True(sim.Store.Y[blocked.Index] >= 12f + EntitySimulation.RADIUS, "stopped by the wall");
 
         var through = sim.SpawnNear(EntityKind.Player, 10.5f, 14.5f, 0);
+
+        sim.SetRunning(through, true);
         Walk(sim, through, 0, -1, 80);
         Assert.True(sim.Store.Y[through.Index] < 11f, "walked through the doorway");
     }
@@ -125,6 +129,8 @@ public sealed class BuildingTests
             world.SetWall(12, y, 0, WallEdge.West, tiles.IdOf("wall_brick"));
 
         var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
+
+        sim.SetRunning(id, true);
         Walk(sim, id, 1, 1, 2 * EntitySimulation.TICK_RATE);
         Assert.True(sim.Store.X[id.Index] <= 12f - EntitySimulation.RADIUS + 1e-3f);
         Assert.True(sim.Store.Y[id.Index] > 14f, "slides along the wall");
@@ -192,6 +198,7 @@ public sealed class BuildingTests
     {
         var (_, sim) = StairHouse();
         var id = sim.SpawnNear(EntityKind.Player, 22.5f, 10.5f, 1, 0);
+        sim.SetRunning(id, true);
         Assert.Equal(1, sim.Store.Level[id.Index]);
 
         var maxLift = 0f;
@@ -327,7 +334,7 @@ public sealed class BuildingTests
                 {
                     doors++;
                     // The cell outside (south of the door) leads north into the house.
-                    var id = sim.Store.Create(EntityKind.Player, x + 0.5f, y + 0.5f, 0, EntitySimulation.PLAYER_SPEED);
+                    var id = sim.Store.Create(EntityKind.Player, x + 0.5f, y + 0.5f, 0, EntitySimulation.RUN_SPEED);
                     sim.SetIntent(id, 0, -1);
                     for (var t = 0; t < 12; t++)
                         sim.Tick();
@@ -337,7 +344,7 @@ public sealed class BuildingTests
 
                 if (world.GetTile(x, y, 0) == stairsId)
                 {
-                    var id = sim.Store.Create(EntityKind.Player, x - 0.5f, y + 0.5f, 0, EntitySimulation.PLAYER_SPEED);
+                    var id = sim.Store.Create(EntityKind.Player, x - 0.5f, y + 0.5f, 0, EntitySimulation.RUN_SPEED);
                     sim.SetIntent(id, 1, 0);
                     for (var t = 0; t < 40; t++)
                         sim.Tick();
@@ -394,6 +401,7 @@ public sealed class BuildingTests
     {
         var (_, sim) = StairHouse();
         var id = sim.SpawnNear(EntityKind.Player, 19.5f, 10.5f, 0, 0);
+        sim.SetRunning(id, true);
         sim.SetIntent(id, 1, 0);
         for (var i = 0; i < EntitySimulation.TICK_RATE * 3 / 10; i++)
             sim.Tick();

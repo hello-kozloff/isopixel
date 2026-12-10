@@ -4,18 +4,16 @@ namespace Game.World;
 
 /// <summary>
 /// Placeholder terrain: a ground layer at level 0 from hashed variants and smooth value noise (dirt and stone patches),
-/// sparse solid blocks, and houses (M4): one per 40x40 lot with some probability, 1 or 2 storeys, brick walls on the
+/// and houses (M4): one per 40x40 lot with some probability, 1 or 2 storeys, brick walls on the
 /// cell edges, a door in the south wall, stairs between storeys and a flat roof. Pure function of seed and tile
 /// coordinates, so chunks regenerate identically in any order.
-/// Needs the tile names grass_a, grass_b, grass_c, dirt, stone, block_brick, block_stone, floor_wood, wall_brick,
+/// Needs the tile names grass_a, grass_b, grass_c, dirt, stone, floor_wood, wall_brick,
 /// wall_door and stairs_px.
 /// </summary>
 public sealed class TerrainGenerator : ITerrainGenerator
 {
     private const float PATCH_SCALE = 1f / 12f;
     private const uint VARIANT_SALT = 0x51ed270b;
-    private const uint BLOCK_SALT = 0x9e3779b1;
-    private const int BLOCK_ODDS = 40;
     private const int LOT = 40;
     private const int HOUSE_PERCENT = 40;
     private const uint HOUSE_SALT = 0x2545f491;
@@ -34,7 +32,6 @@ public sealed class TerrainGenerator : ITerrainGenerator
     private readonly ushort[] _grass;
     private readonly ushort _dirt;
     private readonly ushort _stone;
-    private readonly ushort[] _blocks;
     private readonly ushort _floorWood;
     private readonly ushort _wallBrick;
     private readonly ushort _wallDoor;
@@ -51,7 +48,6 @@ public sealed class TerrainGenerator : ITerrainGenerator
         _grass = [tiles.IdOf("grass_a"), tiles.IdOf("grass_b"), tiles.IdOf("grass_c")];
         _dirt = tiles.IdOf("dirt");
         _stone = tiles.IdOf("stone");
-        _blocks = [tiles.IdOf("block_brick"), tiles.IdOf("block_stone")];
         _floorWood = tiles.IdOf("floor_wood");
         _wallBrick = tiles.IdOf("wall_brick");
         _wallDoor = tiles.IdOf("wall_door");
@@ -82,12 +78,8 @@ public sealed class TerrainGenerator : ITerrainGenerator
                     _ => _grass[variant % (uint)_grass.Length],
                 };
 
-                var block = Hashing.Hash2(x, y, _seed ^ BLOCK_SALT);
-                if (height is >= 0.28f and <= 0.72f && block % BLOCK_ODDS == 0)
-                    tile = _blocks[block / BLOCK_ODDS % (uint)_blocks.Length];
-
                 var lake = Lake(x, y);
-                if (lake == LakeCell.Shore && !IsBlock(tile))
+                if (lake == LakeCell.Shore)
                     tile = _sand;
                 else if (lake == LakeCell.Water)
                     tile = _water;
@@ -263,8 +255,6 @@ public sealed class TerrainGenerator : ITerrainGenerator
         Shore,
         Water,
     }
-
-    private bool IsBlock(ushort tile) => tile == _blocks[0] || tile == _blocks[1];
 
     /// <summary>
     /// Lakes from a low frequency noise field: water below <see cref="WATER_LEVEL"/>, a sand shore band up to <see cref="SHORE_LEVEL"/>.

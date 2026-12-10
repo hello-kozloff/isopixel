@@ -108,6 +108,8 @@ public sealed class EntityTests
             world.SetTile(12, y, 0, wall);
 
         var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
+
+        sim.SetRunning(id, true);
         sim.SetIntent(id, 1, 1);
         for (var i = 0; i < 5 * EntitySimulation.TICK_RATE; i++)
             sim.Tick();
@@ -129,6 +131,7 @@ public sealed class EntityTests
     {
         var (world, sim, tiles, _) = Setup();
         var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
+        sim.SetRunning(id, true);
         world.SetTile(10, 10, 0, tiles.IdOf("block_stone"));
         Assert.True(sim.IsBlocked(sim.Store.X[id.Index], sim.Store.Y[id.Index], 0));
 

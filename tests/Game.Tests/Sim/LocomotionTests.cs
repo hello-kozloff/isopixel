@@ -12,6 +12,7 @@ public sealed class LocomotionTests
     {
         var id = sim.SpawnNear(EntityKind.Player, x, y, level, 0);
         Assert.False(id.IsNone);
+        sim.SetRunning(id, true); // the distances below are for the running speed
         return id;
     }
 
@@ -45,7 +46,7 @@ public sealed class LocomotionTests
         Assert.Equal(1, top);
         Assert.Equal(0, s.Level[id.Index]);
         // The height never jumps: at most one tick of walking up a one-cell flight (one level per tile).
-        Assert.True(maxClimb <= EntitySimulation.PLAYER_SPEED * EntitySimulation.TICK_SECONDS + 1e-4f, $"height step {maxClimb}");
+        Assert.True(maxClimb <= EntitySimulation.RUN_SPEED * EntitySimulation.TICK_SECONDS + 1e-4f, $"height step {maxClimb}");
     }
 
     [Fact]
@@ -147,11 +148,12 @@ public sealed class LocomotionTests
         var (_, sim, _) = Town.Build();
         var s = sim.Store;
         var id = Spawn(sim, 20.5f, 37.5f);
+        sim.SetRunning(id, false);
         Walk(sim, id, 1f, 0f, EntitySimulation.TICK_RATE);
         var jog = sim.Store.Clip[id.Index];
         Assert.Equal(EntitySimulation.PLAYER_SPEED >= EntitySimulation.JOG_SPEED ? "person_jog" : "person_walk", Animations()[jog].Name);
-        // Running free: one second of clip per second at the clip's reference speed.
-        Assert.InRange(s.AnimTime[id.Index], 0.95f, 1.01f);
+        // Walking free: the clip runs at the walking speed over the clip's reference speed.
+        Assert.Equal(EntitySimulation.PLAYER_SPEED / Animations()[jog].RefSpeed, s.AnimTime[id.Index], 1);
 
         // Diagonal into the long west wall of house 7: only the y part moves, so the same gait plays slower, at the slide's speed.
         var slider = Spawn(sim, 13.5f, 28.5f);
@@ -161,8 +163,25 @@ public sealed class LocomotionTests
         Walk(sim, slider, 1f, 1f, EntitySimulation.TICK_RATE / 2);
         Assert.Equal(gait, s.Clip[slider.Index]);
         var clip = Animations()[s.Clip[slider.Index]];
-        var slide = EntitySimulation.PLAYER_SPEED * 0.70710678f;
+        var slide = EntitySimulation.RUN_SPEED * 0.70710678f;
         Assert.Equal(0.5f * slide / clip.RefSpeed, s.AnimTime[slider.Index] - before, 2);
+    }
+
+    [Fact]
+    public void AimingFacesTheCursorWhetherWalkingOrStanding()
+    {
+        var (_, sim, _) = Town.Build();
+        var s = sim.Store;
+        var id = Spawn(sim, 20.5f, 37.5f);
+        sim.SetAim(id, true, -1f, 0f); // cursor toward world -x
+        Walk(sim, id, 0f, 0f, 2);
+        Assert.Equal(4, s.Facing[id.Index]);
+        Walk(sim, id, 1f, 0f, 10); // walks backwards, still facing the cursor
+        Assert.Equal(4, s.Facing[id.Index]);
+        Assert.True(s.X[id.Index] > 20.5f);
+        sim.SetAim(id, false);
+        Walk(sim, id, 1f, 0f, 1);
+        Assert.Equal(0, s.Facing[id.Index]);
     }
 
     [Fact]

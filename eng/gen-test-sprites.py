@@ -131,10 +131,10 @@ def brick(u, v, h, face):
 
 def wall_sprites(suffix, thick, door):
     def n(u, v, h):
-        return 0 <= h < 96 and v < thick and not (door and 0.28 < u < 0.72 and h < 70)
+        return 0 <= h < 96 and v < thick and not (door and 0.08 < u < 0.92 and h < 82)
 
     def west(u, v, h):
-        return 0 <= h < 96 and u < thick and not (door and 0.28 < v < 0.72 and h < 70)
+        return 0 <= h < 96 and u < thick and not (door and 0.08 < v < 0.92 and h < 82)
 
     # The top face takes the shade of the side face, so stacked storeys show no lit cap line between them.
     solid_sprite("wall_%s_n.png" % suffix, n, (190, 150, 120) if not door else (150, 110, 80), brick, 0.62)
@@ -142,11 +142,12 @@ def wall_sprites(suffix, thick, door):
 
 
 def window_sprites():
-    """Wall with a window: an opening (no glass drawn, sight passes) split by a cross bar, sill at 34 px, lintel at 74 px."""
+    """Wall with a window: an opening (no glass drawn, sight passes) split by a cross bar, 0.7 m wide, sill at 36 px (0.92 m), lintel
+    at 80 px (2.04 m). Scale: 1 tile = 1 m, 1 m of height = 39.2 px (a 96 px storey is 2.45 m, the person 1.83 m = 72 px)."""
 
     def opening(along, h):
-        inside = 0.24 < along < 0.76 and 34 <= h < 74
-        bar = abs(along - 0.5) < 0.03 or 52 <= h < 56
+        inside = 0.15 < along < 0.85 and 36 <= h < 80
+        bar = abs(along - 0.5) < 0.03 or 56 <= h < 60
         return inside and not bar
 
     def n(u, v, h):
