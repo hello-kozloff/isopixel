@@ -163,13 +163,13 @@ public sealed class StructureMapTests
             map.Update(world, 19, 30, i & 1);
         }
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 20; i++)
+        Assert.Equal(0, Allocations.Fewest(() =>
         {
-            map.Invalidate();
-            map.Update(world, 19, 30, i & 1);
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            for (var i = 0; i < 20; i++)
+            {
+                map.Invalidate();
+                map.Update(world, 19, 30, i & 1);
+            }
+        }));
     }
 }

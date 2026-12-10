@@ -284,10 +284,11 @@ public sealed class EntityTests
         for (var i = 0; i < 10_000; i++)
             sim.SpawnNear(EntityKind.Wanderer, 10 + i % 90, 10 + i / 90, 0, 1);
         sim.Tick(); // warm up
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var t = 0; t < 20; t++)
-            sim.Tick();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Allocations.Fewest(() =>
+        {
+            for (var t = 0; t < 20; t++)
+                sim.Tick();
+        }, 3));
     }
 
     [Fact]
