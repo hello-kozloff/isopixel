@@ -87,7 +87,28 @@ void main() {
         int dl = int((s.cell >> 24) & 15u) - int(pc.holeLevel);
         near = dl >= 0 && dx >= -1 && dy >= -1 && dx + dy <= 6;
     }
-    vOcc = (pc.holeOn > 0.5 && tall && near) ? clamp(ahead / 16.0, 0.0, 1.0) : 0.0;
+    // Only a sprite whose drawn shape can overlap the player's body box opens (Game.Render.PlayerOccluder.Overlaps): a wall is its
+    // slab's parallelogram (96 px above the edge line), anything else its quad. A side wall beside the player stays solid.
+    bool overlaps = false;
+    if (pc.holeOn > 0.5 && tall && near) {
+        float feet = pc.holeY + 20.0;
+        float left = pc.holeX - 12.0, right = pc.holeX + 12.0, top = feet - 74.0;
+        uint wallEdge = (s.cell >> 31) != 0u ? (s.cell >> 28) & 3u : 0u;
+        if (wallEdge == 1u || wallEdge == 2u) {
+            vec2 a = vec2(s.pos.x + s.size.x * 0.5, s.pos.y + s.size.y - 32.0);
+            float dir = wallEdge == 1u ? 1.0 : -1.0;
+            float lo = max(wallEdge == 1u ? a.x : a.x - 32.0, left);
+            float hi = min(wallEdge == 1u ? a.x + 32.0 : a.x, right);
+            if (lo <= hi) {
+                float b1 = a.y + dir * (lo - a.x) * 0.5;
+                float b2 = a.y + dir * (hi - a.x) * 0.5;
+                overlaps = max(b1, b2) >= top && min(b1, b2) - 96.0 <= feet;
+            }
+        } else {
+            overlaps = s.pos.x < right && s.pos.x + s.size.x > left && s.pos.y < feet && s.pos.y + s.size.y > top;
+        }
+    }
+    vOcc = overlaps ? clamp(ahead / 16.0, 0.0, 1.0) : 0.0;
     // The aim cursor opens any tall sprite that is not cut (Project Zomboid B42 cursor stencil).
     vCursorOcc = (pc.cursorOn > 0.5 && (s.size.y > 48.0) && (s.cut & 255u) == 255u) ? 1.0 : 0.0;
     vUv = vec3(mix(s.uv.xy, s.uv.zw, c), s.layer);

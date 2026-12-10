@@ -45,5 +45,44 @@ public readonly record struct PlayerOccluder(float X, float Y, float Depth, int 
         return dl >= 0 && dx >= -1 && dy >= -1 && dx + dy <= 2 * DIAGONALS;
     }
 
+    /// <summary>Half the width of the player's body on screen, art pixels (shoulders of the 1.83 m model).</summary>
+    public const float BODY_HALF_WIDTH = 12f;
+
+    /// <summary>Height of the player's body on screen, art pixels (1.83 m at 39.2 px per meter, plus a little hair).</summary>
+    public const float BODY_HEIGHT = 74f;
+
+    /// <summary>Art pixels of wall height above its base line (one storey).</summary>
+    private const float WALL_HEIGHT = 96f;
+
+    /// <summary>
+    /// Whether a sprite's drawn shape can overlap the player's body box on screen: a wall (cell edge 1 north, 2 west) is the
+    /// parallelogram of its slab, one storey high above the edge line; anything else its whole quad. Only sprites that pass open the
+    /// hole, so a side wall next to the player stays solid (before, every tall sprite within the radius turned see-through).
+    /// sprite.vert repeats this.
+    /// </summary>
+    public bool Overlaps(in SpriteInstance s)
+    {
+        var feet = Y + CHEST_HEIGHT;
+        var left = X - BODY_HALF_WIDTH;
+        var right = X + BODY_HALF_WIDTH;
+        var top = feet - BODY_HEIGHT;
+        var edge = s.Cell >> 31 != 0 ? (s.Cell >> 28) & 3 : 0;
+        if (edge is 1 or 2)
+        {
+            var ax = s.X + s.Width / 2f;
+            var ay = s.Y + s.Height - 32f;
+            var dir = edge == 1 ? 1f : -1f;
+            var lo = MathF.Max(edge == 1 ? ax : ax - 32f, left);
+            var hi = MathF.Min(edge == 1 ? ax + 32f : ax, right);
+            if (lo > hi)
+                return false;
+            var b1 = ay + dir * (lo - ax) * 0.5f;
+            var b2 = ay + dir * (hi - ax) * 0.5f;
+            return MathF.Max(b1, b2) >= top && MathF.Min(b1, b2) - WALL_HEIGHT <= feet;
+        }
+
+        return s.X < right && s.X + s.Width > left && s.Y < feet && s.Y + s.Height > top;
+    }
+
     private static int Wrap(int d) => ((d + 2048) & 4095) - 2048;
 }
