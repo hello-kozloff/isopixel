@@ -42,6 +42,7 @@ public sealed class OcclusionAuditTests
             V1 = region.V1,
             Depth = IsoProjection.DepthKey(x, y, 0, 2),
             Tint = SpriteInstance.PackTint(255, 255, 255, alpha),
+            Cell = SpriteInstance.PackCell(x, y, 0),
         };
     }
 
@@ -78,5 +79,40 @@ public sealed class OcclusionAuditTests
         var faded = OcclusionAudit.VisibleFraction([Wall(wall, 11, 11, 80)], masks, target, null);
         Assert.True(faded > solid + 0.3f, $"faded {faded} vs solid {solid}");
         Assert.Equal(1, OcclusionAudit.CountCut([Wall(wall, 11, 11, 80), Wall(wall, 3, 3)]));
+    }
+
+    [Fact]
+    public void AStubIsNoOccluderSoTheHoleKeepsIt()
+    {
+        var (masks, wall, _) = Setup();
+        var hole = PlayerOccluder.At(10.5f, 10.5f, 0f, 0);
+        var whole = Wall(wall, 11, 11);
+        var stub = whole with { Cut = SpriteInstance.PackCut(10, SpriteInstance.AXIS_NORTH, rim: true) };
+        // A point 5 px above the base of the wall's front face, at the anchor column: inside the stub.
+        var (ax, ay) = IsoProjection.ToScreen(11, 11, 0);
+        var px = ax + 0.5f;
+        var py = SpriteInstance.CutBase(SpriteInstance.AXIS_NORTH, ax, ay, px) - 5f;
+        Assert.False(OcclusionAudit.Covers(whole, masks, px, py, hole), "the hole clears a whole wall near the player");
+        Assert.True(OcclusionAudit.Covers(stub, masks, px, py, hole), "but not the stub");
+        Assert.False(OcclusionAudit.Covers(stub, masks, px, py - 20f, null), "above the stub nothing is drawn");
+    }
+
+    [Fact]
+    public void DitherFollowsArtPixelsNotTheScreen()
+    {
+        var (masks, wall, _) = Setup();
+        var faded = Wall(wall, 11, 11, 128);
+        var (ax, ay) = IsoProjection.ToScreen(11, 11, 0);
+        var differs = false;
+        for (var i = 0; i < 4; i++)
+        {
+            var px = ax + i + 0.5f;
+            var py = ay - 40.5f;
+            // The 4x4 pattern repeats every 4 art pixels wherever the camera is: same answer 4 px to the side, different neighbours.
+            Assert.Equal(OcclusionAudit.Covers(faded, masks, px, py, null), OcclusionAudit.Covers(faded, masks, px + 4f, py, null));
+            differs |= OcclusionAudit.Covers(faded, masks, px, py, null) != OcclusionAudit.Covers(faded, masks, px + 1f, py, null);
+        }
+
+        Assert.True(differs);
     }
 }

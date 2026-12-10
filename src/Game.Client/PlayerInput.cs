@@ -20,6 +20,9 @@ internal sealed class PlayerInput(GlfwWindow window)
 
     public (float X, float Y) Intent { get; private set; }
 
+    /// <summary>Space held: aiming (opens a hole at the cursor, pans the camera toward it).</summary>
+    public bool Aim { get; private set; }
+
     public void Update()
     {
         var f = IsDown(GlfwKey.F);
@@ -32,6 +35,7 @@ internal sealed class PlayerInput(GlfwWindow window)
             Occlusion = !Occlusion;
         _occlusionKeyDown = o;
 
+        Aim = Follow && IsDown(GlfwKey.Space) && !ImGui.GetIO().WantCaptureKeyboard;
         if (!Follow)
         {
             Intent = default;

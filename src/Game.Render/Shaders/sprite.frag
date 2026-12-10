@@ -9,6 +9,7 @@ layout(location = 3) in vec2 vArt;   // art pixel position of the fragment
 layout(location = 4) in float vOcc;  // 0..1: how much this sprite is an occluder of the player
 layout(location = 5) flat in vec2 vAnchor; // wall anchor (cell top corner), art pixels
 layout(location = 6) flat in uint vCut;    // bits 0..7 stub height (255 whole), 8..9 axis (north, west, post), 10 rim
+layout(location = 7) in float vCursorOcc;  // 1 when the aim cursor's hole applies to this sprite
 
 layout(push_constant) uniform Push {
     vec2 origin;
@@ -24,6 +25,10 @@ layout(push_constant) uniform Push {
     float holeRadius;
     float holeMinAlpha;
     float dimBelow;
+    float holeCellX, holeCellY;
+    float holeLevel;
+    float cursorX, cursorY;
+    float cursorOn;
 } pc;
 
 layout(location = 0) out vec4 outColor;
@@ -61,6 +66,10 @@ void main() {
         float r = length(vArt - vec2(pc.holeX, pc.holeY)) / pc.holeRadius;
         float hole = mix(pc.holeMinAlpha, 1.0, smoothstep(0.75, 1.0, r));
         alpha = min(alpha, mix(1.0, hole, vOcc));
+    }
+    if (vCursorOcc > 0.0) {
+        float r = length(vArt - vec2(pc.cursorX, pc.cursorY)) / pc.holeRadius;
+        alpha = min(alpha, mix(pc.holeMinAlpha, 1.0, smoothstep(0.75, 1.0, r)));
     }
     // Alpha below 1 fades a sprite by ordered dithering (4x4 Bayer on art pixels, so the pattern sticks to the world and does
     // not crawl when the camera moves), keeping hard edges. Game.Render.OcclusionAudit repeats this rule on the CPU.

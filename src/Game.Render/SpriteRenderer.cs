@@ -6,8 +6,9 @@ using Game.Core.Iso;
 namespace Game.Render;
 
 /// <summary>Where the scene is looking, in iso art pixels. Built by the client from <see cref="IsoCamera"/>.</summary>
-/// <remarks><paramref name="DimBelow"/>: sprites whose cell is on a lower level are drawn at x0.85 light (the player is upstairs); 0 dims nothing.</remarks>
-public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, float DepthBias = 0f, SceneLight? Light = null, PlayerOccluder? Occluder = null, int DimBelow = 0);
+/// <remarks><paramref name="DimBelow"/>: sprites whose cell is on a lower level are drawn at x0.85 light (the player is upstairs); 0 dims nothing.
+/// <paramref name="Cursor"/>: the aim cursor in art pixels while aiming (a second, depth-free hole), null otherwise.</remarks>
+public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, float DepthBias = 0f, SceneLight? Light = null, PlayerOccluder? Occluder = null, int DimBelow = 0, (float X, float Y)? Cursor = null);
 
 /// <summary>Sun colour and ambient floor as linear multipliers, applied to lit sprites by the vertex shader.</summary>
 public readonly record struct SceneLight(float SunR, float SunG, float SunB, float AmbientR, float AmbientG, float AmbientB)
@@ -31,10 +32,11 @@ public readonly record struct SceneLight(float SunR, float SunG, float SunB, flo
 /// </summary>
 public sealed unsafe class SpriteRenderer : IDisposable
 {
-    private const int PUSH_SIZE = 80;
+    private const int PUSH_SIZE = 104;
 
     private readonly record struct PushData(float OriginX, float OriginY, float Width, float Height, float Zoom, float DepthScale, float DepthBias, float SunR, float SunG, float SunB, float AmbientR, float AmbientG, float AmbientB,
-        float HoleX, float HoleY, float HoleDepth, float HoleOn, float HoleRadius, float HoleMinAlpha, float DimBelow);
+        float HoleX, float HoleY, float HoleDepth, float HoleOn, float HoleRadius, float HoleMinAlpha, float DimBelow,
+        float HoleCellX, float HoleCellY, float HoleLevel, float CursorX, float CursorY, float CursorOn);
 
     private readonly VulkanContext _context;
     private readonly DeviceEx _device;
@@ -167,7 +169,9 @@ public sealed unsafe class SpriteRenderer : IDisposable
         var push = new PushData(view.OriginX, view.OriginY, extent.Width, extent.Height, view.Zoom, 1f / IsoProjection.DEPTH_RANGE, view.DepthBias,
             light.SunR, light.SunG, light.SunB, light.AmbientR, light.AmbientG, light.AmbientB,
             view.Occluder?.X ?? 0f, view.Occluder?.Y ?? 0f, view.Occluder?.Depth ?? 0f, view.Occluder is null ? 0f : 1f,
-            view.Occluder?.HoleRadius ?? PlayerOccluder.RADIUS, view.Occluder?.CoreAlpha ?? PlayerOccluder.MIN_ALPHA, view.DimBelow);
+            view.Occluder?.HoleRadius ?? PlayerOccluder.RADIUS, view.Occluder?.CoreAlpha ?? PlayerOccluder.MIN_ALPHA, view.DimBelow,
+            (view.Occluder?.CellX ?? 0) & 4095, (view.Occluder?.CellY ?? 0) & 4095, view.Occluder?.Level ?? 0,
+            view.Cursor?.X ?? 0f, view.Cursor?.Y ?? 0f, view.Cursor is null ? 0f : 1f);
         commandBuffer.PushConstants(_pipelineLayout, VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit, (ByteSize)0, push);
         commandBuffer.Draw(6, _count, 0, 0);
     }

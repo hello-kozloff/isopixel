@@ -32,6 +32,10 @@ layout(push_constant) uniform Push {
     float holeRadius;             // hole radius, art pixels
     float holeMinAlpha;           // opacity in the clear core of the hole
     float dimBelow;               // cells on a level below this are lit x0.85 (player upstairs); 0 dims nothing
+    float holeCellX, holeCellY;   // the player's cell, wrapped to 12 bits like Sprite.cell
+    float holeLevel;              // the player's level
+    float cursorX, cursorY;       // aim cursor, art pixels
+    float cursorOn;               // 1 while aiming: a second hole at the cursor
 } pc;
 
 layout(location = 0) out vec3 vUv;
@@ -39,6 +43,7 @@ layout(location = 1) out vec4 vTint;
 layout(location = 2) out vec3 vLight;
 layout(location = 3) out vec2 vArt;
 layout(location = 4) out float vOcc;
+layout(location = 7) out float vCursorOcc;
 layout(location = 5) flat out vec2 vAnchor; // wall anchor (cell top corner), art pixels
 layout(location = 6) flat out uint vCut;    // SpriteInstance.Cut
 
@@ -55,12 +60,21 @@ void main() {
     vArt = p;
     vAnchor = vec2(s.pos.x + s.size.x * 0.5, s.pos.y + s.size.y - 32.0);
     vCut = s.cut;
-    // Occlusion hole eligibility (see sprite.frag): nearer than the player (ramped over one diagonal, 16 depth units), and able to cover
-    // a person: tall (walls, blocks, stairs) or on a higher level (roofs, upper floors; half a level is 131072 depth units).
+    // Occlusion hole eligibility (see sprite.frag, Game.Render.PlayerOccluder): nearer than the player (ramped over one diagonal, 16
+    // depth units), able to cover a person (tall: walls, blocks, stairs; or on a higher level, half a level is 131072 depth units),
+    // not cut down to a stub, and standing at most 3 diagonals south-east of the player's cell (and at most one cell north or west).
     float ahead = s.depth - pc.holeDepth;
-    // A wall cut down to its stub is no occluder any more: the hole must not eat the stub.
-    bool covers = (s.size.y > 48.0 || ahead > 131072.0) && (s.cut & 255u) == 255u;
-    vOcc = (pc.holeOn > 0.5 && covers) ? clamp(ahead / 16.0, 0.0, 1.0) : 0.0;
+    bool tall = (s.size.y > 48.0 || ahead > 131072.0) && (s.cut & 255u) == 255u;
+    bool near = false;
+    if ((s.cell >> 31) != 0u) {
+        int dx = ((int(s.cell & 4095u) - int(pc.holeCellX) + 2048) & 4095) - 2048;
+        int dy = ((int((s.cell >> 12) & 4095u) - int(pc.holeCellY) + 2048) & 4095) - 2048;
+        int dl = int((s.cell >> 24) & 15u) - int(pc.holeLevel);
+        near = dl >= 0 && dx >= -1 && dy >= -1 && dx + dy <= 6;
+    }
+    vOcc = (pc.holeOn > 0.5 && tall && near) ? clamp(ahead / 16.0, 0.0, 1.0) : 0.0;
+    // The aim cursor opens any tall sprite that is not cut (Project Zomboid B42 cursor stencil).
+    vCursorOcc = (pc.cursorOn > 0.5 && (s.size.y > 48.0) && (s.cut & 255u) == 255u) ? 1.0 : 0.0;
     vUv = vec3(mix(s.uv.xy, s.uv.zw, c), s.layer);
     vTint = unpackUnorm4x8(s.tint);
     // flags: bit 7 lit, bits 0..6 sky openness, bytes 1..3 lamp light. Flags 0 = unlit.

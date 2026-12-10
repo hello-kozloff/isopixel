@@ -15,10 +15,27 @@ public sealed class PlayerOccluderTests
     }
 
     [Fact]
-    public void HoleIsRoundClearAtTheCoreAndLargerThanAPerson()
+    public void HoleIsSmallRoundAndClearAtTheCore()
     {
-        Assert.True(PlayerOccluder.RADIUS > 4 * PlayerOccluder.CHEST_HEIGHT);
+        Assert.Equal(1.75f * IsoProjection.TILE_WIDTH, PlayerOccluder.RADIUS); // 1.75 cells: the silhouette, not the street
+        Assert.True(PlayerOccluder.RADIUS > 2 * PlayerOccluder.CHEST_HEIGHT);
         Assert.Equal(0f, PlayerOccluder.MIN_ALPHA);
+    }
+
+    [Fact]
+    public void OnlySpritesWithinThreeDiagonalsSouthEastAreInRange()
+    {
+        var o = PlayerOccluder.At(10.5f, 10.5f, 0f, 0);
+        Assert.True(o.InRange(SpriteInstance.PackCell(11, 11, 0)));
+        Assert.True(o.InRange(SpriteInstance.PackCell(13, 13, 0)), "three diagonals");
+        Assert.True(o.InRange(SpriteInstance.PackCell(9, 12, 0)), "one cell west, still in front");
+        Assert.False(o.InRange(SpriteInstance.PackCell(14, 13, 0)), "beyond three diagonals");
+        Assert.False(o.InRange(SpriteInstance.PackCell(8, 12, 0)), "two cells west");
+        Assert.False(o.InRange(SpriteInstance.PackCell(11, 11, 0) & ~(1u << 31)), "no cell (entities)");
+        var upstairs = PlayerOccluder.At(10.5f, 10.5f, 1f, 1);
+        Assert.False(upstairs.InRange(SpriteInstance.PackCell(11, 11, 0)), "a lower level never covers");
+        var wrapped = PlayerOccluder.At(4095.5f, 4095.5f, 0f, 0);
+        Assert.True(wrapped.InRange(SpriteInstance.PackCell(4097, 4096, 0)), "12 bit wrap");
     }
 
     [Fact]

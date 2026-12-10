@@ -91,7 +91,7 @@ public static class OcclusionAudit
         if (hole is { } h)
         {
             var ahead = s.Depth - h.Depth;
-            var covers = (s.Height > 48f || ahead > 131072f) && (s.Cut & 0xFF) == SpriteInstance.UNCUT;
+            var covers = (s.Height > 48f || ahead > 131072f) && (s.Cut & 0xFF) == SpriteInstance.UNCUT && h.InRange(s.Cell);
             var occ = covers ? Math.Clamp(ahead / 16f, 0f, 1f) : 0f;
             if (occ > 0f)
             {

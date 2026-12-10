@@ -9,7 +9,7 @@ public sealed class VisibilityTuning
     public bool Hole { get; set; } = true;
 
     /// <summary>Hole radius in art pixels.</summary>
-    public float HoleRadius { get; set; } = 160f;
+    public float HoleRadius { get; set; } = 112f;
 
     /// <summary>Opacity of occluders in the clear core of the hole.</summary>
     public float HoleMinAlpha { get; set; }

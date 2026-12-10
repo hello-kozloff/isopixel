@@ -251,7 +251,7 @@ internal static class ClientApp
                 entityTotal += itemTotal;
                 total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
-                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light, Occluder = driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0 };
+                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light, Occluder = driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0, Cursor = AimCursor(playerInput, camera, originX, originY, window.ContentScale) };
                 worldStats.LoadedChunks = world.ChunkCount;
                 worldStats.MeshCount = meshes.MeshCount;
                 if (frames % 30 == 0)
@@ -354,6 +354,15 @@ internal static class ClientApp
         var collapsed = viewCut.Enabled ? viewCut.CollapsedCount : 0;
         var c = CultureInfo.InvariantCulture;
         return string.Create(c, $"audit scenario={name} player={withHole:F3} player_nohole={withoutHole:F3} probes={(probes == 0 ? 1f : probeSum / probes):F3} probe_count={probes} cut={OcclusionAudit.CountCut(sprites)} hidden={hidden} upper={upper} collapsed={collapsed} sprites={sprites.Length}");
+    }
+
+    /// <summary>The mouse in art pixels while aiming (Space), for the cursor hole; null otherwise.</summary>
+    private static (float X, float Y)? AimCursor(PlayerInput input, IsoCamera camera, float originX, float originY, float2 contentScale)
+    {
+        if (!input.Aim)
+            return null;
+        var mouse = ImGui.GetIO().MousePos;
+        return (originX + mouse.X * contentScale.X / camera.Zoom, originY + mouse.Y * contentScale.Y / camera.Zoom);
     }
 
     private static SpriteAtlas LoadTestAtlas(TextureArray texture, SpriteMasks masks)
