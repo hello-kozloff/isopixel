@@ -1,0 +1,38 @@
+using Brutal.GlfwApi;
+using Brutal.ImGuiApi;
+
+namespace Game.Client;
+
+/// <summary>
+/// WASD or arrows move the player in screen directions (W is up on screen, which is -x, -y in the world). F toggles
+/// camera follow; with follow off the same keys pan the camera instead and the player stands still.
+/// </summary>
+internal sealed class PlayerInput(GlfwWindow window)
+{
+    private bool _followKeyDown;
+
+    public bool Follow { get; private set; } = true;
+
+    public (float X, float Y) Intent { get; private set; }
+
+    public void Update()
+    {
+        var f = IsDown(GlfwKey.F);
+        if (f && !_followKeyDown && !ImGui.GetIO().WantCaptureKeyboard)
+            Follow = !Follow;
+        _followKeyDown = f;
+
+        if (!Follow)
+        {
+            Intent = default;
+            return;
+        }
+
+        var right = (IsDown(GlfwKey.D) || IsDown(GlfwKey.Right) ? 1f : 0f) - (IsDown(GlfwKey.A) || IsDown(GlfwKey.Left) ? 1f : 0f);
+        var down = (IsDown(GlfwKey.S) || IsDown(GlfwKey.Down) ? 1f : 0f) - (IsDown(GlfwKey.W) || IsDown(GlfwKey.Up) ? 1f : 0f);
+        // Screen right is world (+1, -1), screen down is world (+1, +1).
+        Intent = (right + down, down - right);
+    }
+
+    private bool IsDown(GlfwKey key) => (int)window.GetKey(key) == Glfw.Constants.GLFW_PRESS;
+}

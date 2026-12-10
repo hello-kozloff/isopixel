@@ -14,6 +14,10 @@ internal sealed class CameraController
 
     private readonly GlfwWindow _window;
     private float _scrollSteps;
+
+    /// <summary>Whether WASD and arrows pan the camera (off while they drive the player).</summary>
+    public bool KeyPan { get; set; } = true;
+
     private bool _dragging;
     private float _lastX;
     private float _lastY;
@@ -49,6 +53,9 @@ internal sealed class CameraController
         _dragging = held;
         _lastX = cursorX;
         _lastY = cursorY;
+
+        if (!KeyPan)
+            return;
 
         var move = KEY_PAN_DEVICE_PIXELS_PER_SECOND * deltaSeconds;
         var dx = 0f;

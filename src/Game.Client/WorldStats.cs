@@ -7,6 +7,14 @@ internal sealed class WorldStats
 {
     public RollingSamples GenerateMs { get; } = new(64);
 
+    public RollingSamples TickMs { get; } = new(128);
+
+    public int Entities { get; set; }
+
+    public int TicksThisFrame { get; set; }
+
+    public bool Follow { get; set; }
+
     public int LoadedChunks { get; set; }
 
     public int MeshCount { get; set; }

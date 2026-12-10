@@ -91,7 +91,17 @@ def block(name, top, left, right):
     write_png(name, w, hgt, px)
 
 
-def person(name):
+def legs(step, x, y):
+    """Walk frames: legs spread (step 1) or crossed over (step -1), widening with height above the feet."""
+    if y < 33:
+        return 4 <= x < 12
+    spread = (y - 32) // 2
+    left = 4 + (spread if step > 0 else -spread // 2)
+    right = 10 - (spread if step > 0 else -spread // 2)
+    return left <= x < left + 2 or right <= x < right + 2
+
+
+def person(name, step=0):
     w, h = 16, 40
     px = canvas(w, h)
     skin, shirt, pants = (230, 190, 150), (200, 60, 70), (50, 60, 110)
@@ -101,7 +111,9 @@ def person(name):
                 put(px, w, x, y, skin)
             elif 10 <= y < 26 and 3 <= x < 13:
                 put(px, w, x, y, shirt)
-            elif 26 <= y < 40 and 4 <= x < 12 and not (7 <= x < 9 and y > 32):
+            elif 26 <= y < 40 and 4 <= x < 12 and not (7 <= x < 9 and y > 32) and step == 0:
+                put(px, w, x, y, pants)
+            elif 26 <= y < 40 and step != 0 and legs(step, x, y):
                 put(px, w, x, y, pants)
     write_png(name, w, h, px)
 
@@ -116,6 +128,8 @@ def main():
     block("block_brick.png", (190, 150, 120), (150, 90, 70), (120, 70, 55))
     block("block_stone.png", (170, 170, 176), (120, 122, 130), (92, 94, 102))
     person("person.png")
+    person("person_walk_0.png", 1)
+    person("person_walk_1.png", -1)
 
 
 main()

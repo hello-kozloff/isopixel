@@ -8,6 +8,7 @@ using Game.Core;
 using Game.Core.Imaging;
 using Game.Core.Iso;
 using Game.Render;
+using Game.Sim;
 using Game.World;
 
 namespace Game.Client;
@@ -61,8 +62,28 @@ internal static class ClientApp
         var world = new WorldMap(new TerrainGenerator(options.Seed, tiles));
         var meshes = new ChunkMeshCache(tiles, tileRegions);
         var worldStats = new WorldStats();
-        var streamer = new WorldStreamer(world, meshes, worldStats);
-        var figure = new DemoFigure(atlas.Get("person"), Chunk.SIZE / 2f, Chunk.SIZE / 2f);
+        var streamer = new WorldStreamer(world, meshes, worldStats, !options.KeepChunks);
+        var animations = AnimationSet.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assets", "defs", "animations.json")), EntitySimulation.TICK_RATE);
+        var animationFrames = new SpriteRegion[animations.Count][];
+        for (var clip = 0; clip < animations.Count; clip++)
+        {
+            var names = animations[clip].Frames;
+            animationFrames[clip] = new SpriteRegion[names.Length];
+            for (var frame = 0; frame < names.Length; frame++)
+                animationFrames[clip][frame] = atlas.Get(names[frame]);
+        }
+
+        var store = new EntityStore(Math.Max(1024, options.Entities + 16));
+        var sim = new EntitySimulation(world, tiles, animations, store, options.Seed);
+        var entitySprites = new EntitySpriteBuilder(store, animations, animationFrames);
+        var playerInput = new PlayerInput(window);
+        var player = EntityId.None;
+        if (!stress)
+        {
+            player = SpawnEntities(world, sim, options.Entities, options.Seed);
+        }
+
+        var driver = new SimulationDriver(sim, player, playerInput, worldStats);
         var camera = new IsoCamera();
         var (centerX, centerY) = stress
             ? IsoProjection.ToScreen(sceneSize * 0.5f, sceneSize * 0.5f, 0)
@@ -121,7 +142,10 @@ internal static class ClientApp
 
             var sceneStart = Stopwatch.GetTimestamp();
             var deltaSeconds = (float)Math.Min(period, 100.0) / 1000f;
+            controller.KeyPan = !playerInput.Follow || stress;
             controller.Update(camera, deltaSeconds);
+            if (!stress)
+                driver.Advance(deltaSeconds, camera);
             if (options.Fly)
                 FlyCamera(camera, deltaSeconds);
             var (originX, originY) = camera.SnappedOrigin(framebuffer.X, framebuffer.Y);
@@ -143,9 +167,8 @@ internal static class ClientApp
                 streamer.Update(originX, originY, visibleWidth, visibleHeight);
                 meshes.ResetFrameStats();
                 written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, out total);
-                total++;
-                if (written < instances.Length)
-                    instances[written++] = figure.At(seconds);
+                written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, out var entityTotal);
+                total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
                 view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY) };
                 worldStats.LoadedChunks = world.ChunkCount;
@@ -225,6 +248,28 @@ internal static class ClientApp
         view = new SceneView(0f, 0f, zoom);
     }
 
+    /// <summary>Preloads chunks around the spawn point, then spawns the player and the wanderers on free tiles.</summary>
+    private static EntityId SpawnEntities(WorldMap world, EntitySimulation sim, int wanderers, uint seed)
+    {
+        var spread = Math.Max(24, (int)(Math.Sqrt(wanderers) * 2));
+        var chunkRadius = spread / Chunk.SIZE + 2;
+        for (var cy = -chunkRadius; cy <= chunkRadius; cy++)
+        {
+            for (var cx = -chunkRadius; cx <= chunkRadius; cx++)
+                world.GetOrCreate(new ChunkCoord(cx, cy), out _);
+        }
+
+        var player = sim.SpawnNear(EntityKind.Player, Chunk.SIZE / 2f, Chunk.SIZE / 2f, 0);
+        for (var i = 0; i < wanderers; i++)
+        {
+            var x = Chunk.SIZE / 2 + (int)(Hashing.Hash2(i, 1, seed) % (uint)(2 * spread)) - spread;
+            var y = Chunk.SIZE / 2 + (int)(Hashing.Hash2(i, 2, seed) % (uint)(2 * spread)) - spread;
+            sim.SpawnNear(EntityKind.Wanderer, x, y, 0, 2);
+        }
+
+        return player;
+    }
+
     /// <summary>Diagonal camera flight, about 40 tiles per second, so the streamer keeps crossing chunk borders.</summary>
     private static void FlyCamera(IsoCamera camera, float deltaSeconds)
     {
@@ -275,6 +320,7 @@ internal static class ClientApp
         if (worldStats is { LoadedChunks: > 0 })
         {
             report.AppendLine(c, $"world: {worldStats.LoadedChunks} chunks loaded, {worldStats.GeneratedChunks} generated, {worldStats.EvictedChunks} evicted, generate ms/batch avg {worldStats.GenerateMs.Average():F3} max {worldStats.GenerateMs.Max():F3}");
+            report.AppendLine(c, $"entities: {worldStats.Entities}, tick ms avg {worldStats.TickMs.Average():F3} p99 {worldStats.TickMs.Percentile(0.99f):F3} max {worldStats.TickMs.Max():F3} ({EntitySimulation.TICK_RATE} Hz, budget {1000f / EntitySimulation.TICK_RATE:F0} ms)");
             report.AppendLine(c, $"  meshes: {worldStats.MeshCount} cached, {worldStats.MeshBytes / 1024} KiB, rebuilds {worldStats.TotalRebuilds} total, edits {worldStats.Edits}");
         }
 

@@ -38,6 +38,9 @@ public sealed class WorldMap(ITerrainGenerator generator)
         return chunk;
     }
 
+    /// <summary>Whether the chunk holding this tile is loaded.</summary>
+    public bool IsLoaded(int x, int y) => _chunks.ContainsKey(ChunkCoord.OfTile(x, y));
+
     /// <summary>Tile id at a cell; empty for unloaded chunks and levels outside 0..7 (does not generate).</summary>
     public ushort GetTile(int x, int y, int level)
     {

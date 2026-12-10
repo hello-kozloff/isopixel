@@ -9,7 +9,7 @@ namespace Game.Client;
 /// Keeps the chunks around the viewport loaded: generates missing ones and drops far, unmodified ones. Work happens
 /// only when the covered chunk rectangle changes, so a still camera costs nothing.
 /// </summary>
-internal sealed class WorldStreamer(WorldMap world, ChunkMeshCache cache, WorldStats stats)
+internal sealed class WorldStreamer(WorldMap world, ChunkMeshCache cache, WorldStats stats, bool evict = true)
 {
     /// <summary>Chunks loaded beyond the visible rectangle. Tall content (M4) will need more: 8 levels shift up to 48 tiles.</summary>
     private const int LOAD_MARGIN = 1;
@@ -53,7 +53,7 @@ internal sealed class WorldStreamer(WorldMap world, ChunkMeshCache cache, WorldS
         }
 
         _removed.Clear();
-        var evicted = world.UnloadOutside(rect.Expand(KEEP_MARGIN - LOAD_MARGIN), _removed);
+        var evicted = !evict ? 0 : world.UnloadOutside(rect.Expand(KEEP_MARGIN - LOAD_MARGIN), _removed);
         if (evicted > 0)
         {
             stats.EvictedChunks += evicted;
