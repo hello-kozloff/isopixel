@@ -30,6 +30,9 @@ public sealed class AnimationSet
 
     public AnimationClip this[int clip] => _clips[clip];
 
+    /// <summary>Index of a clip, or -1 when there is none of that name.</summary>
+    public int Find(string name) => _byName.TryGetValue(name, out var index) ? index : -1;
+
     public int IndexOf(string name) => _byName.TryGetValue(name, out var index) ? index : throw new KeyNotFoundException($"No clip named '{name}'");
 
     /// <summary>Index into the clip's frame list for a clip that has been playing for <paramref name="ticks"/> ticks.</summary>

@@ -125,7 +125,7 @@ public sealed class BuildingTests
             world.SetWall(12, y, 0, WallEdge.West, tiles.IdOf("wall_brick"));
 
         var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
-        Walk(sim, id, 1, 1, 40);
+        Walk(sim, id, 1, 1, 2 * EntitySimulation.TICK_RATE);
         Assert.True(sim.Store.X[id.Index] <= 12f - EntitySimulation.RADIUS + 1e-3f);
         Assert.True(sim.Store.Y[id.Index] > 14f, "slides along the wall");
     }
@@ -395,7 +395,7 @@ public sealed class BuildingTests
         var (_, sim) = StairHouse();
         var id = sim.SpawnNear(EntityKind.Player, 19.5f, 10.5f, 0, 0);
         sim.SetIntent(id, 1, 0);
-        for (var i = 0; i < 8; i++)
+        for (var i = 0; i < EntitySimulation.TICK_RATE * 3 / 10; i++)
             sim.Tick();
         Assert.InRange(sim.Store.Lift[id.Index], 0.05f, 0.95f);
 

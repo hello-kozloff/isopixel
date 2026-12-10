@@ -3,8 +3,8 @@
 
 Run: python3 eng/gen-test-model.py
 A rigged humanoid made of capsules: 7 joints (hips, torso, head, two arms, two legs), every part rigidly weighted to
-one joint, vertex colors, a nose so the facing is readable, and two looping clips: "idle" (2 s) and "walk" (1 s,
-authored for about 1.5 m/s). Y is up, the character faces +Z, 1 unit is 1 meter (about 1.83 m tall).
+one joint, vertex colors, a nose so the facing is readable, and three looping clips: "idle" (2 s), "walk" (1 s,
+authored for about 1.5 m/s) and "jog" (0.7 s, authored for about 3.5 m/s). Y is up, the character faces +Z, 1 unit is 1 meter (about 1.83 m tall).
 Like the sprites it exists to exercise the renderer (skinning, depth, facing), not to look good.
 """
 import json
@@ -107,7 +107,23 @@ def animations():
         "trans": {0: [(0, REST_T[0][1] + 0.006 * math.sin(p), 0) for p in ip]},
         "times": itimes,
     }
-    return [idle, walk]
+    # Jog: authored for about 3.5 m/s (the player's speed), 0.7 s per cycle (two steps of about 1.2 m), longer swings, a forward lean.
+    jog_keys = 8
+    jtimes = [0.7 * k / jog_keys for k in range(jog_keys + 1)]
+    jp = [2 * math.pi * k / jog_keys for k in range(jog_keys + 1)]
+    jog = {
+        "name": "jog",
+        "rot": {
+            5: [qaxis((1, 0, 0), 38 * math.sin(p)) for p in jp],
+            6: [qaxis((1, 0, 0), -38 * math.sin(p)) for p in jp],
+            3: [qaxis((1, 0, 0), -45 * math.sin(p) - 10) for p in jp],
+            4: [qaxis((1, 0, 0), 45 * math.sin(p) - 10) for p in jp],
+            1: [qaxis((1, 0, 0), 8) for p in jp],
+        },
+        "trans": {0: [(0, REST_T[0][1] - 0.03 + 0.045 * math.cos(2 * p), 0) for p in jp]},
+        "times": jtimes,
+    }
+    return [idle, walk, jog]
 
 
 class Bin:

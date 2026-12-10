@@ -16,6 +16,42 @@ public static class DemoTown
 
     public const int HOUSE_COUNT = 9;
 
+    /// <summary>Start of the walk-through <see cref="Tour"/>: on the street south of house 7's front door.</summary>
+    public const int TOUR_START_X = 19;
+    public const int TOUR_START_Y = 36;
+
+    /// <summary>
+    /// The walk-through of the town in world cells (cell centres are x.5): through house 7 (front door, east room, partition door, west
+    /// room, stairs up, upper floor, stairs down, out) and on to the street behind house 5 (4 storeys). Levels change by walking over
+    /// the stairs (the flight at 15, 27 climbs +x and lands at 16, 27 on level 1).
+    /// </summary>
+    public static readonly (float X, float Y)[] Tour =
+    [
+        (19.5f, 34.5f), // in front of the door
+        (19.5f, 31.5f), // through the door into the east room
+        (20.5f, 29.5f),
+        (19.5f, 29.5f), // partition door
+        (17.5f, 29.5f), // west room
+        (14.5f, 28.5f),
+        (14.5f, 27.5f), // foot of the stairs (15, 27 climbs +x)
+        (16.5f, 27.5f), // up: the landing on level 1
+        (16.5f, 29.5f),
+        (19.5f, 29.5f), // upper floor, partition door
+        (21.5f, 30.5f), // east room upstairs
+        (19.5f, 29.5f),
+        (16.5f, 29.5f),
+        (16.5f, 27.5f), // back on the landing
+        (14.5f, 27.5f), // down to level 0
+        (14.5f, 29.5f),
+        (19.5f, 29.5f),
+        (19.5f, 32.5f),
+        (19.5f, 35.5f), // out
+        (25f, 35.5f),
+        (25f, 12.5f), // the street between houses 4 and 5
+        (30.5f, 12.5f), // behind house 5 (4 storeys)
+    ];
+
+
     /// <summary>House <paramref name="index"/> (row-major, 0 is the north-west one).</summary>
     public static DemoHouse House(int index)
     {

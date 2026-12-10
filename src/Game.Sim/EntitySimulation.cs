@@ -9,7 +9,8 @@ namespace Game.Sim;
 /// </summary>
 public sealed class EntitySimulation
 {
-    public const int TICK_RATE = 20;
+    /// <summary>60 Hz: input reaches the screen within about 25 ms and a released key stops the walker within 0.06 tiles.</summary>
+    public const int TICK_RATE = 60;
     public const float TICK_SECONDS = 1f / TICK_RATE;
 
     /// <summary>Half the collision box width in tiles.</summary>
@@ -21,9 +22,30 @@ public sealed class EntitySimulation
     public const float PLAYER_SPEED = 3.5f;
     public const float WANDERER_SPEED = 1.5f;
 
+    /// <summary>Corner assist: how far to the side (tiles) a blocked step looks for a free lane.</summary>
+    public const float NUDGE_REACH = 0.35f;
+
+    /// <summary>Corner assist: sideways speed as a share of the blocked step.</summary>
+    public const float NUDGE_SPEED = 0.7f;
+
+    /// <summary>Corner assist only helps input that is mostly along the blocked axis (the other component below this).</summary>
+    private const float NUDGE_MAX_CROSS = 0.35f;
+
+    private const int NUDGE_PROBES = 7;
+
     private const uint THINK_SALT = 0x6a09e667;
-    private const int MIN_THINK_TICKS = 10;
-    private const int THINK_SPREAD = 50;
+    private const int MIN_THINK_TICKS = TICK_RATE / 2;
+    private const int THINK_SPREAD = TICK_RATE * 5 / 2;
+
+    /// <summary>
+    /// A 45 degree change of facing counts only after it is asked for this many ticks in a row (83 ms): letting go of the two keys of a
+    /// diagonal a few milliseconds apart does not leave the walker (and the view cone) turned toward the key released last. Larger turns
+    /// are immediate.
+    /// </summary>
+    public const int FACING_COMMIT_TICKS = 5;
+
+    /// <summary>Wanted speed (tiles per second) from which a mover plays the jog clip (when the animation set has one) instead of the walk.</summary>
+    public const float JOG_SPEED = 2.6f;
 
     private static readonly (float X, float Y)[] _directions = BuildDirections();
 
@@ -36,6 +58,8 @@ public sealed class EntitySimulation
     private readonly uint _seed;
     private readonly int _idleClip;
     private readonly int _walkClip;
+    private readonly int _jogClip;
+    private readonly AnimationSet _animations;
 
     public EntitySimulation(WorldMap world, TileRegistry tiles, AnimationSet animations, EntityStore store, uint seed)
     {
@@ -44,6 +68,9 @@ public sealed class EntitySimulation
         _seed = seed;
         _idleClip = animations.IndexOf("person_idle");
         _walkClip = animations.IndexOf("person_walk");
+        var jog = animations.Find("person_jog");
+        _jogClip = jog < 0 ? _walkClip : jog;
+        _animations = animations;
         _solid = new bool[tiles.Count + 1];
         _standable = new bool[tiles.Count + 1];
         _isStairs = new bool[tiles.Count + 1];
@@ -231,6 +258,7 @@ public sealed class EntitySimulation
 
             s.PrevX[i] = s.X[i];
             s.PrevY[i] = s.Y[i];
+            s.PrevHeight[i] = s.Level[i] + s.Lift[i];
             if (s.Kind[i] == EntityKind.Item)
                 continue;
             if (s.Kind[i] == EntityKind.Wanderer && TickNumber >= s.ThinkAt[i])
@@ -277,18 +305,99 @@ public sealed class EntitySimulation
         // Already inside something (an edit landed on the entity): let it walk out instead of freezing it.
         var inside = IsBlocked(s.X[i], s.Y[i], s.Level[i]);
         var moved = false;
-        if (dx != 0 && TryStep(i, s.X[i] + dx, s.Y[i], inside))
+        var blockedX = false;
+        var blockedY = false;
+        if (dx != 0)
+        {
+            if (TryStep(i, s.X[i] + dx, s.Y[i], inside))
+                moved = true;
+            else
+                blockedX = true;
+        }
+
+        if (dy != 0)
+        {
+            if (TryStep(i, s.X[i], s.Y[i] + dy, inside))
+                moved = true;
+            else
+                blockedY = true;
+        }
+
+        // Corner assist: walking (mostly) straight into the end of a wall or a door frame slides around it when a free way is close.
+        if (blockedX && MathF.Abs(s.MoveY[i]) < NUDGE_MAX_CROSS && Nudge(i, dx, 0f))
             moved = true;
-        if (dy != 0 && TryStep(i, s.X[i], s.Y[i] + dy, inside))
+        else if (blockedY && MathF.Abs(s.MoveX[i]) < NUDGE_MAX_CROSS && Nudge(i, 0f, dy))
             moved = true;
 
-        s.Facing[i] = (byte)Facing8.FromIntent(s.MoveX[i], s.MoveY[i], s.Facing[i]);
+        Turn(i, Facing8.FromIntent(s.MoveX[i], s.MoveY[i], s.Facing[i]));
         var screen = s.MoveX[i] - s.MoveY[i];
         if (screen > 0.01f)
             s.FaceX[i] = 1;
         else if (screen < -0.01f)
             s.FaceX[i] = -1;
         return moved;
+    }
+
+    /// <summary>
+    /// Looks up to <see cref="NUDGE_REACH"/> tiles to both sides of a blocked step (<paramref name="dx"/>, <paramref name="dy"/>, one of them
+    /// 0) for a lane where the step fits, nearest first and the left side first on a tie, and moves sideways toward it by at most
+    /// <see cref="NUDGE_SPEED"/> of the step. Returns whether it moved.
+    /// </summary>
+    private bool Nudge(int i, float dx, float dy)
+    {
+        var s = Store;
+        int level = s.Level[i];
+        var x = s.X[i];
+        var y = s.Y[i];
+        var along = dx != 0f;
+        for (var k = 1; k <= NUDGE_PROBES; k++)
+        {
+            var offset = NUDGE_REACH * k / NUDGE_PROBES;
+            for (var side = -1; side <= 1; side += 2)
+            {
+                var ox = along ? 0f : side * offset;
+                var oy = along ? side * offset : 0f;
+                if (IsBlocked(x + ox, y + oy, level) || IsBlocked(x + ox + dx, y + oy + dy, level))
+                    continue;
+                int laneX = (int)MathF.Floor(x + ox), laneY = (int)MathF.Floor(y + oy);
+                int nextX = (int)MathF.Floor(x + ox + dx), nextY = (int)MathF.Floor(y + oy + dy);
+                if ((laneX != nextX || laneY != nextY) && !StairsAllow(laneX, laneY, nextX, nextY, level, level))
+                    continue;
+                var step = MathF.Min(offset, NUDGE_SPEED * MathF.Abs(along ? dx : dy));
+                return TryStep(i, x + (along ? 0f : side * step), y + (along ? side * step : 0f), false);
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a step from cell (cx, cy) on <paramref name="fromLevel"/> to the neighbouring cell (tx, ty) on <paramref name="toLevel"/> may
+    /// cross a staircase edge: a flight is entered and left only through its ends (its sides act as rails, so the height never jumps).
+    /// Leaving a flight at its high end must climb a level; entering one on the same or the next level must come from its low end, and
+    /// entering one on the level below (walking down from above) from its high end.
+    /// </summary>
+    private bool StairsAllow(int cx, int cy, int tx, int ty, int fromLevel, int toLevel)
+    {
+        var stepX = tx - cx;
+        var stepY = ty - cy;
+        if (IsStairs(cx, cy, fromLevel, out var fromX, out var fromY))
+        {
+            var up = stepX == fromX && stepY == fromY;
+            var down = stepX == -fromX && stepY == -fromY;
+            // Down the low end stays on the level, or continues onto a lower flight right below it (flights without a landing).
+            if (!(up ? toLevel == fromLevel + 1 : down && (toLevel == fromLevel || toLevel == fromLevel - 1)))
+                return false;
+        }
+
+        if (IsStairs(tx, ty, toLevel, out var toX, out var toY))
+        {
+            var sign = toLevel >= fromLevel ? 1 : -1;
+            if (stepX != sign * toX || stepY != sign * toY)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -323,7 +432,7 @@ public sealed class EntitySimulation
 
         for (var c = 0; c < count; c++)
         {
-            if (inside || !IsBlocked(nx, ny, candidates[c]))
+            if (inside || (!IsBlocked(nx, ny, candidates[c]) && StairsAllow(cx, cy, tx, ty, level, candidates[c])))
             {
                 Place(i, nx, ny, candidates[c]);
                 return true;
@@ -352,18 +461,60 @@ public sealed class EntitySimulation
         s.Lift[i] = climbX > 0 ? fx : climbX < 0 ? 1f - fx : climbY > 0 ? fy : 1f - fy;
     }
 
+    /// <summary>Applies a wanted facing: 45 degree turns wait for <see cref="FACING_COMMIT_TICKS"/>, larger ones are immediate.</summary>
+    private void Turn(int i, int wanted)
+    {
+        var s = Store;
+        var current = s.Facing[i];
+        if (wanted == current)
+        {
+            s.FacingHeld[i] = 0;
+            return;
+        }
+
+        var steps = (wanted - current + 8) & 7;
+        if (steps is not (1 or 7))
+        {
+            s.Facing[i] = (byte)wanted;
+            s.FacingHeld[i] = 0;
+            return;
+        }
+
+        if (s.FacingPending[i] != wanted)
+        {
+            s.FacingPending[i] = (byte)wanted;
+            s.FacingHeld[i] = 0;
+        }
+
+        if (++s.FacingHeld[i] >= FACING_COMMIT_TICKS)
+        {
+            s.Facing[i] = (byte)wanted;
+            s.FacingHeld[i] = 0;
+        }
+    }
+
     private void Animate(int i)
     {
         var s = Store;
-        var walking = s.PrevX[i] != s.X[i] || s.PrevY[i] != s.Y[i];
-        var clip = (ushort)(walking ? _walkClip : _idleClip);
+        var dx = s.X[i] - s.PrevX[i];
+        var dy = s.Y[i] - s.PrevY[i];
+        var walking = dx != 0 || dy != 0;
+        var moved = MathF.Sqrt(dx * dx + dy * dy);
+        // The gait follows the wanted speed, so a slower tick (corner assist, a slide) does not flip between walk and jog.
+        var wanted = s.Speed[i] * MathF.Sqrt(s.MoveX[i] * s.MoveX[i] + s.MoveY[i] * s.MoveY[i]);
+        var clip = (ushort)(!walking ? _idleClip : wanted >= JOG_SPEED ? _jogClip : _walkClip);
         if (s.Clip[i] != clip)
         {
             s.Clip[i] = clip;
             s.AnimTicks[i] = 0;
+            s.AnimTime[i] = 0f;
         }
 
         s.AnimTicks[i]++;
+        var refSpeed = _animations[clip].RefSpeed;
+        var rate = refSpeed > 0f ? moved / TICK_SECONDS / refSpeed : 1f;
+        s.PrevAnimTime[i] = s.AnimTime[i];
+        s.AnimTime[i] += TICK_SECONDS * rate;
     }
 
     /// <summary>The eight compass directions in world axes, normalized.</summary>

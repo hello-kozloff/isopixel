@@ -49,6 +49,15 @@ public sealed class ModelInstanceBuilder
     public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, EntityFade? fade, out int total) =>
         Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, fade, null, out total);
 
+    /// <summary>
+    /// Device pixels per art pixel to round entity positions to (the camera zoom), so entities sit on whole device pixels like the tiles and
+    /// a followed entity keeps its screen pixel (see IsoCamera.Anchor); 0 leaves them unrounded.
+    /// </summary>
+    public int PixelZoom { get; set; }
+
+    /// <summary>Smoothed yaw and clip cross-fades; null draws the 8-way facing and the current clip as they are.</summary>
+    public EntityPose? Pose { get; set; }
+
     /// <summary>As the other overloads; entities are lit by <paramref name="light"/> (unlit when null).</summary>
     public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, EntityFade? fade, EntityLight? light, out int total)
     {
@@ -60,13 +69,15 @@ public sealed class ModelInstanceBuilder
             if (!s.IsAliveAt(i) || s.Kind[i] == EntityKind.Item)
                 continue;
 
-            var x = s.PrevX[i] + (s.X[i] - s.PrevX[i]) * alpha;
-            var y = s.PrevY[i] + (s.Y[i] - s.PrevY[i]) * alpha;
+            var x = s.RenderX(i, alpha);
+            var y = s.RenderY(i, alpha);
             var level = s.Level[i];
             var opacity = fade?.Alpha(i) ?? 1f;
             if (level > maxLevel || opacity <= 0f)
                 continue;
-            var (sx, sy) = IsoProjection.ToScreen(x, y, level + s.Lift[i]);
+            var (sx, sy) = IsoProjection.ToScreen(x, y, s.RenderHeight(i, alpha));
+            if (PixelZoom > 0)
+                (sx, sy) = (MathF.Round(sx * PixelZoom) / PixelZoom, MathF.Round(sy * PixelZoom) / PixelZoom);
             if (sx + CULL_HALF_WIDTH < originX || sx - CULL_HALF_WIDTH > originX + visibleWidth || sy + 40f < originY || sy - CULL_HEIGHT > originY + visibleHeight)
                 continue;
 
@@ -75,10 +86,16 @@ public sealed class ModelInstanceBuilder
                 continue;
 
             var clip = s.Clip[i];
-            var animation = _animations[clip];
-            var rate = animation.RefSpeed > 0f ? s.Speed[i] / animation.RefSpeed : 1f;
-            var seconds = (s.AnimTicks[i] - 1 + alpha) * EntitySimulation.TICK_SECONDS * rate;
+            var seconds = s.PrevAnimTime[i] + (s.AnimTime[i] - s.PrevAnimTime[i]) * alpha;
             _palette.Locate(_modelClip[clip], seconds, out var frameA, out var frameB, out var blend);
+            if (Pose is { } pose)
+            {
+                var nearest = blend < 0.5f ? frameA : frameB;
+                if (pose.Fading(i, out var fromFrame, out var weight))
+                    (frameA, frameB, blend) = (fromFrame, nearest, weight);
+                else
+                    pose.Drew(i, nearest);
+            }
 
             var tileX = MathF.Floor(x);
             var tileY = MathF.Floor(y);
@@ -87,7 +104,7 @@ public sealed class ModelInstanceBuilder
                 BaseX = sx,
                 BaseY = sy,
                 Depth = IsoProjection.EntityDepthKey(x, y, level),
-                Yaw = _yaw[s.Facing[i]],
+                Yaw = Pose?.Yaw(i) ?? _yaw[s.Facing[i]],
                 FrameA = (uint)frameA,
                 FrameB = (uint)frameB,
                 Blend = blend,

@@ -138,7 +138,7 @@ public sealed class TerrainGenerator : ITerrainGenerator
     /// </summary>
     public void PlaceHouse(WorldMap world, int x, int y, int width, int depth, int floors, int doorX)
     {
-        if (floors is < 1 or > 6 || width < floors + 4 || depth < 4)
+        if (floors is < 1 or > 6 || width < Math.Max(floors + 4, 2 * floors) || depth < 4)
             throw new ArgumentOutOfRangeException(nameof(floors), "House does not fit its staircase");
         var house = new House(x, y, width, depth, floors, doorX, true);
         var first = ChunkCoord.OfTile(x, y);
@@ -176,15 +176,16 @@ public sealed class TerrainGenerator : ITerrainGenerator
                 {
                     for (var level = 0; level <= house.Floors; level++)
                     {
-                        // Staircase chain: stairs of storey k stand at stairsX + k, the cell above them is open.
-                        var stairwell = level >= 1 && level < house.Floors && x == stairsX + level - 1 && y == stairsY;
+                        // Staircase: the flight of storey k stands at stairsX + 2k, the cell above it is open, and its top lands on
+                        // the floor cell east of it, from which the next flight starts (flights are entered and left only at their ends).
+                        var stairwell = level >= 1 && level < house.Floors && x == stairsX + 2 * (level - 1) && y == stairsY;
                         if (!stairwell)
                             chunk.Set(lx, ly, level, _floorWood);
                     }
 
                     for (var storey = 0; storey < house.Floors - 1; storey++)
                     {
-                        if (x == stairsX + storey && y == stairsY)
+                        if (x == stairsX + 2 * storey && y == stairsY)
                             chunk.Set(lx, ly, storey, _stairs);
                     }
                 }
@@ -235,13 +236,13 @@ public sealed class TerrainGenerator : ITerrainGenerator
 
     /// <summary>
     /// Column whose west edge holds the partition of a house, or -1 for houses narrower than <see cref="PARTITION_WIDTH"/>. Right of
-    /// the middle and right of the staircase chain (whose top arrives at X + Floors), leaving at least two columns on the east side.
+    /// the middle and right of the staircase (whose top lands at X + 2 Floors - 2), leaving at least two columns on the east side.
     /// </summary>
     private static int PartitionX(House house)
     {
         if (house.Width < PARTITION_WIDTH)
             return -1;
-        var x = Math.Max(house.X + house.Width / 2 + 1, house.X + house.Floors + 1);
+        var x = Math.Max(house.X + house.Width / 2 + 1, house.X + 2 * house.Floors - 1);
         return x <= house.X + house.Width - 2 ? x : -1;
     }
 

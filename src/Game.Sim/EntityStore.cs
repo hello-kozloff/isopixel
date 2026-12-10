@@ -37,6 +37,7 @@ public sealed class EntityStore
         PrevY = new float[capacity];
         Level = new byte[capacity];
         Lift = new float[capacity];
+        PrevHeight = new float[capacity];
         MoveX = new float[capacity];
         MoveY = new float[capacity];
         Speed = new float[capacity];
@@ -44,6 +45,10 @@ public sealed class EntityStore
         Facing = new byte[capacity];
         Clip = new ushort[capacity];
         AnimTicks = new int[capacity];
+        AnimTime = new float[capacity];
+        PrevAnimTime = new float[capacity];
+        FacingPending = new byte[capacity];
+        FacingHeld = new byte[capacity];
         Kind = new EntityKind[capacity];
         ThinkAt = new long[capacity];
         Item = new ushort[capacity];
@@ -70,6 +75,18 @@ public sealed class EntityStore
     /// <summary>Progress up a staircase in levels, 0..1, while the entity stands in a stairs cell of its level; 0 otherwise. Height is Level + Lift.</summary>
     public float[] Lift { get; }
 
+    /// <summary>Height (Level + Lift) one tick ago, for render interpolation: on stairs the height changes every tick.</summary>
+    public float[] PrevHeight { get; }
+
+    /// <summary>Position between the last two ticks (alpha 0 is the previous tick, 1 the current one), for rendering and the camera.</summary>
+    public float RenderX(int index, float alpha) => PrevX[index] + (X[index] - PrevX[index]) * alpha;
+
+    /// <inheritdoc cref="RenderX"/>
+    public float RenderY(int index, float alpha) => PrevY[index] + (Y[index] - PrevY[index]) * alpha;
+
+    /// <summary>Height in levels (Level + Lift) between the last two ticks, see <see cref="RenderX"/>.</summary>
+    public float RenderHeight(int index, float alpha) => PrevHeight[index] + (Level[index] + Lift[index] - PrevHeight[index]) * alpha;
+
     /// <summary>Desired movement direction in world axes (length at most 1); set by input or AI each tick.</summary>
     public float[] MoveX { get; }
 
@@ -87,6 +104,21 @@ public sealed class EntityStore
     public ushort[] Clip { get; }
 
     public int[] AnimTicks { get; }
+
+    /// <summary>
+    /// Seconds into the current clip of the 3D model, advanced each tick by the distance actually moved over the clip's reference speed
+    /// (so feet do not skate while sliding along a wall); 1 s per second for clips without a reference speed.
+    /// </summary>
+    public float[] AnimTime { get; }
+
+    /// <summary><see cref="AnimTime"/> one tick ago, for render interpolation (0 right after a clip change).</summary>
+    public float[] PrevAnimTime { get; }
+
+    /// <summary>A 45 degree turn waiting to be held long enough to count (see EntitySimulation.FACING_COMMIT_TICKS).</summary>
+    public byte[] FacingPending { get; }
+
+    /// <summary>Ticks <see cref="FacingPending"/> has been asked for in a row.</summary>
+    public byte[] FacingHeld { get; }
 
     public EntityKind[] Kind { get; }
 
@@ -127,6 +159,7 @@ public sealed class EntityStore
         Y[index] = PrevY[index] = y;
         Level[index] = (byte)level;
         Lift[index] = 0;
+        PrevHeight[index] = level;
         MoveX[index] = 0;
         MoveY[index] = 0;
         Speed[index] = speed;
@@ -134,6 +167,10 @@ public sealed class EntityStore
         Facing[index] = Facing8.DEFAULT;
         Clip[index] = 0;
         AnimTicks[index] = 0;
+        AnimTime[index] = 0f;
+        PrevAnimTime[index] = 0f;
+        FacingPending[index] = Facing8.DEFAULT;
+        FacingHeld[index] = 0;
         Kind[index] = kind;
         ThinkAt[index] = 0;
         Item[index] = 0;

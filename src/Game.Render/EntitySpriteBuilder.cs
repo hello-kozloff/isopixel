@@ -36,6 +36,9 @@ public sealed class EntitySpriteBuilder
     public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, EntityFade? fade, out int total) =>
         Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, fade, null, out total);
 
+    /// <summary>Device pixels per art pixel to round entity positions to (see ModelInstanceBuilder.PixelZoom); 0 leaves them unrounded.</summary>
+    public int PixelZoom { get; set; }
+
     /// <summary>As the other overloads; entities are lit by <paramref name="light"/> (unlit when null).</summary>
     public int Build(Span<SpriteInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, EntityFade? fade, EntityLight? light, out int total)
     {
@@ -47,13 +50,15 @@ public sealed class EntitySpriteBuilder
             if (!s.IsAliveAt(i) || s.Kind[i] == EntityKind.Item)
                 continue;
 
-            var x = s.PrevX[i] + (s.X[i] - s.PrevX[i]) * alpha;
-            var y = s.PrevY[i] + (s.Y[i] - s.PrevY[i]) * alpha;
+            var x = s.RenderX(i, alpha);
+            var y = s.RenderY(i, alpha);
             var level = s.Level[i];
             var opacity = fade?.Alpha(i) ?? 1f;
             if (level > maxLevel || opacity <= 0f)
                 continue;
-            var (sx, sy) = IsoProjection.ToScreen(x, y, level + s.Lift[i]);
+            var (sx, sy) = IsoProjection.ToScreen(x, y, s.RenderHeight(i, alpha));
+            if (PixelZoom > 0)
+                (sx, sy) = (MathF.Round(sx * PixelZoom) / PixelZoom, MathF.Round(sy * PixelZoom) / PixelZoom);
             var clip = s.Clip[i];
             var region = _frames[clip][_animations.FrameAt(clip, s.AnimTicks[i])];
             var left = sx - region.Width / 2f;

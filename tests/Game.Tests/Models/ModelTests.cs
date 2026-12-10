@@ -87,8 +87,9 @@ public sealed class ModelTests
         var walk = model.ClipIndex("walk");
         Assert.Equal(60, palette.FramesOf(idle));
         Assert.Equal(30, palette.FramesOf(walk));
-        Assert.Equal(90, palette.FrameTotal);
-        Assert.Equal(90 * 7, palette.Matrices.Length);
+        Assert.Equal(21, palette.FramesOf(model.ClipIndex("jog"))); // 0.7 s
+        Assert.Equal(111, palette.FrameTotal);
+        Assert.Equal(111 * 7, palette.Matrices.Length);
 
         palette.Locate(walk, 0.5 / 30.0, out var a, out var b, out var blend);
         Assert.Equal(palette.FramesOf(idle), a); // walk starts after idle
@@ -175,7 +176,8 @@ public sealed class ModelTests
         store.X[id.Index] = 11.5f;
         store.Facing[id.Index] = 2;
         store.Clip[id.Index] = 1; // walk
-        store.AnimTicks[id.Index] = 5;
+        store.PrevAnimTime[id.Index] = 0.5f;
+        store.AnimTime[id.Index] = 0.55f;
         var builder = new ModelInstanceBuilder(store, anims, model, palette);
         var output = new ModelInstance[4];
 
@@ -187,7 +189,7 @@ public sealed class ModelTests
         Assert.Equal(sx, output[0].BaseX, 1e-3f);
         Assert.Equal(sy, output[0].BaseY, 1e-3f);
         Assert.Equal(MathF.PI / 2, output[0].Yaw, 1e-5f);
-        // Time = 4.5 ticks * 0.05 s * (3.5 / 1.5) = 0.525 s into the walk clip.
+        // Time halfway between the last two ticks' clip times: 0.525 s into the walk clip.
         palette.Locate(model.ClipIndex("walk"), 0.525, out var a, out var b, out var blend);
         Assert.Equal((uint)a, output[0].FrameA);
         Assert.Equal((uint)b, output[0].FrameB);

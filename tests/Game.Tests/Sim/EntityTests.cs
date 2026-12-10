@@ -109,7 +109,7 @@ public sealed class EntityTests
 
         var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
         sim.SetIntent(id, 1, 1);
-        for (var i = 0; i < 100; i++)
+        for (var i = 0; i < 5 * EntitySimulation.TICK_RATE; i++)
             sim.Tick();
 
         Assert.True(sim.Store.X[id.Index] <= 12f - EntitySimulation.RADIUS + 1e-3f, "must not enter the wall tile");
@@ -199,10 +199,11 @@ public sealed class EntityTests
         Assert.Equal(walk, sim.Store.Clip[id.Index]);
         Assert.Equal(1, sim.Store.AnimTicks[id.Index]);
 
-        // 5 fps at 20 Hz = 4 ticks per frame, 4 frames per loop.
-        Assert.Equal(0, anims.FrameAt(walk, 3));
-        Assert.Equal(1, anims.FrameAt(walk, 4));
-        Assert.Equal(0, anims.FrameAt(walk, 16));
+        // 5 fps: TICK_RATE / 5 ticks per frame, 4 frames per loop.
+        const int perFrame = EntitySimulation.TICK_RATE / 5;
+        Assert.Equal(0, anims.FrameAt(walk, perFrame - 1));
+        Assert.Equal(1, anims.FrameAt(walk, perFrame));
+        Assert.Equal(0, anims.FrameAt(walk, 4 * perFrame));
     }
 
     [Fact]
