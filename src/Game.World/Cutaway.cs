@@ -9,7 +9,9 @@ namespace Game.World;
 /// cell up to two diagonals behind it (away from the camera) belongs to a cut room: a north edge at (x, y) looks at
 /// (x-k, y-1-k), a west edge at (x-1-k, y-k), a corner post at (x-1-k, y-1-k), k = 0..2. Each cut edge animates on its own
 /// between the full wall and the stub, so moving to another room lowers and raises walls edge by edge instead of swapping.
-/// Heights live in a 256x256 torus of world cells (no shifting when the player moves); only edges below full height are visited.
+/// An edge that stops being cut waits <see cref="HOLD_SECONDS"/> before it rises, so turning back and forth in a doorway does not pump
+/// the walls of the room beside it up and down. Heights live in a 256x256 torus of world cells (no shifting when the player moves); only
+/// edges below full height are visited.
 /// Pure CPU, deterministic, no allocation after construction.
 /// </summary>
 public sealed class Cutaway
@@ -23,6 +25,9 @@ public sealed class Cutaway
     /// <summary>How many diagonals behind a wall a cut-room cell makes it cut (k = 0..DEPTH-1).</summary>
     public const int DEPTH = 3;
 
+    /// <summary>Seconds an edge that is no longer cut stays down before it rises.</summary>
+    public const float HOLD_SECONDS = 0.3f;
+
     private const int TORUS = 256;
     private const int TORUS_MASK = TORUS - 1;
     private const int MAX_ROOMS = 16;
@@ -32,6 +37,7 @@ public sealed class Cutaway
     private readonly float[] _height = new float[TORUS * TORUS * 2];
     private readonly byte[] _target = new byte[TORUS * TORUS * 2];
     private readonly byte[] _active = new byte[TORUS * TORUS * 2];
+    private readonly float[] _hold = new float[TORUS * TORUS * 2];
     private readonly int[] _targetX = new int[MAX_EDGES];
     private readonly int[] _targetY = new int[MAX_EDGES];
     private readonly byte[] _targetAxis = new byte[MAX_EDGES];
@@ -93,6 +99,13 @@ public sealed class Cutaway
     {
         ClearTargets();
         RoomCount = 0;
+        if (level != Level)
+        {
+            // Edges of the old level must not stay cut on the new one: no hold.
+            for (var i = 0; i < _activeCount; i++)
+                _hold[Slot(_activeX[i], _activeY[i], _activeAxis[i])] = 0f;
+        }
+
         Level = level;
         if (structure.Level != level)
             return;
@@ -165,9 +178,21 @@ public sealed class Cutaway
         for (var i = 0; i < _activeCount; i++)
         {
             var slot = Slot(_activeX[i], _activeY[i], _activeAxis[i]);
-            var goal = _target[slot] != 0 ? stub : FULL;
+            var stepMove = move;
+            if (_target[slot] != 0)
+            {
+                _hold[slot] = HOLD_SECONDS;
+            }
+            else if (_hold[slot] > 0f)
+            {
+                _hold[slot] -= deltaSeconds;
+                // Only the part of the step after the hold ran out moves the wall.
+                stepMove = _hold[slot] > 0f ? 0f : MathF.Min(move, speed * -_hold[slot]);
+            }
+
+            var goal = _target[slot] != 0 || _hold[slot] > 0f ? stub : FULL;
             var h = _height[slot];
-            h = h < goal ? MathF.Min(goal, h + move) : MathF.Max(goal, h - move);
+            h = h < goal ? MathF.Min(goal, h + stepMove) : MathF.Max(goal, h - stepMove);
             _height[slot] = h;
             if (h >= FULL)
             {
@@ -259,6 +284,7 @@ public sealed class Cutaway
         {
             _active[slot] = 1;
             _height[slot] = FULL;
+            _hold[slot] = HOLD_SECONDS;
             _activeX[_activeCount] = x;
             _activeY[_activeCount] = y;
             _activeAxis[_activeCount] = (byte)edge;

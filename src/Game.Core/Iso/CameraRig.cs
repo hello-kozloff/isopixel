@@ -1,10 +1,12 @@
 namespace Game.Core.Iso;
 
 /// <summary>
-/// Follow camera (M7.5): a critically damped spring pulls <see cref="IsoCamera"/>'s centre toward a target (the player's chest plus a
-/// look-ahead along the walking direction plus, while aiming, a pan toward the cursor). Critically damped means it never overshoots;
-/// at the default <see cref="Frequency"/> it settles within 0.5 s. Zoom stays on <see cref="IsoCamera.ZoomSteps"/> (pixel perfect).
-/// The spring step is the exact solution for a target held over the step, so any frame time is stable. Pure CPU, no allocation.
+/// Follow camera: a critically damped spring pulls <see cref="IsoCamera"/>'s centre toward a target, the player's chest plus a look-ahead
+/// along the walking direction plus, while aiming, a pan toward the cursor. Critically damped means it never overshoots; at the default
+/// <see cref="Frequency"/> it settles within 0.5 s. The look-ahead and the aim pan have springs of their own, slower than the follow
+/// spring, so the camera leans into a walk over about half a second, ignores key taps and wall bumps, and glides back when the player
+/// stops or lets go of aiming. Zoom stays on <see cref="IsoCamera.ZoomSteps"/> (pixel perfect). Every spring step is the exact solution
+/// for a target held over the step, so any frame time is stable. Pure CPU, no allocation.
 /// </summary>
 public sealed class CameraRig
 {
@@ -17,8 +19,33 @@ public sealed class CameraRig
     /// <summary>Longest look-ahead, art pixels.</summary>
     public const float LOOK_AHEAD_MAX = 64f;
 
+    /// <summary>Look-ahead spring rate in 1/s: builds up and dies down over about 0.6 s.</summary>
+    public const float LOOK_AHEAD_FREQUENCY = 5f;
+
+    /// <summary>Time constant (s) of the walking-velocity average the look-ahead is taken from: a key tap barely moves it.</summary>
+    public const float VELOCITY_SMOOTHING = 0.2f;
+
+    /// <summary>Aim pan spring rate in 1/s: the pan toward the cursor eases in over about 0.4 s instead of whipping.</summary>
+    public const float AIM_FREQUENCY = 8f;
+
     private float _velocityX;
     private float _velocityY;
+    private float _walkX;
+    private float _walkY;
+    private float _leadX;
+    private float _leadY;
+    private float _leadVelocityX;
+    private float _leadVelocityY;
+    private float _panX;
+    private float _panY;
+    private float _panVelocityX;
+    private float _panVelocityY;
+
+    /// <summary>The look-ahead offset applied in the last <see cref="Follow"/>, art pixels.</summary>
+    public (float X, float Y) Lead => (_leadX, _leadY);
+
+    /// <summary>The aim pan offset applied in the last <see cref="Follow"/>, art pixels.</summary>
+    public (float X, float Y) Pan => (_panX, _panY);
 
     public float Frequency { get; set; } = DEFAULT_FREQUENCY;
 
@@ -31,11 +58,39 @@ public sealed class CameraRig
         (camera.CenterY, _velocityY) = Spring(camera.CenterY, _velocityY, targetY, Frequency, deltaSeconds);
     }
 
-    /// <summary>Puts the camera on the target at rest (scenario start, teleports).</summary>
+    /// <summary>
+    /// One frame of following: <paramref name="anchorX"/>, <paramref name="anchorY"/> is the point to keep centred (art pixels),
+    /// <paramref name="walkX"/>, <paramref name="walkY"/> the walking velocity on screen (art pixels per second) and <paramref name="panX"/>,
+    /// <paramref name="panY"/> the wanted aim pan (art pixels, 0 when not aiming). Non-finite input (a cursor outside the window) counts as 0;
+    /// a non-finite state snaps back to the anchor.
+    /// </summary>
+    public void Follow(IsoCamera camera, float anchorX, float anchorY, float walkX, float walkY, float panX, float panY, float deltaSeconds)
+    {
+        if (!float.IsFinite(walkX) || !float.IsFinite(walkY))
+            (walkX, walkY) = (0f, 0f);
+        if (!float.IsFinite(panX) || !float.IsFinite(panY))
+            (panX, panY) = (0f, 0f);
+
+        var keep = MathF.Exp(-deltaSeconds / VELOCITY_SMOOTHING);
+        _walkX = walkX + (_walkX - walkX) * keep;
+        _walkY = walkY + (_walkY - walkY) * keep;
+        var (leadX, leadY) = LookAhead(_walkX, _walkY);
+        (_leadX, _leadVelocityX) = Spring(_leadX, _leadVelocityX, leadX, LOOK_AHEAD_FREQUENCY, deltaSeconds);
+        (_leadY, _leadVelocityY) = Spring(_leadY, _leadVelocityY, leadY, LOOK_AHEAD_FREQUENCY, deltaSeconds);
+        (_panX, _panVelocityX) = Spring(_panX, _panVelocityX, panX, AIM_FREQUENCY, deltaSeconds);
+        (_panY, _panVelocityY) = Spring(_panY, _panVelocityY, panY, AIM_FREQUENCY, deltaSeconds);
+        Step(camera, anchorX + _leadX + _panX, anchorY + _leadY + _panY, deltaSeconds);
+        if (!float.IsFinite(camera.CenterX) || !float.IsFinite(camera.CenterY) || !float.IsFinite(_leadX + _leadY + _panX + _panY))
+            Snap(camera, anchorX, anchorY);
+    }
+
+    /// <summary>Puts the camera on the target at rest, with no look-ahead or pan (scenario start, teleports, follow switched back on).</summary>
     public void Snap(IsoCamera camera, float targetX, float targetY)
     {
         (camera.CenterX, camera.CenterY) = (targetX, targetY);
         (_velocityX, _velocityY) = (0f, 0f);
+        (_walkX, _walkY, _leadX, _leadY, _leadVelocityX, _leadVelocityY) = (0f, 0f, 0f, 0f, 0f, 0f);
+        (_panX, _panY, _panVelocityX, _panVelocityY) = (0f, 0f, 0f, 0f);
     }
 
     /// <summary>One exact step of a critically damped spring of rate <paramref name="omega"/> toward a fixed target.</summary>

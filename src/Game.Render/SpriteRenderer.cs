@@ -192,7 +192,7 @@ public sealed unsafe class SpriteRenderer : IDisposable
 
         if (_sightVersions[frameSlot] != sight.Version)
         {
-            sight.Packed.CopyTo(new Span<uint>(_sightBuffers[frameSlot].Mapped, sight.Packed.Length));
+            sight.ShadePacked.CopyTo(new Span<uint>(_sightBuffers[frameSlot].Mapped, sight.ShadePacked.Length));
             _sightVersions[frameSlot] = sight.Version;
         }
 

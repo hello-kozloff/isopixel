@@ -148,7 +148,9 @@ public sealed class CutawayTests
 
         structure.Update(world, 25, 25, 0);
         cut.Update(world, structure, 25, 25, 0, 1, 1);
-        cut.Step(0.1f, 0.2f);
+        cut.Step(Cutaway.HOLD_SECONDS * 0.9f, 0.2f);
+        Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 11, 14)); // held down a moment after leaving
+        cut.Step(Cutaway.HOLD_SECONDS * 0.1f + 0.1f, 0.2f);
         Assert.InRange(cut.HeightAt(WallEdge.North, 11, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
         Assert.True(cut.ActiveCount > 0);
         cut.Step(0.11f, 0.2f);
@@ -164,9 +166,11 @@ public sealed class CutawayTests
         cut.Step(1f, 0.2f);
         cut.Update(world, structure, 16, 11, 0, -1, -1);
         cut.Step(0.1f, 0.2f);
-        // Halfway: room A's south wall rising, room B's dropping, both in between.
-        Assert.InRange(cut.HeightAt(WallEdge.North, 11, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
+        // Room B's south wall drops at once, room A's stays down for the hold.
+        Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 11, 14));
         Assert.InRange(cut.HeightAt(WallEdge.North, 16, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
+        cut.Step(Cutaway.HOLD_SECONDS, 0.2f);
+        Assert.InRange(cut.HeightAt(WallEdge.North, 11, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
         cut.Step(1f, 0.2f);
         Assert.Equal(Cutaway.FULL, cut.HeightAt(WallEdge.North, 11, 14));
         Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 16, 14));

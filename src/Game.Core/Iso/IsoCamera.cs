@@ -18,6 +18,17 @@ public sealed class IsoCamera
 
     public int Zoom => ZoomSteps[_zoomIndex];
 
+    /// <summary>
+    /// The followed point (art pixels), or null. With an anchor the origin is snapped so that the anchor, rounded to device pixels, keeps
+    /// a whole-pixel offset from the origin that only changes when the camera's offset from the anchor changes by a pixel: a walker the
+    /// camera chases at a steady distance stays on the same screen pixel while the world scrolls in whole pixels. Draw the anchored
+    /// entity at <see cref="SnapToPixel"/> of its position.
+    /// </summary>
+    public (float X, float Y)? Anchor { get; set; }
+
+    /// <summary>A position (art pixels) rounded to whole device pixels at this zoom.</summary>
+    public float SnapToPixel(float value) => MathF.Round(value * Zoom) / Zoom;
+
     /// <summary>Moves the camera by a device-pixel delta (mouse drag): the world follows the cursor.</summary>
     public void PanByDevicePixels(float dx, float dy)
     {
@@ -54,6 +65,15 @@ public sealed class IsoCamera
     public (float X, float Y) SnappedOrigin(int viewportWidth, int viewportHeight)
     {
         var zoom = Zoom;
+        if (Anchor is { } anchor && float.IsFinite(anchor.X) && float.IsFinite(anchor.Y))
+        {
+            var ax = MathF.Round(anchor.X * zoom);
+            var ay = MathF.Round(anchor.Y * zoom);
+            var offsetX = MathF.Round(anchor.X * zoom - (CenterX * zoom - viewportWidth * 0.5f));
+            var offsetY = MathF.Round(anchor.Y * zoom - (CenterY * zoom - viewportHeight * 0.5f));
+            return ((ax - offsetX) / zoom, (ay - offsetY) / zoom);
+        }
+
         var x = MathF.Round(CenterX * zoom - viewportWidth * 0.5f) / zoom;
         var y = MathF.Round(CenterY * zoom - viewportHeight * 0.5f) / zoom;
         return (x, y);

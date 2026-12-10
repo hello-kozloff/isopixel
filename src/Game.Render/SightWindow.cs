@@ -9,7 +9,9 @@ namespace Game.Render;
 /// cells (x0.45, desaturated) and nearly blacks out unseen ones, on the player's level only, without touching the mesh cache. Updated
 /// only when the vision field recomputes: the window's origin snaps to 16 cells, so usually only the vision field's square changes
 /// (cells that were visible become seen, cells in sight become visible); a moved origin or level rebuilds it from the seen memory.
-/// No allocation after construction.
+/// The shader does not read the states but a shade per cell (<see cref="ShadeAt"/>: 0 never seen, 128 seen, 255 in sight) that
+/// <see cref="Animate"/> moves toward the state over <see cref="FADE_SECONDS"/>, so cells at the cone edge, behind a door frame or across
+/// a level change fade instead of switching in one frame. No allocation after construction.
 /// </summary>
 public sealed class SightWindow
 {
@@ -18,11 +20,29 @@ public sealed class SightWindow
     public const byte SEEN = 1;
     public const byte VISIBLE = 2;
 
+    /// <summary>Seconds a cell's shade takes from never seen to in sight (half that from seen to in sight).</summary>
+    public const float FADE_SECONDS = 0.25f;
+
     private const int SNAP = 16;
 
     private readonly uint[] _packed = new uint[SIDE * SIDE / 4];
+    private readonly byte[] _shade = new byte[SIDE * SIDE];
+    private readonly byte[] _scratch = new byte[SIDE * SIDE];
+    private readonly uint[] _shadePacked = new uint[SIDE * SIDE / 4];
+    private bool _animating;
+    private StructureMap? _structure;
+    private int _own;
+    private long _relabels = -1;
     private int _visionX;
     private int _visionY;
+
+    public SightWindow()
+    {
+        // Compile the rarely called loops at load time (AggressiveOptimization compiles on first call: 1..2 ms each in a frame otherwise).
+        Pack();
+        ShiftShade(0, 0);
+        Animate(0f);
+    }
 
     /// <summary>World cell of the window's top-left corner.</summary>
     public int OriginX { get; private set; }
@@ -39,6 +59,57 @@ public sealed class SightWindow
 
     public ReadOnlySpan<uint> Packed => _packed;
 
+    /// <summary>The shade of every cell (row-major from the origin, four per uint) for the GPU, see the class summary.</summary>
+    public ReadOnlySpan<uint> ShadePacked => _shadePacked;
+
+    /// <summary>Shade of a cell, 0..255 (see the class summary); 0 outside the window.</summary>
+    public byte ShadeAt(int x, int y)
+    {
+        var gx = x - OriginX;
+        var gy = y - OriginY;
+        return (uint)gx >= SIDE || (uint)gy >= SIDE ? (byte)0 : _shade[gy * SIDE + gx];
+    }
+
+    /// <summary>
+    /// Moves every cell's shade toward its state by one frame. The first build after <see cref="Disable"/> starts settled; a rebuild for
+    /// another origin carries the shades of the cells both windows hold.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public void Animate(float deltaSeconds)
+    {
+        if (!_animating || !Enabled)
+            return;
+        var step = Math.Max(1, (int)(255f * deltaSeconds / FADE_SECONDS));
+        var moving = false;
+        for (var index = 0; index < SIDE * SIDE; index++)
+        {
+            var target = Target(index);
+            var shade = _shade[index];
+            if (shade == target)
+                continue;
+            _shade[index] = shade < target ? (byte)Math.Min(target, shade + step) : (byte)Math.Max(target, shade - step);
+            moving |= _shade[index] != target;
+        }
+
+        Pack();
+        _animating = moving;
+        Version++;
+    }
+
+    private byte Target(int index) => ((_packed[index >> 2] >> ((index & 3) * 8)) & 255u) switch
+    {
+        VISIBLE => 255,
+        SEEN => 128,
+        _ => 0,
+    };
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void Pack()
+    {
+        for (var i = 0; i < _shadePacked.Length; i++)
+            _shadePacked[i] = _shade[i * 4] | (uint)_shade[i * 4 + 1] << 8 | (uint)_shade[i * 4 + 2] << 16 | (uint)_shade[i * 4 + 3] << 24;
+    }
+
     public void Disable()
     {
         if (!Enabled)
@@ -49,23 +120,28 @@ public sealed class SightWindow
 
     /// <summary>Brings the window up to date after the vision field recomputed (see the class summary).</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public void Update(VisionField vision, SeenMemory seen)
+    public void Update(VisionField vision, SeenMemory seen, StructureMap? structure = null)
     {
         var originX = ((vision.CenterX - SIDE / 2) >> 4) << 4;
         var originY = ((vision.CenterY - SIDE / 2) >> 4) << 4;
-        if (!Enabled || originX != OriginX || originY != OriginY || vision.Level != Level)
+        var own = structure?.BuildingAt(vision.CenterX, vision.CenterY) ?? 0;
+        var relabels = structure?.Relabels ?? -1;
+        var buildingsChanged = vision.Level > 0 && (structure != _structure || own != _own || relabels != _relabels);
+        (_structure, _own, _relabels) = (structure, own, relabels);
+        if (!Enabled || originX != OriginX || originY != OriginY || vision.Level != Level || buildingsChanged)
         {
             Build(vision, seen);
             return;
         }
 
         Version++;
+        _animating = true;
         // The previous square: what was in sight is now only seen.
         for (var gy = 0; gy < VisionField.SIDE; gy++)
         {
             for (var gx = 0; gx < VisionField.SIDE; gx++)
             {
-                if (StateAt(_visionX + gx, _visionY + gy) == VISIBLE)
+                if (StateAt(_visionX + gx, _visionY + gy) == VISIBLE && !Exempt(_visionX + gx, _visionY + gy))
                     Set(_visionX + gx, _visionY + gy, SEEN);
             }
         }
@@ -77,11 +153,16 @@ public sealed class SightWindow
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void Build(VisionField vision, SeenMemory seen)
     {
+        var settled = !Enabled;
+        var oldX = OriginX;
+        var oldY = OriginY;
         Enabled = true;
         Version++;
         OriginX = ((vision.CenterX - SIDE / 2) >> 4) << 4;
         OriginY = ((vision.CenterY - SIDE / 2) >> 4) << 4;
         Level = vision.Level;
+        if (!settled && (OriginX != oldX || OriginY != oldY))
+            ShiftShade(OriginX - oldX, OriginY - oldY);
         Array.Clear(_packed);
         for (var gy = 0; gy < SIDE; gy++)
         {
@@ -89,12 +170,42 @@ public sealed class SightWindow
             for (var gx = 0; gx < SIDE; gx++)
             {
                 var x = OriginX + gx;
-                if (seen.IsSeen(x, y, Level))
+                if (Exempt(x, y))
+                    Set(x, y, VISIBLE);
+                else if (seen.IsSeen(x, y, Level))
                     Set(x, y, SEEN);
             }
         }
 
         MarkVisible(vision);
+        if (settled)
+        {
+            for (var index = 0; index < SIDE * SIDE; index++)
+                _shade[index] = Target(index);
+            Pack();
+            _animating = false;
+        }
+        else
+        {
+            _animating = true;
+        }
+    }
+
+    /// <summary>Moves the shades with the window; cells new to it (64 cells from the player, far off screen) start at never seen.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void ShiftShade(int dx, int dy)
+    {
+        for (var gy = 0; gy < SIDE; gy++)
+        {
+            for (var gx = 0; gx < SIDE; gx++)
+            {
+                var sx = gx + dx;
+                var sy = gy + dy;
+                _scratch[gy * SIDE + gx] = (uint)sx < SIDE && (uint)sy < SIDE ? _shade[sy * SIDE + sx] : (byte)0;
+            }
+        }
+
+        _scratch.CopyTo(_shade, 0);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -105,10 +216,23 @@ public sealed class SightWindow
         {
             for (var gx = 0; gx < VisionField.SIDE; gx++)
             {
-                if (vision.CanSee(_visionX + gx, _visionY + gy))
+                if (vision.CanSee(_visionX + gx, _visionY + gy) || Exempt(_visionX + gx, _visionY + gy))
                     Set(_visionX + gx, _visionY + gy, VISIBLE);
             }
         }
+    }
+
+    /// <summary>
+    /// Above the ground other buildings are not shaded: their cells on the player's storey count as in sight, so their walls stay lit
+    /// like the ground below and the roofs (seen from upstairs through a few windows they would otherwise be black bands). Open air keeps
+    /// line of sight, so the player's own outer walls still look at what is outside them.
+    /// </summary>
+    private bool Exempt(int x, int y)
+    {
+        if (Level == 0 || _structure is not { } structure || structure.Level != Level)
+            return false;
+        var building = structure.BuildingAt(x, y);
+        return building != 0 && building != _own;
     }
 
     private void Set(int x, int y, byte state)

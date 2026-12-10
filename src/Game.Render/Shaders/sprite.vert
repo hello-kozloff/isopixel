@@ -17,7 +17,8 @@ struct Sprite {
 };
 
 layout(std430, set = 0, binding = 0) readonly buffer Sprites { Sprite sprites[]; };
-// Line of sight per cell (Game.Render.SightWindow): 128x128 bytes packed four to a uint, 2 visible, 1 seen, 0 never seen.
+// Line of sight per cell (Game.Render.SightWindow.ShadePacked): 128x128 bytes packed four to a uint, 255 in sight, 128 seen before,
+// 0 never seen, values in between while a cell fades.
 layout(std430, set = 0, binding = 2) readonly buffer Sight { uint sight[]; };
 
 layout(push_constant) uniform Push {
@@ -108,11 +109,16 @@ void main() {
         int cx = int(s.cell & 4095u);
         int cy = int((s.cell >> 12) & 4095u);
         uint edge = (s.cell >> 28) & 3u;
-        uint state = sightAt(cx, cy);
-        if (edge == 1u) state = max(state, sightAt(cx, cy - 1));
-        if (edge == 2u) state = max(state, sightAt(cx - 1, cy));
-        if (state == 1u) { vLight *= 0.45; vDesat = 0.8; }
-        else if (state == 0u) { vLight *= 0.08; vDesat = 1.0; }
+        uint shade = sightAt(cx, cy);
+        if (edge == 1u) shade = max(shade, sightAt(cx, cy - 1));
+        if (edge == 2u) shade = max(shade, sightAt(cx - 1, cy));
+        // 255 in sight: as lit; 128 seen: x0.45 and 80 percent grey; 0 never seen: x0.08 and grey; linear in between.
+        float v = float(shade) / 255.0;
+        float upper = clamp((v - 0.502) / 0.498, 0.0, 1.0);
+        float lower = clamp(v / 0.502, 0.0, 1.0);
+        float lightScale = v >= 0.502 ? mix(0.45, 1.0, upper) : mix(0.08, 0.45, lower);
+        vDesat = v >= 0.502 ? mix(0.8, 0.0, upper) : mix(1.0, 0.8, lower);
+        vLight *= lightScale;
     }
     // Levels below the player's are darker while the player is upstairs (Project Zomboid: light x0.85).
     if ((s.cell >> 31) != 0u && float((s.cell >> 24) & 15u) < pc.dimBelow) {
