@@ -46,6 +46,21 @@ public struct SpriteInstance
     /// <summary>Packs a wall cut: <paramref name="stub"/> art pixels kept above the wall's base (255 = whole), the axis and whether to draw the rim.</summary>
     public static uint PackCut(uint stub, uint axis, bool rim) => Math.Min(stub, 255u) | axis << 8 | (rim ? 1u << 10 : 0u);
 
+    /// <summary>Art pixels from a wall sprite's anchor (its cell's top corner, <see cref="Game.Core.Iso.IsoProjection.ToScreen(float, float, float)"/>) down to the base of its front face at the anchor's column.</summary>
+    public const float CUT_BASE_OFFSET = 3.84f;
+
+    /// <summary>
+    /// Screen y of the base of a wall's front face at art x <paramref name="x"/> (sprite.frag repeats this): a north wall runs down to the
+    /// right, a west wall down to the left, a corner post is a V with its lowest point under the anchor. The anchor is the bottom
+    /// centre of the sprite minus 32 px.
+    /// </summary>
+    public static float CutBase(uint axis, float anchorX, float anchorY, float x)
+    {
+        var dx = x - anchorX;
+        var slope = axis switch { AXIS_NORTH => 0.5f * dx, AXIS_WEST => -0.5f * dx, _ => -0.5f * MathF.Abs(dx) };
+        return anchorY + CUT_BASE_OFFSET + slope;
+    }
+
     /// <summary>Packs a world cell: x and y wrapped to 12 bits, level in bits 24..27, bit 31 marks it valid.</summary>
     public static uint PackCell(int x, int y, int level) => (uint)x & 4095u | ((uint)y & 4095u) << 12 | ((uint)level & 15u) << 24 | 1u << 31;
 

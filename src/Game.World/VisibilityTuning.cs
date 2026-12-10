@@ -17,6 +17,9 @@ public sealed class VisibilityTuning
     /// <summary>Cut the walls in front of the player's room.</summary>
     public bool Cutaway { get; set; } = true;
 
+    /// <summary>Art pixels a cut wall keeps above its base.</summary>
+    public float CutawayStub { get; set; } = Game.World.Cutaway.STUB;
+
     /// <summary>Seconds a wall takes to go down to its stub or back up.</summary>
     public float CutawaySeconds { get; set; } = 0.2f;
 

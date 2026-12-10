@@ -12,7 +12,7 @@ namespace Game.Client;
 /// <see cref="MAX_TICKS_PER_FRAME"/>, so a stall never spirals), applies player input before each tick, and
 /// exposes the interpolation factor for rendering. Also steers the camera to follow the player.
 /// </summary>
-internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, PlayerInput input, WorldStats stats, VisibilityTuning tuning)
+internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, PlayerInput input, WorldStats stats, VisibilityTuning tuning, TileRegistry tiles)
 {
     private const int MAX_TICKS_PER_FRAME = 5;
     private const float FOLLOW_RATE = 12f;
@@ -26,12 +26,17 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     /// <summary>Buildings and rooms around the player.</summary>
     public StructureMap Structure { get; } = new();
 
-    /// <summary>Room, cutaway fade and who-sees-whom around the player.</summary>
+    /// <summary>Room and who-sees-whom around the player.</summary>
     public Visibility Visibility { get; } = new();
+
+    /// <summary>Walls cut down to stubs in front of the rooms the player looks into.</summary>
+    public Cutaway Cutaway { get; } = new(tiles);
 
     private int _lastX = int.MinValue;
     private int _lastY;
     private int _lastLevel;
+    private int _lastFacing = -1;
+    private bool _lastCutaway;
 
     /// <summary>
     /// Refreshes <see cref="Visibility"/> and returns the highest level to draw: while the player stands under a ceiling
@@ -45,6 +50,9 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         if (!input.Follow || !store.IsAlive(player))
         {
             Visibility.Disable();
+            Cutaway.Clear();
+            Cutaway.StubHeight = tuning.CutawayStub;
+            Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
             _lastX = int.MinValue;
             return Chunk.LEVELS - 1;
         }
@@ -57,13 +65,19 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
         var relabelled = Structure.Update(world, x, y, level);
         if (relabelled)
             stats.RelabelMs.Add((float)Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-        if (relabelled || x != _lastX || y != _lastY || level != _lastLevel)
+        var facing = store.Facing[i];
+        if (relabelled || x != _lastX || y != _lastY || level != _lastLevel || facing != _lastFacing || tuning.Cutaway != _lastCutaway)
         {
             Visibility.Update(world, Structure, x, y, level);
-            (_lastX, _lastY, _lastLevel) = (x, y, level);
+            if (tuning.Cutaway)
+                Cutaway.Update(world, Structure, x, y, level, Facing8.Dx(facing), Facing8.Dy(facing));
+            else
+                Cutaway.Clear();
+            (_lastX, _lastY, _lastLevel, _lastFacing, _lastCutaway) = (x, y, level, facing, tuning.Cutaway);
         }
 
-        Visibility.Step(deltaSeconds, tuning.CutawaySeconds);
+        Cutaway.StubHeight = tuning.CutawayStub;
+        Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
         return tuning.LevelCut && world.HasCeiling(x, y, level) ? level : Chunk.LEVELS - 1;
     }
 

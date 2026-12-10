@@ -18,7 +18,7 @@ public sealed class ChunkMeshCache
         public int LightStamp;
         public readonly int[] LevelEnd = new int[Chunk.LEVELS];
 
-        /// <summary>Per instance: local x | local y &lt;&lt; 5 | edge &lt;&lt; 10 (0 cell, 1 north wall, 2 west wall), so the cutaway can find walls.</summary>
+        /// <summary>Per instance: local x | local y &lt;&lt; 5 | edge &lt;&lt; 10 (0 cell, 1 north wall, 2 west wall, 3 corner post on a north edge), so the cutaway can find walls.</summary>
         public ushort[] Cell = [];
     }
 
@@ -75,11 +75,8 @@ public sealed class ChunkMeshCache
     public int Collect(WorldMap world, Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total) =>
         Collect(world, output, originX, originY, visibleWidth, visibleHeight, maxLevel, null, out total);
 
-    /// <summary>Strongest fade of a cut-away wall: tint alpha at <c>Fade = 1</c>. The sprite shader dithers alpha below 1.</summary>
-    public const byte CUT_ALPHA = 80;
-
-    /// <summary>As the other overload, and fades the walls in front of the player's room (see <see cref="Visibility.IsFrontWall"/>) by <see cref="Visibility.Fade"/>.</summary>
-    public int Collect(WorldMap world, Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Visibility? visibility, out int total)
+    /// <summary>As the other overload, and cuts the walls <paramref name="cutaway"/> holds below full height down to their current stub (in the copy; the cached meshes stay whole).</summary>
+    public int Collect(WorldMap world, Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, Cutaway? cutaway, out int total)
     {
         var written = 0;
         var hidden = 0;
@@ -98,8 +95,8 @@ public sealed class ChunkMeshCache
             if (take > 0)
             {
                 mesh.Instances.AsSpan(0, take).CopyTo(output.Slice(written, take));
-                if (visibility is { HasRoom: true, Fade: > 0f } && visibility.Level <= maxLevel)
-                    ApplyCutaway(chunk, mesh, visibility, output.Slice(written, take));
+                if (cutaway is { ActiveCount: > 0 } && cutaway.Level <= maxLevel)
+                    ApplyCutaway(chunk, mesh, cutaway, output.Slice(written, take));
                 written += take;
             }
         }
@@ -108,18 +105,16 @@ public sealed class ChunkMeshCache
         return written;
     }
 
-    private static void ApplyCutaway(Chunk chunk, Mesh mesh, Visibility room, Span<SpriteInstance> copied)
+    private static void ApplyCutaway(Chunk chunk, Mesh mesh, Cutaway cutaway, Span<SpriteInstance> copied)
     {
         var x0 = chunk.Coord.X * Chunk.SIZE;
         var y0 = chunk.Coord.Y * Chunk.SIZE;
-        if (room.MaxX + 1 < x0 || room.MinX > x0 + Chunk.SIZE || room.MaxY + 1 < y0 || room.MinY > y0 + Chunk.SIZE)
+        if (cutaway.MaxX < x0 || cutaway.MinX >= x0 + Chunk.SIZE || cutaway.MaxY < y0 || cutaway.MinY >= y0 + Chunk.SIZE)
             return;
 
-        var level = room.Level;
+        var level = cutaway.Level;
         var start = level == 0 ? 0 : mesh.LevelEnd[level - 1];
         var end = Math.Min(mesh.LevelEnd[level], copied.Length);
-        var alpha = (byte)(255 - (int)(room.Fade * (255 - CUT_ALPHA)));
-        var tint = SpriteInstance.PackTint(255, 255, 255, alpha);
         for (var i = start; i < end; i++)
         {
             var meta = mesh.Cell[i];
@@ -128,8 +123,11 @@ public sealed class ChunkMeshCache
                 continue;
             var wx = x0 + (meta & Chunk.MASK);
             var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
-            if (room.IsFrontWall(edge == 1 ? WallEdge.North : WallEdge.West, wx, wy, level))
-                copied[i].Tint = tint;
+            var height = cutaway.HeightAt(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
+            if (height >= Cutaway.FULL)
+                continue;
+            var axis = edge switch { 1 => SpriteInstance.AXIS_NORTH, 2 => SpriteInstance.AXIS_WEST, _ => SpriteInstance.AXIS_POST };
+            copied[i].Cut = SpriteInstance.PackCut((uint)MathF.Round(height), axis, rim: true);
         }
     }
 
@@ -242,7 +240,7 @@ public sealed class ChunkMeshCache
                         if (id != TileRegistry.EMPTY)
                             Emit(output, mesh.Cell, ref written, id, _regions[id], wx, wy, level, lx, ly, 0, flags);
                         if (wallNorth is not null && wallNorth[index] != TileRegistry.EMPTY)
-                            Emit(output, mesh.Cell, ref written, wallNorth[index], _regions[wallNorth[index]], wx, wy, level, lx, ly, 1, flags);
+                            Emit(output, mesh.Cell, ref written, wallNorth[index], _regions[wallNorth[index]], wx, wy, level, lx, ly, _tiles[wallNorth[index]].Post ? 3 : 1, flags);
                         if (wallWest is not null && wallWest[index] != TileRegistry.EMPTY)
                             Emit(output, mesh.Cell, ref written, wallWest[index], _westRegions[wallWest[index]], wx, wy, level, lx, ly, 2, flags);
                     }
@@ -275,6 +273,7 @@ public sealed class ChunkMeshCache
             Depth = IsoProjection.DepthKey(wx, wy, level, def.Layer),
             Tint = SpriteInstance.WHITE,
             Flags = flags,
+            Cell = SpriteInstance.PackCell(wx, wy, level),
         };
     }
 }

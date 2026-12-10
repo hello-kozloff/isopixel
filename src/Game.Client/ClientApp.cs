@@ -130,7 +130,7 @@ internal static class ClientApp
 
         var dayClock = new DayClock(window, options.Hour, options.DaySeconds);
         var entityLight = new EntityLight(world);
-        var driver = new SimulationDriver(sim, player, playerInput, worldStats, tuning);
+        var driver = new SimulationDriver(sim, player, playerInput, worldStats, tuning, tiles);
         var camera = new IsoCamera();
         var (centerX, centerY) = stress
             ? IsoProjection.ToScreen(sceneSize * 0.5f, sceneSize * 0.5f, 0)
@@ -225,9 +225,9 @@ internal static class ClientApp
                 var viewLevel = driver.UpdateVisibility(world, deltaSeconds);
                 var visibility = driver.Visibility;
                 worldStats.RoomCells = visibility.Inside ? visibility.CellCount : 0;
-                worldStats.CutawayFade = visibility.Fade;
+                worldStats.CutEdges = driver.Cutaway.ActiveCount;
                 worldStats.ViewLevel = viewLevel;
-                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility, out total);
+                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, viewLevel, driver.Cutaway, out total);
                 int entityTotal;
                 if (options.EntitySprites)
                 {

@@ -7,6 +7,8 @@ layout(location = 1) in vec4 vTint; // sRGB encoded
 layout(location = 2) in vec3 vLight; // linear light multiplier
 layout(location = 3) in vec2 vArt;   // art pixel position of the fragment
 layout(location = 4) in float vOcc;  // 0..1: how much this sprite is an occluder of the player
+layout(location = 5) flat in vec2 vAnchor; // wall anchor (cell top corner), art pixels
+layout(location = 6) flat in uint vCut;    // bits 0..7 stub height (255 whole), 8..9 axis (north, west, post), 10 rim
 
 layout(push_constant) uniform Push {
     vec2 origin;
@@ -37,6 +39,20 @@ void main() {
     vec4 texel = texture(uAtlas, vUv);
     // Hard-edged pixel art: alpha test with depth write. Translucent sprites get their own pass later.
     if (texel.a < 0.5) discard;
+    // Wall cutaway: keep only the stub, the part of the wall up to 'stub' art pixels above the base of its front face (a line
+    // down-right for north walls, down-left for west walls, a V for corner posts). Measured at art pixel centres, like
+    // Game.Render.SpriteInstance.CutBase and the CPU audit.
+    float shade = 1.0;
+    uint stub = vCut & 255u;
+    if (stub != 255u) {
+        vec2 a = floor(vArt) + 0.5;
+        uint axis = (vCut >> 8) & 3u;
+        float dx = a.x - vAnchor.x;
+        float slope = axis == 0u ? 0.5 * dx : (axis == 1u ? -0.5 * dx : -0.5 * abs(dx));
+        float h = vAnchor.y + 3.84 + slope - a.y;
+        if (h > float(stub)) discard;
+        if ((vCut & 0x400u) != 0u && h > float(stub) - 2.0) shade = 0.6;
+    }
     float alpha = vTint.a;
     // Occlusion hole: sprites between the camera and the player turn see-through in a circle around the player's chest
     // (clear core, soft band in the outer quarter), so the player stays visible behind buildings and trees while the rest stays solid.
@@ -52,7 +68,7 @@ void main() {
         ivec2 p = ivec2(floor(vArt)) & 3;
         if (alpha <= (bayer[p.y * 4 + p.x] + 0.5) / 16.0) discard;
     }
-    vec3 linear = texel.rgb * srgbToLinear(vTint.rgb) * vLight;
+    vec3 linear = texel.rgb * srgbToLinear(vTint.rgb) * vLight * shade;
     // The swapchain is UNORM (ImGui draws gamma-space colors into it), so encode here. See ADR 0003.
     outColor = vec4(linearToSrgb(linear), 1.0);
 }

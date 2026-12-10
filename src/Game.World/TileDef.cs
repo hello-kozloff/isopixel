@@ -17,7 +17,8 @@ public enum TileKind : byte
 /// A tile kind as the content file defines it. <see cref="Id"/> is its index in the registry (1-based, 0 is empty).
 /// <see cref="OffsetY"/> moves the sprite from the tile diamond's top corner (negative is up), <see cref="Layer"/>
 /// breaks depth ties inside one tile (0..15, higher is nearer). Walls draw <see cref="Sprite"/> on a north edge and
-/// <see cref="SpriteWest"/> on a west edge. <see cref="Water"/> cells are floor-like but nobody can stand in them (light still passes). Stairs rise toward (<see cref="ClimbX"/>, <see cref="ClimbY"/>), a unit step along one axis.
+/// <see cref="SpriteWest"/> on a west edge. <see cref="Post"/> marks the corner post of two walls (a wall on a north edge that only fills the corner square), cut by the
+/// cutaway's corner rule. <see cref="Water"/> cells are floor-like but nobody can stand in them (light still passes). Stairs rise toward (<see cref="ClimbX"/>, <see cref="ClimbY"/>), a unit step along one axis.
 /// </summary>
 public sealed record TileDef(
     ushort Id,
@@ -30,5 +31,6 @@ public sealed record TileDef(
     string? SpriteWest = null,
     int ClimbX = 0,
     int ClimbY = 0,
-    bool Water = false
+    bool Water = false,
+    bool Post = false
 );

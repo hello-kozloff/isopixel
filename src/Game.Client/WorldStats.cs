@@ -17,10 +17,11 @@ internal sealed class WorldStats
     /// <summary>Highest level drawn: the player's level while under a roof, otherwise all.</summary>
     public int ViewLevel { get; set; }
 
-    /// <summary>Cells of the room the player stands in (0 outside), and how far its front walls have faded.</summary>
+    /// <summary>Cells of the room the player stands in (0 outside).</summary>
     public int RoomCells { get; set; }
 
-    public float CutawayFade { get; set; }
+    /// <summary>Wall edges below full height (cut or moving).</summary>
+    public int CutEdges { get; set; }
 
     /// <summary>Sprites of the chunks on screen left out this frame (levels hidden above the player).</summary>
     public int HiddenSprites { get; set; }

@@ -6,7 +6,7 @@ namespace Game.World;
 /// Table of tile definitions; id <see cref="EMPTY"/> (0) means no tile. An entry's <c>"id"</c> is its stable id (saves store it, so
 /// never renumber); without one it takes the previous entry's id plus one (the first gets 1). Ids may have gaps.
 /// Parses a JSON text (no I/O here): <c>{ "tiles": [ { "id"?, "name", "sprite", "offsetY"?, "layer"?, "solid"?, "water"?, "kind"?: "floor" | "wall" | "stairs",
-/// "spriteWest"? (walls), "climb"?: "+x" | "-x" | "+y" | "-y" (stairs) } ] }</c>.
+/// "spriteWest"? (walls), "post"? (walls), "climb"?: "+x" | "-x" | "+y" | "-y" (stairs) } ] }</c>.
 /// </summary>
 public sealed class TileRegistry
 {
@@ -64,6 +64,7 @@ public sealed class TileRegistry
                 throw new FormatException($"Tile '{name}': layer {layer} is outside 0..15");
             var solid = element.TryGetProperty("solid", out var solidElement) && solidElement.GetBoolean();
             var water = element.TryGetProperty("water", out var waterElement) && waterElement.GetBoolean();
+            var post = element.TryGetProperty("post", out var postElement) && postElement.GetBoolean();
             var kind = element.TryGetProperty("kind", out var kindElement)
                 ? kindElement.GetString() switch
                 {
@@ -90,7 +91,7 @@ public sealed class TileRegistry
                 };
             }
 
-            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, kind, spriteWest, climbX, climbY, water));
+            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, kind, spriteWest, climbX, climbY, water, post));
             index++;
         }
 

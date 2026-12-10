@@ -38,6 +38,8 @@ layout(location = 1) out vec4 vTint;
 layout(location = 2) out vec3 vLight;
 layout(location = 3) out vec2 vArt;
 layout(location = 4) out float vOcc;
+layout(location = 5) flat out vec2 vAnchor; // wall anchor (cell top corner), art pixels
+layout(location = 6) flat out uint vCut;    // SpriteInstance.Cut
 
 void main() {
     Sprite s = sprites[gl_InstanceIndex];
@@ -50,10 +52,13 @@ void main() {
     // Larger key = nearer. Reverse-Z style: depth grows toward the viewer, compare GREATER_OR_EQUAL.
     gl_Position = vec4(ndc, clamp((s.depth - pc.depthBias) * pc.depthScale, 0.0, 1.0), 1.0);
     vArt = p;
+    vAnchor = vec2(s.pos.x + s.size.x * 0.5, s.pos.y + s.size.y - 32.0);
+    vCut = s.cut;
     // Occlusion hole eligibility (see sprite.frag): nearer than the player (ramped over one diagonal, 16 depth units), and able to cover
     // a person: tall (walls, blocks, stairs) or on a higher level (roofs, upper floors; half a level is 131072 depth units).
     float ahead = s.depth - pc.holeDepth;
-    bool covers = s.size.y > 48.0 || ahead > 131072.0;
+    // A wall cut down to its stub is no occluder any more: the hole must not eat the stub.
+    bool covers = (s.size.y > 48.0 || ahead > 131072.0) && (s.cut & 255u) == 255u;
     vOcc = (pc.holeOn > 0.5 && covers) ? clamp(ahead / 16.0, 0.0, 1.0) : 0.0;
     vUv = vec3(mix(s.uv.xy, s.uv.zw, c), s.layer);
     vTint = unpackUnorm4x8(s.tint);

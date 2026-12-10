@@ -76,11 +76,22 @@ public static class OcclusionAudit
         if (!mask[tx, ty])
             return false;
 
+        if ((s.Cut & 0xFF) != SpriteInstance.UNCUT)
+        {
+            // Wall cut to a stub: the shader discards what lies more than the stub above the front face's base.
+            var axis = (s.Cut >> 8) & 3;
+            var cx = MathF.Floor(px) + 0.5f;
+            var cy = MathF.Floor(py) + 0.5f;
+            var height = SpriteInstance.CutBase(axis, s.X + s.Width / 2f, s.Y + s.Height - 32f, cx) - cy;
+            if (height > (s.Cut & 0xFF))
+                return false;
+        }
+
         var alpha = (s.Tint >> 24) / 255f;
         if (hole is { } h)
         {
             var ahead = s.Depth - h.Depth;
-            var covers = s.Height > 48f || ahead > 131072f;
+            var covers = (s.Height > 48f || ahead > 131072f) && (s.Cut & 0xFF) == SpriteInstance.UNCUT;
             var occ = covers ? Math.Clamp(ahead / 16f, 0f, 1f) : 0f;
             if (occ > 0f)
             {
@@ -105,13 +116,13 @@ public static class OcclusionAudit
         return true;
     }
 
-    /// <summary>Sprites drawn see-through or cut down this frame (tint alpha below 1).</summary>
+    /// <summary>Sprites drawn see-through or cut down this frame (tint alpha below 1, or a wall cut to a stub).</summary>
     public static int CountCut(ReadOnlySpan<SpriteInstance> sprites)
     {
         var count = 0;
         foreach (ref readonly var s in sprites)
         {
-            if (s.Tint >> 24 != 255)
+            if (s.Tint >> 24 != 255 || (s.Cut & 0xFF) != SpriteInstance.UNCUT)
                 count++;
         }
 

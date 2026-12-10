@@ -1,0 +1,244 @@
+namespace Game.World;
+
+/// <summary>
+/// Project Zomboid style wall cutaway (M7.5): the walls between the camera and the rooms the player is looking into drop to an
+/// ankle-high stub. The cut rooms are the player's room plus the rooms of the cells within 1.5 cells ahead of the player (the
+/// facing half-plane) that the player reaches through an open edge (no solid wall: doors count as open). A wall edge is cut when a
+/// cell up to two diagonals behind it (away from the camera) belongs to a cut room: a north edge at (x, y) looks at
+/// (x-k, y-1-k), a west edge at (x-1-k, y-k), a corner post at (x-1-k, y-1-k), k = 0..2. Each cut edge animates on its own
+/// between the full wall and the stub, so moving to another room lowers and raises walls edge by edge instead of swapping.
+/// Heights live in a 256x256 torus of world cells (no shifting when the player moves); only edges below full height are visited.
+/// Pure CPU, deterministic, no allocation after construction.
+/// </summary>
+public sealed class Cutaway
+{
+    /// <summary>Default art pixels of wall a cut edge keeps above its base (the stub).</summary>
+    public const float STUB = 10f;
+
+    /// <summary>Height of a whole wall, art pixels: at or above this an edge is drawn uncut.</summary>
+    public const float FULL = 100f;
+
+    /// <summary>How many diagonals behind a wall a cut-room cell makes it cut (k = 0..DEPTH-1).</summary>
+    public const int DEPTH = 3;
+
+    private const int TORUS = 256;
+    private const int TORUS_MASK = TORUS - 1;
+    private const int MAX_ROOMS = 16;
+    private const int MAX_EDGES = 8192;
+
+    private readonly TileRegistry _tiles;
+    private readonly float[] _height = new float[TORUS * TORUS * 2];
+    private readonly byte[] _target = new byte[TORUS * TORUS * 2];
+    private readonly byte[] _active = new byte[TORUS * TORUS * 2];
+    private readonly int[] _targetX = new int[MAX_EDGES];
+    private readonly int[] _targetY = new int[MAX_EDGES];
+    private readonly byte[] _targetAxis = new byte[MAX_EDGES];
+    private readonly int[] _activeX = new int[MAX_EDGES];
+    private readonly int[] _activeY = new int[MAX_EDGES];
+    private readonly byte[] _activeAxis = new byte[MAX_EDGES];
+    private readonly int[] _rooms = new int[MAX_ROOMS];
+    private int _targetCount;
+    private int _activeCount;
+
+    public Cutaway(TileRegistry tiles)
+    {
+        _tiles = tiles;
+        Array.Fill(_height, FULL);
+    }
+
+    /// <summary>Art pixels a cut edge keeps (live tuning; 0..<see cref="FULL"/>).</summary>
+    public float StubHeight { get; set; } = STUB;
+
+    /// <summary>Level the cut edges are on.</summary>
+    public int Level { get; private set; }
+
+    /// <summary>Rooms (structure map ids) whose front walls are cut.</summary>
+    public ReadOnlySpan<int> Rooms => _rooms.AsSpan(0, RoomCount);
+
+    public int RoomCount { get; private set; }
+
+    /// <summary>Edges whose target is the stub.</summary>
+    public int TargetCount => _targetCount;
+
+    /// <summary>Edges below full height (cut or moving): the ones the mesh copy has to patch.</summary>
+    public int ActiveCount => _activeCount;
+
+    /// <summary>Inclusive cell bounds of the active edges (empty when there are none: MinX &gt; MaxX).</summary>
+    public int MinX { get; private set; } = 1;
+
+    public int MinY { get; private set; } = 1;
+
+    public int MaxX { get; private set; }
+
+    public int MaxY { get; private set; }
+
+    /// <summary>Clears every target, so all walls rise back up (free camera, feature switched off).</summary>
+    public void Clear()
+    {
+        ClearTargets();
+        RoomCount = 0;
+    }
+
+    /// <summary>
+    /// Picks the cut rooms and the edges to cut for a player in cell (<paramref name="x"/>, <paramref name="y"/>) on
+    /// <paramref name="level"/> facing world (<paramref name="forwardX"/>, <paramref name="forwardY"/>), each -1..1.
+    /// <paramref name="structure"/> must be labelled on this level.
+    /// </summary>
+    public void Update(WorldMap world, StructureMap structure, int x, int y, int level, int forwardX, int forwardY)
+    {
+        ClearTargets();
+        RoomCount = 0;
+        Level = level;
+        if (structure.Level != level)
+            return;
+
+        AddRoom(structure.RoomAt(x, y));
+        for (var dy = -1; dy <= 1; dy++)
+        {
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                if ((dx | dy) == 0 || dx * forwardX + dy * forwardY <= 0)
+                    continue;
+                var room = structure.RoomAt(x + dx, y + dy);
+                if (room != 0 && Reaches(world, x, y, dx, dy, level))
+                    AddRoom(room);
+            }
+        }
+
+        for (var r = 0; r < RoomCount; r++)
+        {
+            var room = _rooms[r];
+            var (minX, minY, maxX, maxY) = structure.RoomBounds(room);
+            for (var cy = minY; cy <= maxY; cy++)
+            {
+                for (var cx = minX; cx <= maxX; cx++)
+                {
+                    if (structure.RoomAt(cx, cy) != room)
+                        continue;
+                    for (var k = 0; k < DEPTH; k++)
+                    {
+                        // The edges in front of (cx, cy) k diagonals toward the camera: inverses of the rules in the summary.
+                        TryTarget(world, cx + k, cy + 1 + k, level, WallEdge.North, false);
+                        TryTarget(world, cx + 1 + k, cy + k, level, WallEdge.West, false);
+                        TryTarget(world, cx + 1 + k, cy + 1 + k, level, WallEdge.North, true);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Moves every active edge toward its target (stub or full) at a speed that takes <paramref name="seconds"/> for the whole way.</summary>
+    public void Step(float deltaSeconds, float seconds)
+    {
+        var stub = Math.Clamp(StubHeight, 0f, FULL);
+        var speed = seconds <= 0f ? float.MaxValue : (FULL - stub) / seconds;
+        var move = speed * deltaSeconds;
+        int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+        for (var i = 0; i < _activeCount; i++)
+        {
+            var slot = Slot(_activeX[i], _activeY[i], _activeAxis[i]);
+            var goal = _target[slot] != 0 ? stub : FULL;
+            var h = _height[slot];
+            h = h < goal ? MathF.Min(goal, h + move) : MathF.Max(goal, h - move);
+            _height[slot] = h;
+            if (h >= FULL)
+            {
+                // Back to full height: drop it from the active list (swap with the last).
+                _active[slot] = 0;
+                _activeCount--;
+                _activeX[i] = _activeX[_activeCount];
+                _activeY[i] = _activeY[_activeCount];
+                _activeAxis[i] = _activeAxis[_activeCount];
+                i--;
+                continue;
+            }
+
+            minX = Math.Min(minX, _activeX[i]);
+            minY = Math.Min(minY, _activeY[i]);
+            maxX = Math.Max(maxX, _activeX[i]);
+            maxY = Math.Max(maxY, _activeY[i]);
+        }
+
+        if (_activeCount == 0)
+            (MinX, MinY, MaxX, MaxY) = (1, 1, 0, 0);
+        else
+            (MinX, MinY, MaxX, MaxY) = (minX, minY, maxX, maxY);
+    }
+
+    /// <summary>
+    /// Current height of the wall on an edge, art pixels above its base: &lt; <see cref="FULL"/> when cut or moving. Corner posts
+    /// are north edges. Only meaningful on <see cref="Level"/> and for edges near the player (the torus wraps every 256 cells).
+    /// </summary>
+    public float HeightAt(WallEdge edge, int x, int y)
+    {
+        var slot = Slot(x, y, (byte)edge);
+        return _active[slot] != 0 ? _height[slot] : FULL;
+    }
+
+    /// <summary>Whether the edge is targeted to the stub.</summary>
+    public bool IsCut(WallEdge edge, int x, int y) => _target[Slot(x, y, (byte)edge)] != 0;
+
+    private void AddRoom(int room)
+    {
+        if (room == 0 || RoomCount == MAX_ROOMS)
+            return;
+        for (var i = 0; i < RoomCount; i++)
+        {
+            if (_rooms[i] == room)
+                return;
+        }
+
+        _rooms[RoomCount++] = room;
+    }
+
+    /// <summary>Whether the player steps from their cell to the neighbour (dx, dy) without crossing a solid wall (a diagonal needs one open L path).</summary>
+    private bool Reaches(WorldMap world, int x, int y, int dx, int dy, int level)
+    {
+        if (dx == 0 || dy == 0)
+            return Open(world, x, y, dx, dy, level);
+        return (Open(world, x, y, dx, 0, level) && Open(world, x + dx, y, 0, dy, level))
+            || (Open(world, x, y, 0, dy, level) && Open(world, x, y + dy, dx, 0, level));
+    }
+
+    /// <summary>Whether the edge between (x, y) and its orthogonal neighbour (x+dx, y+dy) has no solid wall.</summary>
+    private bool Open(WorldMap world, int x, int y, int dx, int dy, int level)
+    {
+        var wall = dx != 0
+            ? world.GetWall(dx > 0 ? x + 1 : x, y, level, WallEdge.West)
+            : world.GetWall(x, dy > 0 ? y + 1 : y, level, WallEdge.North);
+        return wall == TileRegistry.EMPTY || !_tiles[wall].Solid;
+    }
+
+    private void TryTarget(WorldMap world, int x, int y, int level, WallEdge edge, bool post)
+    {
+        var wall = world.GetWall(x, y, level, edge);
+        if (wall == TileRegistry.EMPTY || _tiles[wall].Post != post)
+            return;
+        var slot = Slot(x, y, (byte)edge);
+        if (_target[slot] != 0 || _targetCount == MAX_EDGES)
+            return;
+        _target[slot] = 1;
+        _targetX[_targetCount] = x;
+        _targetY[_targetCount] = y;
+        _targetAxis[_targetCount] = (byte)edge;
+        _targetCount++;
+        if (_active[slot] == 0 && _activeCount < MAX_EDGES)
+        {
+            _active[slot] = 1;
+            _height[slot] = FULL;
+            _activeX[_activeCount] = x;
+            _activeY[_activeCount] = y;
+            _activeAxis[_activeCount] = (byte)edge;
+            _activeCount++;
+        }
+    }
+
+    private void ClearTargets()
+    {
+        for (var i = 0; i < _targetCount; i++)
+            _target[Slot(_targetX[i], _targetY[i], _targetAxis[i])] = 0;
+        _targetCount = 0;
+    }
+
+    private static int Slot(int x, int y, byte axis) => (((y & TORUS_MASK) << 8 | (x & TORUS_MASK)) << 1) | axis;
+}

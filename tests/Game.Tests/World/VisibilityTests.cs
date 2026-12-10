@@ -77,24 +77,6 @@ public sealed class VisibilityTests
     }
 
     [Fact]
-    public void OnlyWallsTowardTheCameraAreFront()
-    {
-        var (world, _) = House();
-        var room = new Visibility();
-        room.Update(world, 12, 11, 0);
-
-        Assert.True(room.IsFrontWall(WallEdge.North, 11, 14, 0), "south wall");
-        Assert.True(room.IsFrontWall(WallEdge.North, 12, 14, 0), "the door in the south wall");
-        Assert.True(room.IsFrontWall(WallEdge.West, 15, 11, 0), "east wall");
-        Assert.True(room.IsFrontWall(WallEdge.North, 15, 14, 0), "corner post past the east wall");
-        Assert.False(room.IsFrontWall(WallEdge.North, 16, 14, 0), "beyond the corner");
-        Assert.False(room.IsFrontWall(WallEdge.North, 11, 10, 0), "north wall is behind the player");
-        Assert.False(room.IsFrontWall(WallEdge.West, 10, 11, 0), "west wall is behind the player");
-        Assert.False(room.IsFrontWall(WallEdge.North, 11, 14, 1), "other level");
-        Assert.False(room.IsFrontWall(WallEdge.North, 30, 14, 0), "not next to the room");
-    }
-
-    [Fact]
     public void InsideSeesOnlyItsRoomAndOutsideSeesNothingUnderRoofs()
     {
         var (world, _) = House();
@@ -141,59 +123,6 @@ public sealed class VisibilityTests
         Assert.Equal(31 * 31 - 20, room.CellCount); // everything under the roof except the walled 5x4 room
         Assert.True(room.CanSee(28, 28, 0), "far corner of the same hall");
         Assert.False(room.CanSee(12, 11, 0), "the walled room inside the hall");
-    }
-
-    [Fact]
-    public void FadeEasesInAndOutAndTheRoomOutlivesTheExit()
-    {
-        var (world, _) = House();
-        var room = new Visibility();
-        room.Update(world, 12, 11, 0);
-        room.Step(0.1f);
-        Assert.InRange(room.Fade, 0.4f, 0.6f);
-        room.Step(0.5f);
-        Assert.Equal(1f, room.Fade);
-
-        room.Update(world, 20, 20, 0);
-        room.Step(0.1f);
-        Assert.True(room.HasRoom, "still fading out");
-        Assert.InRange(room.Fade, 0.4f, 0.6f);
-        room.Step(0.5f);
-        Assert.Equal(0f, room.Fade);
-        Assert.False(room.HasRoom);
-    }
-
-    [Fact]
-    public void MeshCollectionFadesOnlyTheFrontWalls()
-    {
-        var (world, tiles) = House();
-        var regions = new SpriteRegion[tiles.Count + 1];
-        var west = new SpriteRegion[tiles.Count + 1];
-        for (var i = 1; i <= tiles.Count; i++)
-        {
-            regions[i] = new SpriteRegion(i, 0, 0, 1, 1, 64, 128);
-            west[i] = new SpriteRegion(100 + i, 0, 0, 1, 1, 64, 128);
-        }
-
-        var cache = new ChunkMeshCache(tiles, regions, west);
-        var room = new Visibility();
-        room.Update(world, 12, 11, 0);
-        room.Step(1f);
-        var output = new SpriteInstance[10 * Chunk.AREA];
-
-        var plain = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, 7, out _);
-        Assert.All(output.AsSpan(0, plain).ToArray(), i => Assert.Equal(SpriteInstance.WHITE, i.Tint));
-
-        var count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, 7, room, out _);
-        Assert.Equal(plain, count);
-        var faded = output.AsSpan(0, count).ToArray().Where(i => i.Tint != SpriteInstance.WHITE).ToArray();
-        // South wall: 5 cells (one is the door), east wall: 4 cells.
-        Assert.Equal(9, faded.Length);
-        Assert.All(faded, i => Assert.Equal(ChunkMeshCache.CUT_ALPHA, (byte)(i.Tint >> 24)));
-
-        // Same floor and roof sprites are untouched.
-        var floors = output.AsSpan(0, count).ToArray().Count(i => i.Layer == tiles.IdOf("floor_wood") && i.Tint != SpriteInstance.WHITE);
-        Assert.Equal(0, floors);
     }
 
     [Fact]
