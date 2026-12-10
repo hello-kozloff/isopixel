@@ -141,6 +141,16 @@ def wall_sprites(suffix, thick, door):
     solid_sprite("wall_%s_w.png" % suffix, west, (190, 150, 120) if not door else (150, 110, 80), brick, 0.8)
 
 
+def wall_head():
+    """West wall segment of the north-west corner cell: the corner square belongs to the north wall's sprite, so this one starts after it
+    (both sprites draw the same cell, and the west slab's inner face inside the corner square would paint over the north wall)."""
+
+    def head(u, v, h):
+        return 0 <= h < 96 and u < 0.12 and v >= 0.12
+
+    solid_sprite("wall_brick_w_head.png", head, (190, 150, 120), brick, 0.8)
+
+
 def wall_post():
     """The corner square of two walls, for the house corner that has no wall of its own."""
 
@@ -206,6 +216,7 @@ def main():
     wall_sprites("brick", 0.12, False)
     wall_sprites("door", 0.12, True)
     wall_post()
+    wall_head()
     stairs_sprite("stairs_px.png", "x", 1)
     stairs_sprite("stairs_nx.png", "x", -1)
     stairs_sprite("stairs_py.png", "y", 1)

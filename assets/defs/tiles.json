@@ -14,6 +14,7 @@
     { "name": "stairs_nx", "kind": "stairs", "climb": "-x", "sprite": "stairs_nx", "offsetY": -96, "layer": 3 },
     { "name": "stairs_py", "kind": "stairs", "climb": "+y", "sprite": "stairs_py", "offsetY": -96, "layer": 3 },
     { "name": "stairs_ny", "kind": "stairs", "climb": "-y", "sprite": "stairs_ny", "offsetY": -96, "layer": 3 },
+    { "name": "wall_brick_head", "kind": "wall", "sprite": "wall_brick_n", "spriteWest": "wall_brick_w_head", "offsetY": -96, "layer": 2, "solid": true },
     { "name": "wall_post", "kind": "wall", "sprite": "wall_post", "spriteWest": "wall_post", "offsetY": -96, "layer": 2 }
   ]
 }

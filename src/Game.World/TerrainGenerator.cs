@@ -31,6 +31,7 @@ public sealed class TerrainGenerator : ITerrainGenerator
     private readonly ushort _wallBrick;
     private readonly ushort _wallDoor;
     private readonly ushort _wallPost;
+    private readonly ushort _wallHead;
     private readonly ushort _stairs;
 
     public TerrainGenerator(uint seed, TileRegistry tiles)
@@ -44,6 +45,7 @@ public sealed class TerrainGenerator : ITerrainGenerator
         _wallBrick = tiles.IdOf("wall_brick");
         _wallDoor = tiles.IdOf("wall_door");
         _wallPost = tiles.IdOf("wall_post");
+        _wallHead = tiles.IdOf("wall_brick_head");
         _stairs = tiles.IdOf("stairs_px");
     }
 
@@ -160,7 +162,7 @@ public sealed class TerrainGenerator : ITerrainGenerator
                 if (y < house.Y + house.Depth && (x == house.X || x == house.X + house.Width))
                 {
                     for (var level = 0; level < house.Floors; level++)
-                        chunk.SetWall(WallEdge.West, lx, ly, level, _wallBrick);
+                        chunk.SetWall(WallEdge.West, lx, ly, level, x == house.X && y == house.Y ? _wallHead : _wallBrick);
                 }
             }
         }

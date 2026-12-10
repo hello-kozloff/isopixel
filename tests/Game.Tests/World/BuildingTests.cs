@@ -17,6 +17,7 @@ public sealed class BuildingTests
           { "name": "wall_door", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
           { "name": "stairs_px", "kind": "stairs", "climb": "+x", "offsetY": -96, "layer": 3 },
           { "name": "stairs_ny", "kind": "stairs", "climb": "-y", "offsetY": -96, "layer": 3 },
+          { "name": "wall_brick_head", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
           { "name": "wall_post", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 }
         ] }
         """;
