@@ -17,7 +17,13 @@ public sealed class WorldTests
           { "name": "wall_post", "kind": "wall", "spriteWest": "wall_post" },
           { "id": 17, "name": "sand" },
           { "name": "water", "water": true },
-          { "name": "wall_window", "kind": "wall", "spriteWest": "wall_window_w", "solid": true, "transparent": true }
+          { "name": "wall_window", "kind": "wall", "spriteWest": "wall_window_w", "solid": true, "transparent": true },
+          { "name": "stairs_px_0", "kind": "stairs", "climb": "+x", "step": 0, "steps": 3 },
+          { "name": "stairs_px_1", "kind": "stairs", "climb": "+x", "step": 1, "steps": 3 },
+          { "name": "stairs_px_2", "kind": "stairs", "climb": "+x", "step": 2, "steps": 3 },
+          { "name": "stairs_nx_0", "kind": "stairs", "climb": "-x", "step": 0, "steps": 3 },
+          { "name": "stairs_nx_1", "kind": "stairs", "climb": "-x", "step": 1, "steps": 3 },
+          { "name": "stairs_nx_2", "kind": "stairs", "climb": "-x", "step": 2, "steps": 3 }
         ] }
         """;
 
@@ -133,11 +139,41 @@ public sealed class WorldTests
     }
 
     [Fact]
+    public void APooledChunkComesBackExactlyLikeAFreshOne()
+    {
+        var (world, _, _) = Town.Build();
+        var fresh = Town.Build().World;
+        var keep = new ChunkRect(5, 5, 5, 5);
+        var removed = new List<ChunkCoord>();
+        var unloaded = world.UnloadOutside(keep, removed);
+        Assert.True(unloaded > 0);
+        Assert.Equal(unloaded, world.PooledCount);
+        // Chunks with houses, lights and walls come back from the pool for other coordinates, and for their own.
+        foreach (var coord in removed)
+        {
+            var chunk = world.GetOrCreate(coord, out var generated);
+            Assert.True(generated);
+            Assert.True(fresh.TryGetChunk(coord, out var expected));
+            Assert.Equal(expected.Tiles, chunk.Tiles);
+            Assert.Equal(expected.WallNorth, chunk.WallNorth);
+            Assert.Equal(expected.WallWest, chunk.WallWest);
+            Assert.Equal(expected.Lights!.Count, chunk.Lights!.Count);
+            Assert.Equal(expected.HighestLevel, chunk.HighestLevel);
+            Assert.False(chunk.Modified);
+        }
+
+        Assert.Equal(0, world.PooledCount);
+    }
+
+    [Fact]
     public void RegistryAssignsIdsInFileOrderAndRejectsBadFiles()
     {
         var tiles = Tiles();
-        Assert.Equal(19, tiles.Count);
+        Assert.Equal(25, tiles.Count);
         Assert.Equal(17, tiles.IdOf("sand"));
+        Assert.Equal(2, tiles[tiles.IdOf("stairs_px_2")].StairStep);
+        Assert.Equal(3, tiles[tiles.IdOf("stairs_px_2")].StairSteps);
+        Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "name": "s", "kind": "stairs", "climb": "+x", "step": 3, "steps": 3 } ] }"""));
         Assert.Equal(18, tiles.IdOf("water"));
         Assert.True(tiles[18].Water);
         Assert.False(tiles.IsDefined(14)); // explicit ids leave gaps

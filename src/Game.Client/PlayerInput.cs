@@ -13,7 +13,7 @@ internal sealed class PlayerInput(GlfwWindow window)
 
     private bool _occlusionKeyDown;
 
-    public bool Follow { get; private set; } = true;
+    public bool Follow { get; set; } = true;
 
     /// <summary>O toggles the see-through hole around the player (for comparing).</summary>
     public bool Occlusion { get; private set; } = true;

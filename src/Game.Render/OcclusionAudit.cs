@@ -9,7 +9,7 @@ public readonly record struct Silhouette(float X, float Y, float Depth, SpriteMa
     public static Silhouette At(float x, float y, float z, int level, SpriteMask mask)
     {
         var (sx, sy) = IsoProjection.ToScreen(x, y, z);
-        return new Silhouette(sx - mask.Width / 2f, sy - mask.Height, IsoProjection.EntityDepthKey(x, y, level), mask);
+        return new Silhouette(sx - mask.Width / 2f, sy - mask.Height, IsoProjection.EntityDepthKey(x, y, z, level), mask);
     }
 }
 

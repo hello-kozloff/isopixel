@@ -160,4 +160,38 @@ public sealed class ViewCutTests
         var h = DemoTown.House(1);
         Assert.True(EntityFade.Sees(null, view, h.X + 1.5f, h.Y + 1.5f, h.Floors), "on the roof of a house behind");
     }
+
+    [Fact]
+    public void ChangingLevelFadesTheOwnBuildingsStoreyInsteadOfSwappingIt()
+    {
+        var (world, _, _) = Town.Build();
+        var structure = new StructureMap();
+        var view = new ViewCut();
+        structure.Update(world, 19, 30, 0);
+        view.Update(structure, 19, 30, 0);
+        view.Step(1f, 0.2f);
+        var own = view.Own;
+        Assert.NotEqual(0, own);
+        Assert.Equal(0f, view.LevelAlpha(own, 1)); // upstairs is hidden while downstairs
+
+        structure.Update(world, 19, 30, 1);
+        view.Update(structure, 19, 30, 1);
+        own = view.Own;
+        Assert.Equal(1, view.RevealLevel);
+        Assert.Equal(0f, view.LevelAlpha(own, 1)); // the new storey fades in
+        view.Step(0.1f, 0.2f);
+        Assert.InRange(view.LevelAlpha(own, 1), 0.4f, 0.6f);
+        view.Step(0.2f, 0.2f);
+        Assert.Equal(-1, view.RevealLevel);
+        Assert.Equal(1f, view.LevelAlpha(own, 1));
+
+        structure.Update(world, 19, 30, 0);
+        view.Update(structure, 19, 30, 0);
+        own = view.Own;
+        Assert.Equal(1f, view.LevelAlpha(own, 1)); // the storey left fades out
+        view.Step(0.1f, 0.2f);
+        Assert.InRange(view.LevelAlpha(own, 1), 0.4f, 0.6f);
+        view.Step(1f, 0.2f);
+        Assert.Equal(0f, view.LevelAlpha(own, 1));
+    }
 }

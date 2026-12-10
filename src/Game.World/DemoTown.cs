@@ -23,7 +23,7 @@ public static class DemoTown
     /// <summary>
     /// The walk-through of the town in world cells (cell centres are x.5): through house 7 (front door, east room, partition door, west
     /// room, stairs up, upper floor, stairs down, out) and on to the street behind house 5 (4 storeys). Levels change by walking over
-    /// the stairs (the flight at 15, 27 climbs +x and lands at 16, 27 on level 1).
+    /// the stairs (the flight over 15..17, 27 climbs +x and lands at 18, 27 on level 1).
     /// </summary>
     public static readonly (float X, float Y)[] Tour =
     [
@@ -33,14 +33,14 @@ public static class DemoTown
         (19.5f, 29.5f), // partition door
         (17.5f, 29.5f), // west room
         (14.5f, 28.5f),
-        (14.5f, 27.5f), // foot of the stairs (15, 27 climbs +x)
-        (16.5f, 27.5f), // up: the landing on level 1
-        (16.5f, 29.5f),
+        (14.5f, 27.5f), // foot of the stairs (15..17, 27 climb +x)
+        (18.5f, 27.5f), // up: the landing on level 1
+        (18.5f, 29.5f),
         (19.5f, 29.5f), // upper floor, partition door
         (21.5f, 30.5f), // east room upstairs
         (19.5f, 29.5f),
-        (16.5f, 29.5f),
-        (16.5f, 27.5f), // back on the landing
+        (18.5f, 29.5f),
+        (18.5f, 27.5f), // back on the landing
         (14.5f, 27.5f), // down to level 0
         (14.5f, 29.5f),
         (19.5f, 29.5f),

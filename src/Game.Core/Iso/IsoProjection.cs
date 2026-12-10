@@ -62,6 +62,14 @@ public static class IsoProjection
     }
 
     /// <summary>
+    /// Draw order key of a person at a continuous position and height (level + stair lift): on stairs (a height above the whole level) the
+    /// person is ordered one diagonal nearer, so the steps of the flight just ahead do not cut across their legs (as in Project Zomboid,
+    /// characters on stairs are drawn over the flight).
+    /// </summary>
+    public static float EntityDepthKey(float x, float y, float height, int level) =>
+        height > level + 1e-4f ? EntityDepthKey(x + 1f, y + 1f, level) : EntityDepthKey(x, y, level);
+
+    /// <summary>
     /// Bias the renderer subtracts from every depth key so the keys near the camera land in the middle of the first
     /// level's range, whatever the world position. Keeps float precision and the 0..1 clamp valid at negative or far coordinates.
     /// </summary>

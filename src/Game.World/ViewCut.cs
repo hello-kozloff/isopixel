@@ -36,6 +36,7 @@ public sealed class ViewCut
     private readonly int[] _oldKeyY = new int[SLOTS];
     private StructureMap? _structure;
     private long _relabels = -1;
+    private float _revealTarget;
     private int _count;
 
     public ViewCut() => Array.Fill(_alpha, 1f);
@@ -57,6 +58,30 @@ public sealed class ViewCut
 
     public StructureMap? Structure => _structure;
 
+    /// <summary>
+    /// The storey of the player's own building that fades after a level change, or -1: going up, the new level fades in (it is the
+    /// player's level, drawn whole otherwise); going down, the level just left fades out (hidden at once otherwise).
+    /// </summary>
+    public int RevealLevel { get; private set; } = -1;
+
+    /// <summary>Opacity of <see cref="RevealLevel"/> in <see cref="RevealBuilding"/>, 0..1.</summary>
+    public float RevealAlpha { get; private set; } = 1f;
+
+    public int RevealBuilding { get; private set; }
+
+    /// <summary>
+    /// How opaque the sprites of a building on a level are: the level fading after a level change, else <see cref="UpperAlpha"/> above the
+    /// player's level and 1 at or below it.
+    /// </summary>
+    public float LevelAlpha(int building, int level)
+    {
+        if (!Enabled)
+            return 1f;
+        if (RevealLevel >= 0 && level == RevealLevel && building == RevealBuilding && building != 0)
+            return RevealAlpha;
+        return level <= Level ? 1f : UpperAlpha(building);
+    }
+
     /// <summary>Inclusive cell bounds (plus one on the south-east, where a house's south and east walls stand) of the buildings with hidden or fading levels.</summary>
     public int HiddenMinX { get; private set; }
 
@@ -70,6 +95,8 @@ public sealed class ViewCut
     {
         Enabled = false;
         AnyHidden = false;
+        RevealLevel = -1;
+        RevealAlpha = 1f;
     }
 
     /// <summary>
@@ -79,6 +106,8 @@ public sealed class ViewCut
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public bool Update(StructureMap structure, int x, int y, int level, VisionField? vision = null)
     {
+        var wasEnabled = Enabled;
+        var oldLevel = Level;
         Enabled = true;
         Remap(structure);
         Level = level;
@@ -117,6 +146,14 @@ public sealed class ViewCut
 
         if (Own != 0)
             _covering[Own] = 1;
+        if (wasEnabled && level != oldLevel && Own != 0)
+        {
+            RevealLevel = Math.Max(level, oldLevel);
+            (RevealAlpha, _revealTarget) = level > oldLevel ? (0f, 1f) : (1f, 0f);
+        }
+
+        if (RevealLevel >= 0)
+            RevealBuilding = Own;
         return Settle(0f);
     }
 
@@ -127,6 +164,13 @@ public sealed class ViewCut
             return false;
         var changed = Settle(deltaSeconds);
         var step = fadeSeconds <= 0f ? 1f : deltaSeconds / fadeSeconds;
+        if (RevealLevel >= 0)
+        {
+            RevealAlpha = RevealAlpha < _revealTarget ? MathF.Min(_revealTarget, RevealAlpha + step) : MathF.Max(_revealTarget, RevealAlpha - step);
+            if (RevealAlpha == _revealTarget)
+                (RevealLevel, RevealAlpha) = (-1, 1f);
+        }
+
         var any = false;
         int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
         for (var b = 1; b <= _count; b++)
@@ -159,9 +203,9 @@ public sealed class ViewCut
     /// <summary>Whether something on (x, y, level) is drawn: levels up to the player's always, higher ones unless their building is (mostly) faded out.</summary>
     public bool IsDrawn(int x, int y, int level)
     {
-        if (!Enabled || level <= Level || _structure is null)
+        if (!Enabled || _structure is null || (level <= Level && level != RevealLevel))
             return true;
-        return UpperAlpha(_structure.BuildingAt(x, y)) >= 0.5f;
+        return LevelAlpha(_structure.BuildingAt(x, y), level) >= 0.5f;
     }
 
     private void Cover(StructureMap structure, int x, int y, int level)

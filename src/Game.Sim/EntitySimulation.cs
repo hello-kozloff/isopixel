@@ -59,6 +59,8 @@ public sealed class EntitySimulation
     private readonly bool[] _isStairs;
     private readonly sbyte[] _climbX;
     private readonly sbyte[] _climbY;
+    private readonly byte[] _stairStep;
+    private readonly byte[] _stairSteps;
     private readonly uint _seed;
     private readonly int _idleClip;
     private readonly int _walkClip;
@@ -80,6 +82,8 @@ public sealed class EntitySimulation
         _isStairs = new bool[tiles.Count + 1];
         _climbX = new sbyte[tiles.Count + 1];
         _climbY = new sbyte[tiles.Count + 1];
+        _stairStep = new byte[tiles.Count + 1];
+        _stairSteps = new byte[tiles.Count + 1];
         for (ushort id = 1; id <= tiles.Count; id++)
         {
             if (!tiles.IsDefined(id))
@@ -90,6 +94,8 @@ public sealed class EntitySimulation
             _isStairs[id] = def.Kind == TileKind.Stairs;
             _climbX[id] = (sbyte)def.ClimbX;
             _climbY[id] = (sbyte)def.ClimbY;
+            _stairStep[id] = (byte)def.StairStep;
+            _stairSteps[id] = (byte)def.StairSteps;
         }
     }
 
@@ -123,6 +129,17 @@ public sealed class EntitySimulation
 
     /// <summary>Whether a person can stand in this cell on this level: a non-solid floor or stairs tile.</summary>
     public bool Standable(int tx, int ty, int level) => _standable[_world.GetTile(tx, ty, level)];
+
+    /// <summary>Whether the cell holds stairs; also which cell of its flight it is (0 at the low end) and how many cells the flight has.</summary>
+    public bool IsStairs(int tx, int ty, int level, out int climbX, out int climbY, out int step, out int steps)
+    {
+        var id = _world.GetTile(tx, ty, level);
+        climbX = _climbX[id];
+        climbY = _climbY[id];
+        step = _stairStep[id];
+        steps = _stairSteps[id];
+        return _isStairs[id];
+    }
 
     /// <summary>Whether the cell holds stairs; the climb direction comes out as a unit step.</summary>
     public bool IsStairs(int tx, int ty, int level, out int climbX, out int climbY)
@@ -177,7 +194,12 @@ public sealed class EntitySimulation
                     var cx = baseX + dx + 0.5f;
                     var cy = baseY + dy + 0.5f;
                     if (!IsBlocked(cx, cy, level))
-                        return Store.Create(kind, cx, cy, level, kind == EntityKind.Player ? PLAYER_SPEED : WANDERER_SPEED);
+                    {
+                        var id = Store.Create(kind, cx, cy, level, kind == EntityKind.Player ? PLAYER_SPEED : WANDERER_SPEED);
+                        Place(id.Index, cx, cy, level); // standing on stairs: lifted from the start
+                        Store.PrevHeight[id.Index] = level + Store.Lift[id.Index];
+                        return id;
+                    }
                 }
             }
         }
@@ -402,31 +424,50 @@ public sealed class EntitySimulation
 
     /// <summary>
     /// Whether a step from cell (cx, cy) on <paramref name="fromLevel"/> to the neighbouring cell (tx, ty) on <paramref name="toLevel"/> may
-    /// cross a staircase edge: a flight is entered and left only through its ends (its sides act as rails, so the height never jumps).
-    /// Leaving a flight at its high end must climb a level; entering one on the same or the next level must come from its low end, and
-    /// entering one on the level below (walking down from above) from its high end.
+    /// cross a staircase edge. A flight (one or more cells climbing one level) is entered and left only through its ends, and walked
+    /// cell by cell inside: its sides act as rails, so the height never jumps. Leaving the top cell up must climb a level; the low end
+    /// is left on the same level, or onto the top of a flight right below. A flight is entered at its low end from the same level, at
+    /// its low end from the top of a flight right below (one level up), or at its top cell from above (walking down).
     /// </summary>
     private bool StairsAllow(int cx, int cy, int tx, int ty, int fromLevel, int toLevel)
     {
         var stepX = tx - cx;
         var stepY = ty - cy;
-        if (IsStairs(cx, cy, fromLevel, out var fromX, out var fromY))
+        var fromStairs = IsStairs(cx, cy, fromLevel, out var fromX, out var fromY, out var fromStep, out var fromSteps);
+        if (fromStairs)
         {
             var up = stepX == fromX && stepY == fromY;
             var down = stepX == -fromX && stepY == -fromY;
-            // Down the low end stays on the level, or continues onto a lower flight right below it (flights without a landing).
-            if (!(up ? toLevel == fromLevel + 1 : down && (toLevel == fromLevel || toLevel == fromLevel - 1)))
+            if (up)
+            {
+                if (toLevel != (fromStep == fromSteps - 1 ? fromLevel + 1 : fromLevel))
+                    return false;
+            }
+            else if (down)
+            {
+                if (fromStep > 0 ? toLevel != fromLevel : toLevel != fromLevel && toLevel != fromLevel - 1)
+                    return false;
+            }
+            else
+            {
                 return false;
+            }
         }
 
-        if (IsStairs(tx, ty, toLevel, out var toX, out var toY))
+        if (IsStairs(tx, ty, toLevel, out var toX, out var toY, out var toStep, out var toSteps))
         {
-            var sign = toLevel >= fromLevel ? 1 : -1;
-            if (stepX != sign * toX || stepY != sign * toY)
-                return false;
+            var along = stepX == toX && stepY == toY;
+            var against = stepX == -toX && stepY == -toY;
+            var sameFlight = fromStairs && toLevel == fromLevel && fromX == toX && fromY == toY;
+            if (toLevel == fromLevel)
+                return along ? toStep == 0 && !sameFlight || sameFlight && fromStep == toStep - 1 : against && sameFlight && fromStep == toStep + 1;
+            if (toLevel == fromLevel + 1)
+                return along && toStep == 0;
+            return against && toStep == toSteps - 1;
         }
 
-        return true;
+        // Inside a flight, the next cell must be the flight's next cell.
+        return !fromStairs || toLevel != fromLevel || stepX != fromX || stepY != fromY || fromStep == fromSteps - 1;
     }
 
     /// <summary>
@@ -453,9 +494,9 @@ public sealed class EntitySimulation
 
         Span<int> candidates = stackalloc int[3];
         var count = 0;
-        if (level + 1 < Chunk.LEVELS && IsStairs(cx, cy, level, out var upX, out var upY) && cx + upX == tx && cy + upY == ty)
+        if (level + 1 < Chunk.LEVELS && IsStairs(cx, cy, level, out var upX, out var upY, out var upStep, out var upSteps) && upStep == upSteps - 1 && cx + upX == tx && cy + upY == ty)
             candidates[count++] = level + 1;
-        if (level > 0 && !Standable(tx, ty, level) && IsStairs(tx, ty, level - 1, out var downX, out var downY) && tx + downX == cx && ty + downY == cy)
+        if (level > 0 && !Standable(tx, ty, level) && IsStairs(tx, ty, level - 1, out var downX, out var downY, out var downStep, out var downSteps) && downStep == downSteps - 1 && tx + downX == cx && ty + downY == cy)
             candidates[count++] = level - 1;
         candidates[count++] = level;
 
@@ -479,7 +520,7 @@ public sealed class EntitySimulation
         s.Level[i] = (byte)level;
         var tx = (int)MathF.Floor(x);
         var ty = (int)MathF.Floor(y);
-        if (!IsStairs(tx, ty, level, out var climbX, out var climbY))
+        if (!IsStairs(tx, ty, level, out var climbX, out var climbY, out var step, out var steps))
         {
             s.Lift[i] = 0f;
             return;
@@ -487,7 +528,8 @@ public sealed class EntitySimulation
 
         var fx = x - tx;
         var fy = y - ty;
-        s.Lift[i] = climbX > 0 ? fx : climbX < 0 ? 1f - fx : climbY > 0 ? fy : 1f - fy;
+        var along = climbX > 0 ? fx : climbX < 0 ? 1f - fx : climbY > 0 ? fy : 1f - fy;
+        s.Lift[i] = (step + along) / steps;
     }
 
     private float SpeedOf(int i) => Store.Running[i] ? RUN_SPEED : Store.Speed[i];

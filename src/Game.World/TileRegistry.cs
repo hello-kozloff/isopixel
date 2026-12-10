@@ -6,7 +6,8 @@ namespace Game.World;
 /// Table of tile definitions; id <see cref="EMPTY"/> (0) means no tile. An entry's <c>"id"</c> is its stable id (saves store it, so
 /// never renumber); without one it takes the previous entry's id plus one (the first gets 1). Ids may have gaps.
 /// Parses a JSON text (no I/O here): <c>{ "tiles": [ { "id"?, "name", "sprite", "offsetY"?, "layer"?, "solid"?, "water"?, "kind"?: "floor" | "wall" | "stairs",
-/// "spriteWest"? (walls), "post"? (walls), "transparent"? (walls that let sight through), "climb"?: "+x" | "-x" | "+y" | "-y" (stairs) } ] }</c>.
+/// "spriteWest"? (walls), "post"? (walls), "transparent"? (walls that let sight through), "climb"?: "+x" | "-x" | "+y" | "-y" (stairs),
+/// "step"?, "steps"? (stairs: cell step of a flight of steps cells that climbs one level, default 0 of 1) } ] }</c>.
 /// </summary>
 public sealed class TileRegistry
 {
@@ -92,7 +93,17 @@ public sealed class TileRegistry
                 };
             }
 
-            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, kind, spriteWest, climbX, climbY, water, post, transparent));
+            var step = 0;
+            var steps = 1;
+            if (kind == TileKind.Stairs)
+            {
+                step = element.TryGetProperty("step", out var stepElement) ? stepElement.GetInt32() : 0;
+                steps = element.TryGetProperty("steps", out var stepsElement) ? stepsElement.GetInt32() : 1;
+                if (steps is < 1 or > 8 || step < 0 || step >= steps)
+                    throw new FormatException($"Stairs '{name}': step {step} of {steps} (steps 1..8, step 0..steps-1)");
+            }
+
+            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, kind, spriteWest, climbX, climbY, water, post, transparent, step, steps));
             index++;
         }
 

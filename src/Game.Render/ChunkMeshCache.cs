@@ -35,6 +35,7 @@ public sealed class ChunkMeshCache
     private readonly SpriteRegion[] _westRegions;
     private readonly Dictionary<ChunkCoord, Mesh> _meshes = [];
     private readonly List<ChunkCoord> _stale = [];
+    private readonly Stack<Mesh> _spare = new(64);
     private readonly LightField _light;
     private readonly uint[] _lamp = new uint[Chunk.VOLUME];
     private readonly int[] _top = new int[Chunk.AREA];
@@ -145,7 +146,9 @@ public sealed class ChunkMeshCache
             var mesh = GetMesh(world, chunk);
             if (level > 0)
                 CopyRows(mesh, 0, level * Chunk.SIZE, output, ref written);
-            if (cutaway is { ActiveCount: > 0 } && cutaway.Level == level && TouchesCut(chunk, cutaway))
+            if (view.RevealLevel == level && view.RevealAlpha < 1f && TouchesBuilding(chunk, structure, view.RevealBuilding))
+                CopyFading(chunk, mesh, level, structure, view, cutaway, output, ref written, ref hidden);
+            else if (cutaway is { ActiveCount: > 0 } && cutaway.Level == level && TouchesCut(chunk, cutaway))
                 CopyCut(chunk, mesh, cutaway, output, ref written);
             else
                 CopyRows(mesh, level * Chunk.SIZE, (level + 1) * Chunk.SIZE, output, ref written);
@@ -174,7 +177,7 @@ public sealed class ChunkMeshCache
                     var wx = x0 + (meta & Chunk.MASK);
                     var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
                     var building = edge == 0 ? structure.BuildingAt(wx, wy) : structure.EdgeOwner(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
-                    var alpha = view.UpperAlpha(building);
+                    var alpha = view.LevelAlpha(building, row / Chunk.SIZE);
                     if (alpha >= 1f)
                         continue;
                     Flush(mesh.Instances, run, i, output, ref written);
@@ -261,6 +264,66 @@ public sealed class ChunkMeshCache
         return !(cutaway.MaxX < x0 || cutaway.MinX >= x0 + Chunk.SIZE || cutaway.MaxY < y0 || cutaway.MinY >= y0 + Chunk.SIZE);
     }
 
+    private static bool TouchesBuilding(Chunk chunk, StructureMap structure, int building)
+    {
+        if (building <= 0 || building > structure.BuildingCount)
+            return false;
+        ref readonly var b = ref structure[building];
+        var x0 = chunk.Coord.X * Chunk.SIZE;
+        var y0 = chunk.Coord.Y * Chunk.SIZE;
+        return b.MaxX + 1 >= x0 && b.MinX < x0 + Chunk.SIZE && b.MaxY + 1 >= y0 && b.MinY < y0 + Chunk.SIZE;
+    }
+
+    /// <summary>
+    /// Copies the visible rows of the player's level while it fades in after climbing to it: the sprites of the fading building get
+    /// the fade as tint alpha (dithered by the shader), walls the cutaway holds down get their stub, as in <see cref="CopyCut"/>.
+    /// </summary>
+    private void CopyFading(Chunk chunk, Mesh mesh, int level, StructureMap structure, ViewCut view, Cutaway? cutaway, Span<SpriteInstance> output, ref int written, ref int hidden)
+    {
+        var x0 = chunk.Coord.X * Chunk.SIZE;
+        var y0 = chunk.Coord.Y * Chunk.SIZE;
+        var cutting = cutaway is { ActiveCount: > 0 } && cutaway.Level == level;
+        for (var row = level * Chunk.SIZE; row < (level + 1) * Chunk.SIZE; row++)
+        {
+            if (!RowVisible(mesh, row))
+                continue;
+            var end = mesh.RowStart[row + 1];
+            var run = mesh.RowStart[row];
+            for (var i = run; i < end; i++)
+            {
+                var meta = mesh.Cell[i];
+                var edge = meta >> 10;
+                var wx = x0 + (meta & Chunk.MASK);
+                var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
+                var building = edge == 0 ? structure.BuildingAt(wx, wy) : structure.EdgeOwner(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
+                var alpha = view.LevelAlpha(building, level);
+                var height = cutting && edge != 0 ? cutaway!.HeightAt(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy) : Cutaway.FULL;
+                if (alpha >= 1f && height >= Cutaway.FULL)
+                    continue;
+                Flush(mesh.Instances, run, i, output, ref written);
+                run = i + 1;
+                if (alpha <= 0f)
+                {
+                    hidden++;
+                    continue;
+                }
+
+                var s = mesh.Instances[i];
+                if (height < Cutaway.FULL)
+                {
+                    var axis = edge switch { 1 => SpriteInstance.AXIS_NORTH, 2 => SpriteInstance.AXIS_WEST, _ => SpriteInstance.AXIS_POST };
+                    s.Cut = SpriteInstance.PackCut((uint)MathF.Round(height), axis, rim: true);
+                }
+
+                if (alpha < 1f)
+                    s.Tint = (s.Tint & 0x00FFFFFFu) | (uint)(alpha * 255f) << 24;
+                Put(s, output, ref written);
+            }
+
+            Flush(mesh.Instances, run, end, output, ref written);
+        }
+    }
+
     /// <summary>Copies the visible rows of the cutaway's level, writing the current stub into the walls the cutaway holds below full height.</summary>
     private void CopyCut(Chunk chunk, Mesh mesh, Cutaway cutaway, Span<SpriteInstance> output, ref int written)
     {
@@ -295,7 +358,18 @@ public sealed class ChunkMeshCache
         }
     }
 
-    /// <summary>Forgets the meshes of chunks that are no longer loaded.</summary>
+    /// <summary>Creates <paramref name="count"/> spare meshes with room for <paramref name="instances"/> sprites, so streaming after start does not allocate.</summary>
+    public void Reserve(int count, int instances)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var mesh = new Mesh { Instances = new SpriteInstance[instances] };
+            mesh.Cell = new ushort[instances];
+            _spare.Push(mesh);
+        }
+    }
+
+    /// <summary>Forgets the meshes of chunks that are no longer loaded (they go to the spare pool).</summary>
     public void Retain(WorldMap world)
     {
         _stale.Clear();
@@ -306,7 +380,10 @@ public sealed class ChunkMeshCache
         }
 
         foreach (var coord in _stale)
-            _meshes.Remove(coord);
+        {
+            if (_meshes.Remove(coord, out var mesh))
+                _spare.Push(mesh);
+        }
     }
 
     /// <summary>Screen rectangle (art pixels) a chunk's sprites can cover, deliberately generous: sprites up to 128 px tall, 64 wide.</summary>
@@ -332,7 +409,8 @@ public sealed class ChunkMeshCache
     {
         if (!_meshes.TryGetValue(chunk.Coord, out var mesh))
         {
-            mesh = new Mesh();
+            mesh = _spare.Count > 0 ? _spare.Pop() : new Mesh();
+            mesh.Version = int.MinValue; // a reused mesh must rebuild whatever its old version was
             _meshes.Add(chunk.Coord, mesh);
         }
 
@@ -377,9 +455,10 @@ public sealed class ChunkMeshCache
                 count++;
         }
 
-        if (mesh.Instances.Length < count || mesh.Instances.Length > count * 2 + 64)
+        // Grow only: meshes are pooled across chunks, so a big array stays for the next dense chunk.
+        if (mesh.Instances.Length < count)
         {
-            mesh.Instances = new SpriteInstance[count + count / 8 + 16];
+            mesh.Instances = new SpriteInstance[count + count / 4 + 16];
             mesh.Cell = new ushort[mesh.Instances.Length];
         }
 

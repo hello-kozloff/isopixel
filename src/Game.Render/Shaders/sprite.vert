@@ -126,13 +126,17 @@ void main() {
     // Line of sight on the player's level: cells seen before are dimmed and greyed, cells never seen nearly black. A wall also
     // counts as visible from the cell across its edge (its other face), so a stub seen from inside the room stays lit.
     vDesat = 0.0;
-    if (pc.sightOn > 0.5 && (s.cell >> 31) != 0u && int((s.cell >> 24) & 15u) == int(pc.sightLevel)) {
+    // Lower levels take the shade of the cell above them on the player's level: from upstairs the ground is seen through the open
+    // air above it (out of a window), or not (behind the player's own walls).
+    if (pc.sightOn > 0.5 && (s.cell >> 31) != 0u && int((s.cell >> 24) & 15u) <= int(pc.sightLevel)) {
         int cx = int(s.cell & 4095u);
         int cy = int((s.cell >> 12) & 4095u);
         uint edge = (s.cell >> 28) & 3u;
         uint shade = sightAt(cx, cy);
         if (edge == 1u) shade = max(shade, sightAt(cx, cy - 1));
         if (edge == 2u) shade = max(shade, sightAt(cx - 1, cy));
+        // Below the player's level at least "seen": what is not in sight through the open air shows as remembered, never black.
+        if (int((s.cell >> 24) & 15u) < int(pc.sightLevel)) shade = max(shade, 128u);
         // 255 in sight: as lit; 128 seen: x0.45 and 80 percent grey; 0 never seen: x0.08 and grey; linear in between.
         float v = float(shade) / 255.0;
         float upper = clamp((v - 0.502) / 0.498, 0.0, 1.0);

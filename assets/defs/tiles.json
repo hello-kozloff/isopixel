@@ -18,6 +18,12 @@
     { "id": 16, "name": "wall_post", "kind": "wall", "sprite": "wall_post", "spriteWest": "wall_post", "offsetY": -96, "layer": 2, "post": true },
     { "id": 17, "name": "sand", "sprite": "sand" },
     { "id": 18, "name": "water", "sprite": "water", "water": true },
-    { "id": 19, "name": "wall_window", "kind": "wall", "sprite": "wall_window_n", "spriteWest": "wall_window_w", "offsetY": -96, "layer": 2, "solid": true, "transparent": true }
+    { "id": 19, "name": "wall_window", "kind": "wall", "sprite": "wall_window_n", "spriteWest": "wall_window_w", "offsetY": -96, "layer": 2, "solid": true, "transparent": true },
+    { "id": 20, "name": "stairs_px_0", "kind": "stairs", "climb": "+x", "step": 0, "steps": 3, "sprite": "stairs_px_0", "offsetY": -96, "layer": 3 },
+    { "id": 21, "name": "stairs_px_1", "kind": "stairs", "climb": "+x", "step": 1, "steps": 3, "sprite": "stairs_px_1", "offsetY": -96, "layer": 3 },
+    { "id": 22, "name": "stairs_px_2", "kind": "stairs", "climb": "+x", "step": 2, "steps": 3, "sprite": "stairs_px_2", "offsetY": -96, "layer": 3 },
+    { "id": 23, "name": "stairs_nx_0", "kind": "stairs", "climb": "-x", "step": 0, "steps": 3, "sprite": "stairs_nx_0", "offsetY": -96, "layer": 3 },
+    { "id": 24, "name": "stairs_nx_1", "kind": "stairs", "climb": "-x", "step": 1, "steps": 3, "sprite": "stairs_nx_1", "offsetY": -96, "layer": 3 },
+    { "id": 25, "name": "stairs_nx_2", "kind": "stairs", "climb": "-x", "step": 2, "steps": 3, "sprite": "stairs_nx_2", "offsetY": -96, "layer": 3 }
   ]
 }

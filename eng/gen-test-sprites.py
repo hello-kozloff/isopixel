@@ -219,6 +219,22 @@ def stairs_sprite(name, axis, sign):
     solid_sprite(name, solid, (170, 130, 90), pattern)
 
 
+def flight_sprite(name, sign, segment, segments=3, steps_per=4):
+    """One cell of a flight of `segments` cells along x that climbs one storey (96 px): steps of 96 / (segments * steps_per) px, solid
+    below. Scale: 1 m = 39.2 px, so a 3 cell flight of 12 steps rises 20 cm per step over 25 cm treads."""
+    total = segments * steps_per
+
+    def solid(u, v, h):
+        t = u if sign > 0 else 1 - u
+        return 0 <= h < (segment * steps_per + int(t * steps_per) + 1) * 96.0 / total
+
+    def pattern(u, v, h, face):
+        t = u if sign > 0 else 1 - u
+        return 0.9 + 0.2 * (int(t * steps_per) % 2) if face == "top" else 0.95
+
+    solid_sprite(name, solid, (170, 130, 90), pattern)
+
+
 def legs(step, x, y):
     """Walk frames: legs spread (step 1) or crossed over (step -1), widening with height above the feet."""
     if y < 33:
@@ -271,6 +287,9 @@ def main():
     stairs_sprite("stairs_nx.png", "x", -1)
     stairs_sprite("stairs_py.png", "y", 1)
     stairs_sprite("stairs_ny.png", "y", -1)
+    for segment in range(3):
+        flight_sprite("stairs_px_%d.png" % segment, 1, segment)
+        flight_sprite("stairs_nx_%d.png" % segment, -1, segment)
     person("person.png")
     person("person_walk_0.png", 1)
     person("person_walk_1.png", -1)

@@ -54,13 +54,13 @@ public sealed class LocomotionTests
     {
         var (_, sim, _) = Town.Build();
         var s = sim.Store;
-        // House 7: the flight at (15, 27) climbs +x; (15, 28) beside it is floor.
+        // House 7: the flight over (15..17, 27) climbs +x; (15, 28) beside it is floor on level 0.
         var id = Spawn(sim, 15.5f, 28.5f);
         Walk(sim, id, 0f, -1f, EntitySimulation.TICK_RATE);
         Assert.True(s.Y[id.Index] >= 28f, "cannot step onto the flight from its side");
         Assert.Equal(0f, s.Lift[id.Index]);
 
-        var on = Spawn(sim, 15.5f, 27.5f);
+        var on = Spawn(sim, 16.5f, 27.5f); // the middle cell: half way up
         Walk(sim, on, 0f, 1f, EntitySimulation.TICK_RATE);
         Assert.True(s.Y[on.Index] < 28f, "cannot step off the flight's side");
         Assert.Equal(0, s.Level[on.Index]);
@@ -73,10 +73,10 @@ public sealed class LocomotionTests
         var (_, sim, _) = Town.Build();
         var s = sim.Store;
         var id = Spawn(sim, 14.5f, 27.5f);
-        Walk(sim, id, 1f, 0f, EntitySimulation.TICK_RATE / 2); // up the flight at (15, 27)
+        Walk(sim, id, 1f, 0f, EntitySimulation.TICK_RATE * 6 / 5); // up the flight over (15..17, 27)
         Assert.Equal(1, s.Level[id.Index]);
         Walk(sim, id, 0f, 0f, 1);
-        Assert.Equal(16, (int)MathF.Floor(s.X[id.Index]));
+        Assert.Equal(18, (int)MathF.Floor(s.X[id.Index]));
         Walk(sim, id, 0f, 1f, EntitySimulation.TICK_RATE);
         Assert.True(s.Y[id.Index] > 29f, "walks off the landing onto the first floor");
         Assert.Equal(1, s.Level[id.Index]);

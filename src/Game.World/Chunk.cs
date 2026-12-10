@@ -22,13 +22,17 @@ public sealed class Chunk
         Tiles = new ushort[VOLUME];
         Flags = new byte[VOLUME];
         Light = new byte[VOLUME];
+        // Allocated with the chunk (not on the first wall), so a pooled chunk that gets a house never allocates.
+        _wallNorth = new ushort[VOLUME];
+        _wallWest = new ushort[VOLUME];
+        _lights = new List<LightSource>(4);
     }
 
     private ushort[]? _wallNorth;
     private ushort[]? _wallWest;
     private List<LightSource>? _lights;
 
-    public ChunkCoord Coord { get; }
+    public ChunkCoord Coord { get; private set; }
 
     public ushort[] Tiles { get; }
 
@@ -63,10 +67,10 @@ public sealed class Chunk
         return true;
     }
 
-    /// <summary>Wall ids on the north edge of each cell (the edge toward -y), same cell index as <see cref="Tiles"/>; null until a wall is placed.</summary>
+    /// <summary>Wall ids on the north edge of each cell (the edge toward -y), same cell index as <see cref="Tiles"/>.</summary>
     public ushort[]? WallNorth => _wallNorth;
 
-    /// <summary>Wall ids on the west edge of each cell (the edge toward -x); null until a wall is placed.</summary>
+    /// <summary>Wall ids on the west edge of each cell (the edge toward -x).</summary>
     public ushort[]? WallWest => _wallWest;
 
     public ushort GetWall(WallEdge edge, int localX, int localY, int level) =>
@@ -94,7 +98,7 @@ public sealed class Chunk
         return true;
     }
 
-    /// <summary>Point lights standing in this chunk (their light may reach neighbours); null when there are none. Read only: use <see cref="AddLight"/> to change. A List so foreach does not allocate.</summary>
+    /// <summary>Point lights standing in this chunk (their light may reach neighbours); may be empty. Read only: use <see cref="AddLight"/> to change. A List so foreach does not allocate.</summary>
     public List<LightSource>? Lights => _lights;
 
     /// <summary>Changes whenever a light is added or removed; neighbours use it to know when their light is stale.</summary>
@@ -117,6 +121,31 @@ public sealed class Chunk
         Version++;
         Modified = true;
         return true;
+    }
+
+    /// <summary>
+    /// Empties a chunk for another coordinate (chunk pool): every array is cleared and kept, lights removed. The versions keep counting up,
+    /// so caches that remember this object with an old version see a change.
+    /// </summary>
+    public void Reuse(ChunkCoord coord)
+    {
+        Coord = coord;
+        Array.Clear(Tiles);
+        Array.Clear(Flags);
+        Array.Clear(Light);
+        if (_wallNorth is not null)
+            Array.Clear(_wallNorth);
+        if (_wallWest is not null)
+            Array.Clear(_wallWest);
+        if (_lights is { Count: > 0 })
+        {
+            _lights.Clear();
+            LightVersion++;
+        }
+
+        HighestLevel = -1;
+        Modified = false;
+        Version++;
     }
 
     /// <summary>Declares the current content as the generated baseline (not an edit).</summary>

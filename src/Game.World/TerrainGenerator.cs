@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Game.Core;
 
 namespace Game.World;
@@ -38,7 +39,8 @@ public sealed class TerrainGenerator : ITerrainGenerator
     private readonly ushort _wallPost;
     private readonly ushort _wallHead;
     private readonly ushort _wallWindow;
-    private readonly ushort _stairs;
+    private readonly ushort[] _flightUp;
+    private readonly ushort[] _flightDown;
     private readonly ushort _sand;
     private readonly ushort _water;
 
@@ -54,11 +56,13 @@ public sealed class TerrainGenerator : ITerrainGenerator
         _wallPost = tiles.IdOf("wall_post");
         _wallHead = tiles.IdOf("wall_brick_head");
         _wallWindow = tiles.IdOf("wall_window");
-        _stairs = tiles.IdOf("stairs_px");
+        _flightUp = [tiles.IdOf("stairs_px_0"), tiles.IdOf("stairs_px_1"), tiles.IdOf("stairs_px_2")];
+        _flightDown = [tiles.IdOf("stairs_nx_0"), tiles.IdOf("stairs_nx_1"), tiles.IdOf("stairs_nx_2")];
         _sand = tiles.IdOf("sand");
         _water = tiles.IdOf("water");
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void Generate(Chunk chunk)
     {
         var originX = chunk.Coord.X * Chunk.SIZE;
@@ -124,13 +128,13 @@ public sealed class TerrainGenerator : ITerrainGenerator
     }
 
     /// <summary>
-    /// Stamps a house of any height (1..6 storeys, width at least floors + 4) into the world, loading the chunks it touches. Same shape as the generated
+    /// Stamps a house of any height (1..6 storeys, width at least floors + 4 and 7, depth at least floors + 1) into the world, loading the chunks it touches. Same shape as the generated
     /// houses: brick walls, a door in the south wall at <paramref name="doorX"/>, a staircase chain along the north side, a roof, a lamp per storey.
     /// Used for hand-made scenes such as the demo town.
     /// </summary>
     public void PlaceHouse(WorldMap world, int x, int y, int width, int depth, int floors, int doorX)
     {
-        if (floors is < 1 or > 6 || width < Math.Max(floors + 4, 2 * floors) || depth < 4)
+        if (floors is < 1 or > 6 || width < Math.Max(floors + 4, 7) || depth < Math.Max(4, floors + 1))
             throw new ArgumentOutOfRangeException(nameof(floors), "House does not fit its staircase");
         var house = new House(x, y, width, depth, floors, doorX, true);
         var first = ChunkCoord.OfTile(x, y);
@@ -146,12 +150,11 @@ public sealed class TerrainGenerator : ITerrainGenerator
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Build(Chunk chunk, House house)
     {
         var originX = chunk.Coord.X * Chunk.SIZE;
         var originY = chunk.Coord.Y * Chunk.SIZE;
-        var stairsX = house.X + 1;
-        var stairsY = house.Y + 1;
         var partitionX = PartitionX(house);
 
         for (var y = house.Y; y <= house.Y + house.Depth; y++)
@@ -168,17 +171,17 @@ public sealed class TerrainGenerator : ITerrainGenerator
                 {
                     for (var level = 0; level <= house.Floors; level++)
                     {
-                        // Staircase: the flight of storey k stands at stairsX + 2k, the cell above it is open, and its top lands on
-                        // the floor cell east of it, from which the next flight starts (flights are entered and left only at their ends).
-                        var stairwell = level >= 1 && level < house.Floors && x == stairsX + 2 * (level - 1) && y == stairsY;
+                        // A flight's cells are open on the level it climbs to (the stairwell).
+                        var stairwell = level >= 1 && level < house.Floors && FlightCell(house, x, y, level - 1) >= 0;
                         if (!stairwell)
                             chunk.Set(lx, ly, level, _floorWood);
                     }
 
                     for (var storey = 0; storey < house.Floors - 1; storey++)
                     {
-                        if (x == stairsX + 2 * storey && y == stairsY)
-                            chunk.Set(lx, ly, storey, _stairs);
+                        var cell = FlightCell(house, x, y, storey);
+                        if (cell >= 0)
+                            chunk.Set(lx, ly, storey, storey % 2 == 0 ? _flightUp[cell] : _flightDown[cell]);
                     }
                 }
 
@@ -223,18 +226,30 @@ public sealed class TerrainGenerator : ITerrainGenerator
     /// </summary>
     private static bool IsWindow(int offset, int length) => offset > 0 && offset < length - 1 && offset % 3 == 2;
 
+    /// <summary>
+    /// Which cell (0 at the low end) of the flight from <paramref name="storey"/> to the next one (x, y) is, or -1. A switchback
+    /// staircase along the north wall: flight k runs along row Y + 1 + k over X + 1..X + 3, climbing +x for even k (entered from
+    /// X, landing at X + 4) and -x for odd k (entered from X + 4, landing at X). Each flight rises a storey (2.45 m) over three cells.
+    /// </summary>
+    private static int FlightCell(House house, int x, int y, int storey)
+    {
+        if (storey >= house.Floors - 1 || y != house.Y + 1 + storey || x < house.X + 1 || x > house.X + 3)
+            return -1;
+        return storey % 2 == 0 ? x - house.X - 1 : house.X + 3 - x;
+    }
+
     /// <summary>Width from which a house gets a partition wall.</summary>
     public const int PARTITION_WIDTH = 8;
 
     /// <summary>
     /// Column whose west edge holds the partition of a house, or -1 for houses narrower than <see cref="PARTITION_WIDTH"/>. Right of
-    /// the middle and right of the staircase (whose top lands at X + 2 Floors - 2), leaving at least two columns on the east side.
+    /// the middle and right of the staircase (columns X..X + 4), leaving at least two columns on the east side.
     /// </summary>
     private static int PartitionX(House house)
     {
         if (house.Width < PARTITION_WIDTH)
             return -1;
-        var x = Math.Max(house.X + house.Width / 2 + 1, house.X + 2 * house.Floors - 1);
+        var x = Math.Max(house.X + house.Width / 2 + 1, house.X + 5);
         return x <= house.X + house.Width - 2 ? x : -1;
     }
 

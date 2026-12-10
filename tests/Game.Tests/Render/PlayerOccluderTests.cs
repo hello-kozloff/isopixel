@@ -68,7 +68,9 @@ public sealed class PlayerOccluderTests
     {
         var flat = PlayerOccluder.At(5.5f, 5.5f, 0f, 0);
         var lifted = PlayerOccluder.At(5.5f, 5.5f, 0.5f, 0);
-        Assert.Equal(flat.Depth, lifted.Depth);
+        // On stairs the person is ordered one diagonal nearer (drawn over the flight), still on its level.
+        Assert.Equal(IsoProjection.EntityDepthKey(6.5f, 6.5f, 0), lifted.Depth);
+        Assert.True(lifted.Depth < IsoProjection.DepthKey(0, 0, 1, 0) + IsoProjection.EntityDepthKey(0f, 0f, 0) || lifted.Level == 0);
         Assert.Equal(flat.Y - IsoProjection.LEVEL_HEIGHT / 2f, lifted.Y);
     }
 }

@@ -13,6 +13,19 @@ public interface ITerrainGenerator
 public sealed class WorldMap(ITerrainGenerator generator)
 {
     private readonly Dictionary<ChunkCoord, Chunk> _chunks = [];
+    private readonly Stack<Chunk> _pool = new(64);
+
+    /// <summary>Unloaded chunks kept for reuse (no allocation when the streamer loads the next one).</summary>
+    public int PooledCount => _pool.Count;
+
+    /// <summary>Creates <paramref name="count"/> empty chunks for the pool up front, so the first streaming after start does not allocate.</summary>
+    public void Reserve(int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            _pool.Push(new Chunk(default));
+        }
+    }
 
     public int ChunkCount => _chunks.Count;
 
@@ -30,7 +43,17 @@ public sealed class WorldMap(ITerrainGenerator generator)
             return existing;
         }
 
-        var chunk = new Chunk(coord);
+        Chunk chunk;
+        if (_pool.Count > 0)
+        {
+            chunk = _pool.Pop();
+            chunk.Reuse(coord);
+        }
+        else
+        {
+            chunk = new Chunk(coord);
+        }
+
         generator.Generate(chunk);
         chunk.MarkGenerated();
         _chunks.Add(coord, chunk);
@@ -100,7 +123,7 @@ public sealed class WorldMap(ITerrainGenerator generator)
     }
 
     /// <summary>
-    /// Drops unmodified chunks outside <paramref name="keep"/>, appending their coordinates to <paramref name="removed"/>.
+    /// Drops unmodified chunks outside <paramref name="keep"/> into the pool, appending their coordinates to <paramref name="removed"/>.
     /// Modified chunks stay: with no persistence yet, dropping them would lose edits.
     /// </summary>
     public int UnloadOutside(in ChunkRect keep, List<ChunkCoord> removed)
@@ -113,7 +136,10 @@ public sealed class WorldMap(ITerrainGenerator generator)
         }
 
         for (var i = start; i < removed.Count; i++)
-            _chunks.Remove(removed[i]);
+        {
+            if (_chunks.Remove(removed[i], out var chunk))
+                _pool.Push(chunk);
+        }
         return removed.Count - start;
     }
 }

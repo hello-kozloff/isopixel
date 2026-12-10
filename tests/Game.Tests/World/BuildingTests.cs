@@ -21,7 +21,13 @@ public sealed class BuildingTests
           { "name": "wall_post", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
           { "name": "wall_window", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true, "transparent": true },
           { "name": "sand" },
-          { "name": "water", "water": true }
+          { "name": "water", "water": true },
+          { "name": "stairs_px_0", "kind": "stairs", "climb": "+x", "step": 0, "steps": 3, "offsetY": -96, "layer": 3 },
+          { "name": "stairs_px_1", "kind": "stairs", "climb": "+x", "step": 1, "steps": 3, "offsetY": -96, "layer": 3 },
+          { "name": "stairs_px_2", "kind": "stairs", "climb": "+x", "step": 2, "steps": 3, "offsetY": -96, "layer": 3 },
+          { "name": "stairs_nx_0", "kind": "stairs", "climb": "-x", "step": 0, "steps": 3, "offsetY": -96, "layer": 3 },
+          { "name": "stairs_nx_1", "kind": "stairs", "climb": "-x", "step": 1, "steps": 3, "offsetY": -96, "layer": 3 },
+          { "name": "stairs_nx_2", "kind": "stairs", "climb": "-x", "step": 2, "steps": 3, "offsetY": -96, "layer": 3 }
         ] }
         """;
 
@@ -323,7 +329,7 @@ public sealed class BuildingTests
 
         var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), new EntityStore(512), 1);
         var door = tiles.IdOf("wall_door");
-        var stairsId = tiles.IdOf("stairs_px");
+        var stairsId = tiles.IdOf("stairs_px_0");
         var doors = 0;
         var climbed = 0;
         for (var y = -90; y < 96; y++)
@@ -346,7 +352,7 @@ public sealed class BuildingTests
                 {
                     var id = sim.Store.Create(EntityKind.Player, x - 0.5f, y + 0.5f, 0, EntitySimulation.RUN_SPEED);
                     sim.SetIntent(id, 1, 0);
-                    for (var t = 0; t < 40; t++)
+                    for (var t = 0; t < 90; t++)
                         sim.Tick();
                     Assert.Equal(1, sim.Store.Level[id.Index]);
                     climbed++;

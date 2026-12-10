@@ -27,7 +27,7 @@ public readonly record struct PlayerOccluder(float X, float Y, float Depth, int 
     public static PlayerOccluder At(float x, float y, float z, int level)
     {
         var (sx, sy) = IsoProjection.ToScreen(x, y, z);
-        return new PlayerOccluder(sx, sy - CHEST_HEIGHT, IsoProjection.EntityDepthKey(x, y, level), (int)MathF.Floor(x), (int)MathF.Floor(y), level);
+        return new PlayerOccluder(sx, sy - CHEST_HEIGHT, IsoProjection.EntityDepthKey(x, y, z, level), (int)MathF.Floor(x), (int)MathF.Floor(y), level);
     }
 
     /// <summary>

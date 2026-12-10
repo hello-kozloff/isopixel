@@ -93,6 +93,9 @@ internal static class ClientApp
         var meshes = new ChunkMeshCache(tiles, tileRegions, westRegions);
         var worldStats = new WorldStats();
         var streamer = new WorldStreamer(world, meshes, worldStats, !options.KeepChunks);
+        // Pools for streaming, filled up front so walking into new ground does not allocate.
+        world.Reserve(24);
+        meshes.Reserve(24, 2048);
         var animations = AnimationSet.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assets", "defs", "animations.json")), EntitySimulation.TICK_RATE);
         var animationFrames = new SpriteRegion[animations.Count][];
         for (var clip = 0; clip < animations.Count; clip++)
@@ -115,7 +118,8 @@ internal static class ClientApp
         var modelBuilder = new ModelInstanceBuilder(store, animations, model, palette);
         var pose = new EntityPose(store.Capacity);
         modelBuilder.Pose = pose;
-        var playerInput = new PlayerInput(window);
+        // --fly moves the camera itself, so it must not follow the player.
+        var playerInput = new PlayerInput(window) { Follow = !options.Fly };
         var player = EntityId.None;
         if (!stress)
         {

@@ -103,7 +103,7 @@ public sealed class ModelInstanceBuilder
             {
                 BaseX = sx,
                 BaseY = sy,
-                Depth = IsoProjection.EntityDepthKey(x, y, level),
+                Depth = IsoProjection.EntityDepthKey(x, y, s.RenderHeight(i, alpha), level),
                 Yaw = Pose?.Yaw(i) ?? _yaw[s.Facing[i]],
                 FrameA = (uint)frameA,
                 FrameB = (uint)frameB,
