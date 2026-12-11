@@ -7,7 +7,7 @@ namespace Game.World;
 public sealed record ViewScenario(string Name, int X, int Y, int Level, int Facing, float Hour);
 
 /// <summary>
-/// The viewpoints M7.5 is measured with (see docs/plans/M7.5-visibility-camera.md), plus "peek" (M7.7: outside house 7 with the nose to
+/// The viewpoints M7.5 is measured with (see docs/history/prototype/plans/M7.5-visibility-camera.md), plus "peek" (M7.7: outside house 7 with the nose to
 /// its ground-floor window at 16,33, facing north into the room). Coordinates refer to <see cref="DemoTown"/>: house 7 (cells 14..22 x
 /// 26..32, 3 storeys, door at 19,33, stairs over 15..17,27 climbing +x) and house 5 (26..33 x 14..21, 4 storeys).
 /// </summary>

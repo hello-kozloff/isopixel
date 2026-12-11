@@ -1,6 +1,8 @@
 # Project Zomboid camera and visibility references (M7.5)
 
-Research set behind docs/plans/M7.5-visibility-camera.md. The images belong to their authors (The Indie Stone, mod authors, players) and are NOT kept in git: `eng/fetch-pz-refs.sh` downloads them into `docs/research/pz-camera/img/` (ignored by git). Only this manifest is versioned.
+Reference research for the engine's CharacterVisibility and BuildingInteriors modules (see docs/ARCHITECTURE.md). Isopixel is an engine, not a Project Zomboid clone: these images document a genre convention, the art and rules of the engine stay original.
+
+Research set behind docs/history/prototype/plans/M7.5-visibility-camera.md. The images belong to their authors (The Indie Stone, mod authors, players) and are NOT kept in git: `eng/fetch-pz-refs.sh` downloads them into `docs/research/pz-camera/img/` (ignored by git). Only this manifest is versioned.
 
 Usage: `eng/fetch-pz-refs.sh` (skips files that already exist; i.redd.it may answer 429 when hit too often, rerun later).
 

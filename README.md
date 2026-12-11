@@ -1,6 +1,36 @@
 # Isopixel
 
-Isometric survival sandbox in C# on [BRUTAL](https://github.com/ahwootech/BRUTAL) (.NET 10, Vulkan 1.3).
+Isopixel is an isometric game engine for C# on [BRUTAL](https://github.com/ahwootech/BRUTAL) (.NET 10, Vulkan 1.3).
+
+It is not a game. It is the base for isometric games of any kind: character action and shooters, real-time strategy,
+turn-based tactics, colony and management sims. The town you see when you run it is a test sample that proves engine
+features, not a product.
+
+## Status
+
+The prototype phase (2026-12-10..11, milestones M0 to M7.7) built the engine's first subsystems against one test scene:
+
+- Vulkan renderer: instanced sprites in one draw call (100k on screen at 120 FPS), skinned glTF meshes, a pixel-perfect
+  2:1 camera, an ImGui debug overlay;
+- chunked multi-level world: streamed and pooled chunks, edge walls, doors, windows, stairs, JSON tile definitions;
+- deterministic fixed-tick simulation: a generational entity store, collision, animation, stairs;
+- lighting: a sun curve plus flood-filled point lights;
+- character visibility: room cutaway, per-building levels, line of sight, view cone and seen memory;
+- items and an inventory (as a module).
+
+The code still carries the prototype's names (`Game.*`) and some of its single-player assumptions. Splitting the engine
+from the sample is the next milestone, E0. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Documentation
+
+| Document | What |
+| --- | --- |
+| [docs/VISION.md](docs/VISION.md) | What the engine is for, the target genres, the principles. |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The assemblies today, what is engine, module or sample, and the target layout. |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Engine milestones E0 onward and their gates. |
+| [docs/adr/](docs/adr/) | Architecture decisions. |
+| [docs/history/prototype/](docs/history/prototype/) | Reports and plans of the prototype phase (measurements stay valid). |
+| [docs/research/](docs/research/) | Reference research behind modules. |
 
 ## Setup (macOS, Apple silicon)
 
@@ -19,43 +49,61 @@ Optional, in `~/.zshrc`: `export DOTNET_ROOT="$HOME/.dotnet"; export PATH="$DOTN
 
 ```sh
 ./build.sh                         # text rules, restore, build (warnings as errors), format check, tests
-eng/run.sh                         # Debug client, validation on
+eng/run.sh                         # Debug sample client, validation on
 CONFIG=Release eng/run.sh --no-validation
 eng/run.sh --smoke-frames 600 --smoke-resize --validation   # prints a timing and allocation report
 CONFIG=Release eng/run.sh --smoke-frames 900 --stress 100000 --stack 32 --zoom 1   # 100k sprites on screen
-# Controls: WASD/arrows or mouse drag pan, wheel zooms in whole steps. Smoke runs skip the BRUTAL logo splash.
+eng/run.sh --tour                  # scripted walk-through with motion metrics
+eng/capture-scenarios.sh           # frame captures and occlusion audit of the named viewpoints
 ```
+
+Sample controls: WASD/arrows move the character, F toggles camera follow, mouse drag pans, the wheel zooms in whole steps,
+right click edits tiles. Smoke runs skip the BRUTAL logo splash.
 
 `eng/run.sh` sets `DYLD_FALLBACK_LIBRARY_PATH` on macOS: Homebrew's validation layer manifest names its dylib
 without a path, so dyld must search `/opt/homebrew/lib`. Without it the client still runs, with validation off.
 
 `glslangValidator` (Homebrew `glslang`, apt `glslang-tools`) compiles `src/Game.Render/Shaders/*` to SPIR-V during the build.
-Test sprites in `assets/test` come from `python3 eng/gen-test-sprites.py` (stdlib only).
+Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/gen-test-model.py` (stdlib only).
 
-## Layout
+## Layout (today)
 
 | Path | What |
 | --- | --- |
-| `src/Game.Core` | Math, ids, deterministic utilities, commands and events. No rendering, no I/O. |
-| `src/Game.World` | Chunked world, tiles, rooms, light and visibility data, edit commands. |
-| `src/Game.Sim` | Entities, systems, pathfinding, AI, tick loop. |
-| `src/Game.Persistence` | Chunk serialization, save versioning, migrations. |
-| `src/Game.Render` | Vulkan renderer. Reads world snapshots, never mutates them. |
-| `src/Game.Client` | Executable: window, input, UI, glue. |
-| `tests/Game.Tests` | Headless tests (no GPU). |
+| `src/Game.Core` | Iso projection and cameras, frame pacing, PNG and glb readers, atlas packing, hashing. No rendering, no I/O policy. |
+| `src/Game.World` | Chunked multi-level world, tile registry, lighting, and the character visibility and building interior rules. |
+| `src/Game.Sim` | Entity store, fixed-tick simulation (movement, collision, stairs, animation), items and inventory. |
+| `src/Game.Persistence` | Placeholder (no code yet). |
+| `src/Game.Render` | Vulkan renderer. Reads world and entity state, never mutates it. |
+| `src/Game.Client` | The sample executable: window, input, ImGui tools, and the demo's composition root. |
+| `tests/Game.Tests` | Headless tests (no GPU), 245 at the start of E0. |
+| `assets/` | Sample content: `defs/` (tiles, items, animations JSON), `test/` (placeholder PNGs), `models/` (glb), `brand/`. |
+| `eng/` | Build, run, capture and asset generation scripts. |
 
 Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; Client uses all.
 `tests/Game.Tests/ArchitectureTests.cs` enforces it. Core, World and Sim ban wall-clock time, `System.Random`,
 `Parallel` and LINQ at compile time (`eng/BannedSymbols.Deterministic.txt`).
 
+Planned (E0): rename to `Isopixel.*` and split into engine assemblies, optional modules and `samples/`. See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Conventions
 
 - Conventional Commits, scope = assembly: `feat(render): ...`. A `BRUTAL-Ref:` trailer names the BRUTAL file an API use is based on.
 - No long dashes anywhere (checked by `eng/check-text.sh` and the commit hook).
-- Milestone reports live in `docs/milestones/`, decisions in `docs/adr/`.
+- Engine milestone reports go to `docs/milestones/E*.md`, plans to `docs/plans/`, decisions to `docs/adr/`.
+- Genre rules live in modules or samples, never in the engine core ([ADR 0006](docs/adr/0006-engine-not-game.md)).
 
 ## Licences
 
-Built with BRUTAL, used under the BRUTAL License v1.0. The build copies BRUTAL's `NOTICE.txt` and every shipped
-package's licence files into the output (`licenses/`). The BRUTAL logo before gameplay (licence 2.2) and the credits
-notice (2.1) arrive with the first gameplay build.
+Isopixel is built on BRUTAL, used under the BRUTAL License v1.0. BRUTAL comes from NuGet; a BRUTAL package is forked into
+`vendor/brutal/` only when it needs a patch ([ADR 0007](docs/adr/0007-brutal-distribution-and-selective-forks.md)).
+
+Every game built with Isopixel is a "Product" under the BRUTAL licence and must:
+
+- 2.1: show the BRUTAL copyright notice in its Credits screen or equivalent;
+- 2.2: show the unaltered BRUTAL logo before gameplay starts (unless Ahwoo waives it in writing);
+- 2.3: ship BRUTAL's `NOTICE.txt` alongside the game.
+
+The build copies `NOTICE.txt` and every shipped package's licence files into the output (`licenses/`). The sample shows
+the BRUTAL logo splash at start.
