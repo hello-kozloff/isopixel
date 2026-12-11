@@ -1,0 +1,7 @@
+audit scenario=inside player=1.000 player_nohole=1.000 probes=0.333 probe_count=24 cut=50 hidden=429 upper=1208 collapsed=1 sprites=5618
+audit scenario=upper player=1.000 player_nohole=1.000 probes=0.333 probe_count=15 cut=52 hidden=227 upper=729 collapsed=1 sprites=6095
+audit scenario=behind4 player=1.000 player_nohole=1.000 probes=0.458 probe_count=24 cut=39 hidden=370 upper=1482 collapsed=1 sprites=5353
+audit scenario=street player=1.000 player_nohole=1.000 probes=0.333 probe_count=24 cut=77 hidden=429 upper=1401 collapsed=2 sprites=5759
+audit scenario=doorway player=1.000 player_nohole=1.000 probes=0.294 probe_count=24 cut=38 hidden=263 upper=1278 collapsed=1 sprites=5674
+audit scenario=stairs player=1.000 player_nohole=1.000 probes=0.235 probe_count=24 cut=13 hidden=263 upper=1553 collapsed=0 sprites=6032
+audit scenario=peek player=1.000 player_nohole=1.000 probes=0.458 probe_count=24 cut=38 hidden=263 upper=1292 collapsed=1 sprites=5786
