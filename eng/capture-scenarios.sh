@@ -6,6 +6,6 @@ cd "$(dirname "$0")/.."
 out="${1:?usage: eng/capture-scenarios.sh OUTDIR [args]}"
 shift
 mkdir -p "$out"
-for name in inside upper behind4 street doorway stairs; do
+for name in inside upper behind4 street doorway stairs peek; do
   CONFIG=Release eng/run.sh --scenario "$name" --capture "$out/$name.png" "$@" | grep '^audit'
 done

@@ -47,127 +47,34 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     /// <summary>How far between the last two ticks the frame is, 0..1.</summary>
     public float Alpha { get; private set; }
 
-    /// <summary>Buildings and rooms around the player.</summary>
-    public StructureMap Structure { get; } = new();
-
-    /// <summary>Room and who-sees-whom around the player.</summary>
-    public Visibility Visibility { get; } = new();
-
-    /// <summary>Walls cut down to stubs in front of the rooms the player looks into.</summary>
-    public Cutaway Cutaway { get; } = new(tiles);
-
-    private int _lastX = int.MinValue;
-    private int _lastY;
-    private int _lastLevel;
-    private int _lastFacing = -1;
-    private bool _lastCutaway;
-    private bool _lastLevelCut;
-
-    /// <summary>Levels hidden per building, and the buildings that collapse in front of the player.</summary>
-    public ViewCut View { get; } = new();
-
-    /// <summary>Line of sight and cone around the player, and the cells seen so far.</summary>
-    public VisionField Vision { get; } = new(tiles);
-
-    public SeenMemory Seen { get; } = new();
-
-    /// <summary>Line of sight per cell for the sprite shader.</summary>
-    public SightWindow Sight { get; } = new();
-
-    /// <summary>Per-entity opacity: out of sight fades out, into sight fades in.</summary>
-    public EntityFade Fade { get; } = new(sim.Store.Capacity);
+    /// <summary>The visibility pipeline around the player (structure, vision, view cut, cutaway, sight, fades).</summary>
+    public VisibilitySystem Visibility { get; } = new(tiles, sim.Store.Capacity);
 
     /// <summary>
-    /// Refreshes the structure map, <see cref="Visibility"/>, <see cref="View"/> and <see cref="Cutaway"/>, and returns the view cut
-    /// to draw with (disabled without a followed player or with the level cut switched off: everything is drawn). The structure
-    /// map relabels when the player changes chunk or level or a chunk around them changes; room, collapse and cut edges are
-    /// picked again when the player changes cell or facing, the map relabels, or a collapse starts or ends. The view level is
-    /// the whole <c>Level</c>: on stairs the next floor appears on arrival.
+    /// Runs the visibility pipeline for the followed player and returns the view cut to draw with; without a followed player (free
+    /// camera) everything is switched off and drawn.
     /// </summary>
     public ViewCut UpdateVisibility(WorldMap world, float deltaSeconds)
     {
         var store = sim.Store;
-        if (!input.Follow || !store.IsAlive(player))
+        if (!input.Follow)
         {
-            Visibility.Disable();
-            View.Disable();
-            Vision.Disable();
-            Sight.Disable();
-            Fade.Update(store, player, null, null, deltaSeconds);
-            Cutaway.Clear();
-            Cutaway.StubHeight = tuning.CutawayStub;
-            Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
-            _lastX = int.MinValue;
-            return View;
+            Visibility.Disable(store, player, tuning, deltaSeconds);
+            return Visibility.View;
         }
 
-        var i = player.Index;
-        var x = (int)MathF.Floor(store.X[i]);
-        var y = (int)MathF.Floor(store.Y[i]);
-        var level = store.Level[i];
-        var start = Stopwatch.GetTimestamp();
-        var relabelled = Structure.Update(world, x, y, level);
-        if (relabelled)
-            stats.RelabelMs.Add((float)Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-        var facing = store.Facing[i];
-        var sighted = false;
-        if (tuning.LineOfSight)
+        var view = Visibility.Update(world, store, player, tuning, deltaSeconds);
+        if (Visibility.RelabelMs >= 0f)
+            stats.RelabelMs.Add(Visibility.RelabelMs);
+        if (Visibility.VisionMs >= 0f)
         {
-            var visionStart = Stopwatch.GetTimestamp();
-            sighted = Vision.Update(world, store.X[i], store.Y[i], level, facing, Facing8.Dx(facing), Facing8.Dy(facing), Seen);
-            if (!sighted && relabelled && Vision.Enabled && level > 0)
-                Sight.Update(Vision, Seen, Structure);
-            if (sighted)
-            {
-                stats.VisionMs.Add((float)Stopwatch.GetElapsedTime(visionStart).TotalMilliseconds);
-                var sightStart = Stopwatch.GetTimestamp();
-                Sight.Update(Vision, Seen, Structure);
-                stats.SightMs.Add((float)Stopwatch.GetElapsedTime(sightStart).TotalMilliseconds);
-                stats.VisionRecomputes = Vision.Recomputes;
-            }
-        }
-        else if (Vision.Enabled)
-        {
-            Vision.Disable();
-            Sight.Disable();
-            sighted = true;
+            stats.VisionMs.Add(Visibility.VisionMs);
+            stats.VisionRecomputes = Visibility.Vision.Recomputes;
         }
 
-        var refresh = false;
-        if (sighted || relabelled || x != _lastX || y != _lastY || level != _lastLevel || facing != _lastFacing || tuning.Cutaway != _lastCutaway || tuning.LevelCut != _lastLevelCut)
-        {
-            Visibility.Update(world, Structure, x, y, level);
-            if (tuning.LevelCut)
-                View.Update(Structure, x, y, level, Vision);
-            else
-                View.Disable();
-            (_lastX, _lastY, _lastLevel, _lastFacing, _lastCutaway, _lastLevelCut) = (x, y, level, facing, tuning.Cutaway, tuning.LevelCut);
-            refresh = true;
-        }
-
-        refresh |= View.Step(deltaSeconds, tuning.LevelFadeSeconds);
-        if (refresh)
-        {
-            if (tuning.Cutaway)
-            {
-                Cutaway.Update(world, Structure, x, y, level, Facing8.Dx(facing), Facing8.Dy(facing), Vision);
-                for (var b = 1; b <= Structure.BuildingCount; b++)
-                {
-                    if (b != View.Own && View.IsCollapsed(b))
-                        Cutaway.AddBuilding(world, Structure, b);
-                }
-            }
-            else
-            {
-                Cutaway.Clear();
-            }
-        }
-
-        Cutaway.StubHeight = tuning.CutawayStub;
-        Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
-        Sight.Animate(deltaSeconds);
-        Fade.Update(store, player, Vision, View, deltaSeconds);
-        return View;
+        if (Visibility.SightMs >= 0f)
+            stats.SightMs.Add(Visibility.SightMs);
+        return view;
     }
 
     /// <summary>The player's screen spot for the occlusion hole; null without a followed player (free camera) or when switched off with O.</summary>

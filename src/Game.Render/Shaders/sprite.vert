@@ -1,4 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "constants.glsl"
+#include "sprite.glsl"
 // Instanced sprite quads. One instance = one sprite, read from a storage buffer (no vertex buffers).
 // Positions are in iso art pixels (see Game.Core.Iso.IsoProjection); zoom is device pixels per art pixel.
 
@@ -10,39 +13,16 @@ struct Sprite {
     float depth;   // IsoProjection.DepthKey
     uint tint;     // RGBA8, sRGB encoded
     uint flags;
-    uint cut;      // bits 0..7 stub height (255 whole), 8..9 wall axis, 10 rim
+    uint cut;      // bits 0..7 stub height (255 whole), 8..9 wall slot (1 north, 2 west, 3 post), 10 rim
     uint cell;     // x, y wrapped to 12 bits, level in 24..27, bit 31 valid
     uint reserved0;
     uint reserved1;
 };
 
 layout(std430, set = 0, binding = 0) readonly buffer Sprites { Sprite sprites[]; };
-// Line of sight per cell (Game.Render.SightWindow.ShadePacked): 128x128 bytes packed four to a uint, 255 in sight, 128 seen before,
+// Line of sight per cell (Game.Render.SightWindow.ShadePacked): SIGHT_SIDE x SIGHT_SIDE bytes packed four to a uint (two halves), 255 in sight, 128 seen before,
 // 0 never seen, values in between while a cell fades.
 layout(std430, set = 0, binding = 2) readonly buffer Sight { uint sight[]; };
-
-layout(push_constant) uniform Push {
-    vec2 origin;       // art pixel position of the viewport top-left
-    vec2 viewport;     // device pixels
-    float zoom;        // device pixels per art pixel
-    float depthScale;  // 1 / IsoProjection.DEPTH_RANGE
-    float depthBias;   // subtracted from every depth key (IsoProjection.DepthBiasAround)
-    float sunR, sunG, sunB;       // linear sun colour (DayCycle)
-    float ambR, ambG, ambB;       // linear ambient floor
-    float holeX, holeY;           // player chest, art pixels
-    float holeDepth;              // player depth key
-    float holeOn;                 // 1 when the occlusion hole is active
-    float holeRadius;             // hole radius, art pixels
-    float holeMinAlpha;           // opacity in the clear core of the hole
-    float dimBelow;               // cells on a level below this are lit x0.85 (player upstairs); 0 dims nothing
-    float holeCellX, holeCellY;   // the player's cell, wrapped to 12 bits like Sprite.cell
-    float holeLevel;              // the player's level
-    float cursorX, cursorY;       // aim cursor, art pixels
-    float cursorOn;               // 1 while aiming: a second hole at the cursor
-    float sightX, sightY;         // cell of the sight window's top-left, wrapped to 12 bits
-    float sightLevel;             // level the sight window is for
-    float sightOn;                // 1 when line of sight shading is on
-} pc;
 
 layout(location = 0) out vec3 vUv;
 layout(location = 1) out vec4 vTint;
@@ -57,8 +37,8 @@ layout(location = 8) out float vDesat;
 uint sightAt(int cx, int cy, int part) {
     int dx = (cx - int(pc.sightX)) & 4095;
     int dy = (cy - int(pc.sightY)) & 4095;
-    if (dx >= 128 || dy >= 128) return 0u;
-    int index = part * 16384 + dy * 128 + dx;
+    if (dx >= SIGHT_SIDE || dy >= SIGHT_SIDE) return 0u;
+    int index = part * SIGHT_SIDE * SIGHT_SIDE + dy * SIGHT_SIDE + dx;
     return (sight[index >> 2] >> uint((index & 3) * 8)) & 255u;
 }
 layout(location = 5) flat out vec2 vAnchor; // wall anchor (cell top corner), art pixels
@@ -75,46 +55,47 @@ void main() {
     // Larger key = nearer. Reverse-Z style: depth grows toward the viewer, compare GREATER_OR_EQUAL.
     gl_Position = vec4(ndc, clamp((s.depth - pc.depthBias) * pc.depthScale, 0.0, 1.0), 1.0);
     vArt = p;
-    vAnchor = vec2(s.pos.x + s.size.x * 0.5, s.pos.y + s.size.y - 32.0);
+    vAnchor = vec2(s.pos.x + s.size.x * 0.5, s.pos.y + s.size.y - TILE_HEIGHT);
     vCut = s.cut;
     // Occlusion hole eligibility (see sprite.frag, Game.Render.PlayerOccluder): nearer than the player (ramped over one diagonal, 16
     // depth units), able to cover a person (tall: walls, blocks, stairs; or on a higher level, half a level is 131072 depth units),
     // not cut down to a stub, and standing at most 3 diagonals south-east of the player's cell (and at most one cell north or west).
     float ahead = s.depth - pc.holeDepth;
-    bool tall = (s.size.y > 48.0 || ahead > 131072.0) && (s.cut & 255u) == 255u;
+    bool uncut = (s.cut & 255u) == CUT_UNCUT;
+    bool tall = (s.size.y > TALL_SPRITE_PX || ahead > HALF_LEVEL_DEPTH) && uncut;
     bool near = false;
-    if ((s.cell >> 31) != 0u) {
-        int dx = ((int(s.cell & 4095u) - int(pc.holeCellX) + 2048) & 4095) - 2048;
-        int dy = ((int((s.cell >> 12) & 4095u) - int(pc.holeCellY) + 2048) & 4095) - 2048;
-        int dl = int((s.cell >> 24) & 15u) - int(pc.holeLevel);
-        near = dl >= 0 && dx >= -1 && dy >= -1 && dx + dy <= 6;
+    if (cellValid(s.cell)) {
+        int dx = wrapDelta(cellX(s.cell), int(pc.holeCellX));
+        int dy = wrapDelta(cellY(s.cell), int(pc.holeCellY));
+        int dl = cellLevel(s.cell) - int(pc.holeLevel);
+        near = dl >= 0 && dx >= -1 && dy >= -1 && dx + dy <= 2 * HOLE_DIAGONALS;
     }
     // Only a sprite whose drawn shape can overlap the player's body box opens (Game.Render.PlayerOccluder.Overlaps): a wall is its
     // slab's parallelogram (96 px above the edge line), anything else its quad. A side wall beside the player stays solid.
     bool overlaps = false;
     if (pc.holeOn > 0.5 && tall && near) {
-        float feet = pc.holeY + 20.0;
-        float left = pc.holeX - 12.0, right = pc.holeX + 12.0, top = feet - 74.0;
-        uint wallEdge = (s.cell >> 31) != 0u ? (s.cell >> 28) & 3u : 0u;
-        if (wallEdge != 0u) {
-            // A corner post (edge 3) stands on a north edge and is tested like a north wall.
-            bool north = wallEdge != 2u;
-            vec2 a = vec2(s.pos.x + s.size.x * 0.5, s.pos.y + s.size.y - 32.0);
+        float feet = pc.holeY + CHEST_HEIGHT;
+        float left = pc.holeX - BODY_HALF_WIDTH, right = pc.holeX + BODY_HALF_WIDTH, top = feet - BODY_HEIGHT;
+        uint slot = cellSlot(s.cell);
+        if (slot != SLOT_NONE) {
+            // A corner post stands on a north edge and is tested like a north wall.
+            bool north = slot != SLOT_WEST;
+            vec2 a = vAnchor;
             float dir = north ? 1.0 : -1.0;
-            float lo = max(north ? a.x : a.x - 32.0, left);
-            float hi = min(north ? a.x + 32.0 : a.x, right);
+            float lo = max(north ? a.x : a.x - TILE_HEIGHT, left);
+            float hi = min(north ? a.x + TILE_HEIGHT : a.x, right);
             if (lo <= hi) {
                 float b1 = a.y + dir * (lo - a.x) * 0.5;
                 float b2 = a.y + dir * (hi - a.x) * 0.5;
-                overlaps = max(b1, b2) >= top && min(b1, b2) - 96.0 <= feet;
+                overlaps = max(b1, b2) >= top && min(b1, b2) - LEVEL_HEIGHT <= feet;
             }
         } else {
             overlaps = s.pos.x < right && s.pos.x + s.size.x > left && s.pos.y < feet && s.pos.y + s.size.y > top;
         }
     }
-    vOcc = overlaps ? clamp(ahead / 16.0, 0.0, 1.0) : 0.0;
+    vOcc = overlaps ? clamp(ahead / DEPTH_PER_DIAGONAL, 0.0, 1.0) : 0.0;
     // The aim cursor opens any tall sprite that is not cut (Project Zomboid B42 cursor stencil).
-    vCursorOcc = (pc.cursorOn > 0.5 && (s.size.y > 48.0) && (s.cut & 255u) == 255u) ? 1.0 : 0.0;
+    vCursorOcc = (pc.cursorOn > 0.5 && s.size.y > TALL_SPRITE_PX && uncut) ? 1.0 : 0.0;
     vUv = vec3(mix(s.uv.xy, s.uv.zw, c), s.layer);
     vTint = unpackUnorm4x8(s.tint);
     // flags: bit 7 lit, bits 0..6 sky openness, bytes 1..3 lamp light. Flags 0 = unlit.
@@ -128,23 +109,26 @@ void main() {
         vLight = vec3(1.0);
     }
     // Line of sight: cells seen before are dimmed and greyed, cells never seen nearly black. A wall also counts as visible from the
-    // cell across its edge (its other face), so a stub seen from inside the room stays lit; a corner post from the four cells around
-    // its corner. Walls on every level take the shade of their cell on the player's level, so a facade is shaded the same on every
+    // cell across its edge (its other face), so a stub seen from inside the room stays lit; a corner post (only ever placed off a
+    // house's south-east outer corner) from the house's corner cell and the two facade cells beside the post. Walls on every level take the shade of their cell on the player's level, so a facade is shaded the same on every
     // storey, and walls of other buildings the shade of their whole side (half 1 of the window). Lower levels take the shade of the cell above them on the player's level: from upstairs the ground is seen through the
     // open air above it (out of a window), or not (behind the player's own walls). Floors and roofs above the player's level take the
     // shade of their building's outside (half 1 of the window).
     vDesat = 0.0;
-    if (pc.sightOn > 0.5 && (s.cell >> 31) != 0u) {
-        int cx = int(s.cell & 4095u);
-        int cy = int((s.cell >> 12) & 4095u);
-        int level = int((s.cell >> 24) & 15u);
-        uint edge = (s.cell >> 28) & 3u;
+    if (pc.sightOn > 0.5 && cellValid(s.cell)) {
+        int cx = cellX(s.cell);
+        int cy = cellY(s.cell);
+        int level = cellLevel(s.cell);
+        uint edge = cellSlot(s.cell);
         // Walls read half 1 on the cell their visible face looks at, so a facade of another building is shaded as a whole.
-        uint shade = sightAt(cx, cy, edge != 0u || level > int(pc.sightLevel) ? 1 : 0);
-        if (edge == 1u) shade = max(shade, sightAt(cx, cy - 1, 0));
-        if (edge == 2u) shade = max(shade, sightAt(cx - 1, cy, 0));
-        // A post takes the brighter of the two walls it joins (its own cell is the diagonal one outside the corner).
-        if (edge == 3u) shade = max(sightAt(cx - 1, cy - 1, 0), max(sightAt(cx - 1, cy, 1), sightAt(cx, cy - 1, 1)));
+        uint shade = sightAt(cx, cy, edge != SLOT_NONE || level > int(pc.sightLevel) ? 1 : 0);
+        if (edge == SLOT_NORTH) shade = max(shade, sightAt(cx, cy - 1, 0));
+        if (edge == SLOT_WEST) shade = max(shade, sightAt(cx - 1, cy, 0));
+        // A post takes the brighter of the two walls it joins. It assumes the south-east outer corner (DemoTown's only placement): its
+        // own cell is the diagonal one outside the corner, (cx-1, cy-1) is the house's corner cell, (cx-1, cy) holds the south facade
+        // and (cx, cy-1) the east facade. Posts at
+        // other corners need the corner's orientation in the mesh metadata.
+        if (edge == SLOT_POST) shade = max(sightAt(cx - 1, cy - 1, 0), max(sightAt(cx - 1, cy, 1), sightAt(cx, cy - 1, 1)));
         // Below the player's level at least "seen": what is not in sight through the open air shows as remembered, never black.
         if (level < int(pc.sightLevel)) shade = max(shade, 128u);
         // 255 in sight: as lit; 128 seen: x0.45 and 80 percent grey; 0 never seen: x0.08 and grey; linear in between.
@@ -157,7 +141,7 @@ void main() {
     }
     // Floors below the player's level are darker while the player is upstairs (Project Zomboid: light x0.85). Walls are not, so a
     // facade does not change shade at a storey line.
-    if ((s.cell >> 31) != 0u && ((s.cell >> 28) & 3u) == 0u && float((s.cell >> 24) & 15u) < pc.dimBelow) {
+    if (cellValid(s.cell) && cellSlot(s.cell) == SLOT_NONE && float(cellLevel(s.cell)) < pc.dimBelow) {
         vLight *= 0.85;
     }
 }

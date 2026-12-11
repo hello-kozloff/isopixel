@@ -79,10 +79,9 @@ public static class OcclusionAudit
         if ((s.Cut & 0xFF) != SpriteInstance.UNCUT)
         {
             // Wall cut to a stub: the shader discards what lies more than the stub above the front face's base.
-            var axis = (s.Cut >> 8) & 3;
             var cx = MathF.Floor(px) + 0.5f;
             var cy = MathF.Floor(py) + 0.5f;
-            var height = SpriteInstance.CutBase(axis, s.X + s.Width / 2f, s.Y + s.Height - 32f, cx) - cy;
+            var height = SpriteInstance.CutBase(SpriteInstance.CutSlot(s.Cut), s.X + s.Width / 2f, s.Y + s.Height - IsoProjection.TILE_HEIGHT, cx) - cy;
             if (height > (s.Cut & 0xFF))
                 return false;
         }
@@ -91,14 +90,14 @@ public static class OcclusionAudit
         if (hole is { } h)
         {
             var ahead = s.Depth - h.Depth;
-            var covers = (s.Height > 48f || ahead > 131072f) && (s.Cut & 0xFF) == SpriteInstance.UNCUT && h.InRange(s.Cell) && h.Overlaps(s);
-            var occ = covers ? Math.Clamp(ahead / 16f, 0f, 1f) : 0f;
+            var covers = (s.Height > PlayerOccluder.TALL_SPRITE_PX || ahead > PlayerOccluder.HALF_LEVEL_DEPTH) && (s.Cut & 0xFF) == SpriteInstance.UNCUT && h.InRange(s.Cell) && h.Overlaps(s);
+            var occ = covers ? Math.Clamp(ahead / IsoProjection.DEPTH_PER_DIAGONAL, 0f, 1f) : 0f;
             if (occ > 0f)
             {
                 var dx = px - h.X;
                 var dy = py - h.Y;
                 var r = MathF.Sqrt(dx * dx + dy * dy) / h.HoleRadius;
-                var t = Math.Clamp((r - 0.75f) / 0.25f, 0f, 1f);
+                var t = Math.Clamp((r - PlayerOccluder.HOLE_SOFT_START) / (1f - PlayerOccluder.HOLE_SOFT_START), 0f, 1f);
                 var smooth = t * t * (3f - 2f * t);
                 var holeAlpha = h.CoreAlpha + (1f - h.CoreAlpha) * smooth;
                 alpha = MathF.Min(alpha, 1f + (holeAlpha - 1f) * occ);

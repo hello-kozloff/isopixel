@@ -1,6 +1,7 @@
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using Game.Core.Iso;
+using Game.Render;
 using Game.World;
 
 namespace Game.Client;
@@ -11,61 +12,94 @@ namespace Game.Client;
 /// </summary>
 internal sealed class VisibilityPanel(VisibilityTuning tuning)
 {
-    public void Draw(IsoCamera camera, int2 framebuffer, float2 contentScale, Visibility room)
+    public void Draw(IsoCamera camera, int2 framebuffer, float2 contentScale, VisibilitySystem visibility)
     {
         ImGui.SetNextWindowPos(new float2(12, 520), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowBgAlpha(0.85f);
         if (ImGui.Begin("Visibility"u8, ImGuiWindowFlags.AlwaysAutoResize))
         {
             ImGui.SeparatorText("Features"u8);
-            Check("Hole around the player (O)"u8, tuning.Hole, v => tuning.Hole = v);
-            Check("Wall cutaway"u8, tuning.Cutaway, v => tuning.Cutaway = v);
-            Check("Hide levels above"u8, tuning.LevelCut, v => tuning.LevelCut = v);
-            Check("Line of sight"u8, tuning.LineOfSight, v => tuning.LineOfSight = v);
+            // Copy, edit, assign back: properties cannot be passed by ref, and a setter lambda would allocate a closure per call.
+            var b = tuning.Hole;
+            if (ImGui.Checkbox("Hole around the player (O)"u8, ref b))
+                tuning.Hole = b;
+            b = tuning.Cutaway;
+            if (ImGui.Checkbox("Wall cutaway"u8, ref b))
+                tuning.Cutaway = b;
+            b = tuning.LevelCut;
+            if (ImGui.Checkbox("Hide levels above"u8, ref b))
+                tuning.LevelCut = b;
+            b = tuning.LineOfSight;
+            if (ImGui.Checkbox("Line of sight"u8, ref b))
+                tuning.LineOfSight = b;
 
             ImGui.SeparatorText("Tuning"u8);
-            Slide("Hole radius px"u8, tuning.HoleRadius, 32f, 320f, "%.0f"u8, v => tuning.HoleRadius = v);
-            Slide("Hole core alpha"u8, tuning.HoleMinAlpha, 0f, 1f, "%.2f"u8, v => tuning.HoleMinAlpha = v);
-            Slide("Stub px"u8, tuning.CutawayStub, 0f, 48f, "%.0f"u8, v => tuning.CutawayStub = v);
-            Check("Camera locked on player"u8, tuning.CameraLocked, v => tuning.CameraLocked = v);
-            Check("Cursor see-through (aim)"u8, tuning.CursorHole, v => tuning.CursorHole = v);
-            Slide("Camera spring 1/s"u8, tuning.CameraFrequency, 2f, 40f, "%.1f"u8, v => tuning.CameraFrequency = v);
-            Slide("Look-ahead s"u8, tuning.LookAheadSeconds, 0f, 1f, "%.2f"u8, v => tuning.LookAheadSeconds = v);
-            Slide("Cutaway seconds"u8, tuning.CutawaySeconds, 0f, 1f, "%.2f"u8, v => tuning.CutawaySeconds = v);
-            Slide("Level fade s"u8, tuning.LevelFadeSeconds, 0f, 1f, "%.2f"u8, v => tuning.LevelFadeSeconds = v);
+            var f = tuning.HoleRadius;
+            if (Slide("Hole radius px"u8, ref f, 32f, 320f, "%.0f"u8))
+                tuning.HoleRadius = f;
+            f = tuning.HoleMinAlpha;
+            if (Slide("Hole core alpha"u8, ref f, 0f, 1f, "%.2f"u8))
+                tuning.HoleMinAlpha = f;
+            f = tuning.CutawayStub;
+            if (Slide("Stub px"u8, ref f, 0f, 48f, "%.0f"u8))
+                tuning.CutawayStub = f;
+            b = tuning.CameraLocked;
+            if (ImGui.Checkbox("Camera locked on player"u8, ref b))
+                tuning.CameraLocked = b;
+            b = tuning.CursorHole;
+            if (ImGui.Checkbox("Cursor see-through (aim)"u8, ref b))
+                tuning.CursorHole = b;
+            f = tuning.CameraFrequency;
+            if (Slide("Camera spring 1/s"u8, ref f, 2f, 40f, "%.1f"u8))
+                tuning.CameraFrequency = f;
+            f = tuning.LookAheadSeconds;
+            if (Slide("Look-ahead s"u8, ref f, 0f, 1f, "%.2f"u8))
+                tuning.LookAheadSeconds = f;
+            f = tuning.CutawaySeconds;
+            if (Slide("Cutaway seconds"u8, ref f, 0f, 1f, "%.2f"u8))
+                tuning.CutawaySeconds = f;
+            f = tuning.LevelFadeSeconds;
+            if (Slide("Level fade s"u8, ref f, 0f, 1f, "%.2f"u8))
+                tuning.LevelFadeSeconds = f;
+            f = tuning.CutawayHoldSeconds;
+            if (Slide("Cutaway hold s"u8, ref f, 0f, 1f, "%.2f"u8))
+                tuning.CutawayHoldSeconds = f;
+            f = tuning.CollapseHoldSeconds;
+            if (Slide("Collapse hold s"u8, ref f, 0f, 1f, "%.2f"u8))
+                tuning.CollapseHoldSeconds = f;
+            f = tuning.EntityFadeSeconds;
+            if (Slide("Entity fade s"u8, ref f, 0f, 1f, "%.2f"u8))
+                tuning.EntityFadeSeconds = f;
+            f = tuning.SightFadeSeconds;
+            if (Slide("Sight fade s"u8, ref f, 0f, 1f, "%.2f"u8))
+                tuning.SightFadeSeconds = f;
 
             ImGui.SeparatorText("Overlays"u8);
-            Check("Room cells"u8, tuning.ShowRoom, v => tuning.ShowRoom = v);
+            b = tuning.ShowRoom;
+            if (ImGui.Checkbox("Room cells"u8, ref b))
+                tuning.ShowRoom = b;
         }
 
         ImGui.End();
 
-        if (tuning.ShowRoom && room.HasRoom)
-            DrawRoom(camera, framebuffer, contentScale, room);
+        if (tuning.ShowRoom && visibility.Room != 0)
+            DrawRoom(camera, framebuffer, contentScale, visibility.Structure, visibility.Room, visibility.Level);
     }
 
-    private static void Check(ReadOnlySpan<byte> label, bool value, Action<bool> set)
-    {
-        if (ImGui.Checkbox(label, ref value))
-            set(value);
-    }
+    private static bool Slide(ReadOnlySpan<byte> label, ref float value, float min, float max, ReadOnlySpan<byte> format) =>
+        ImGui.SliderFloat(label, ref value, min, max, format, ImGuiSliderFlags.None);
 
-    private static void Slide(ReadOnlySpan<byte> label, float value, float min, float max, ReadOnlySpan<byte> format, Action<float> set)
-    {
-        if (ImGui.SliderFloat(label, ref value, min, max, format, ImGuiSliderFlags.None))
-            set(value);
-    }
-
-    private static void DrawRoom(IsoCamera camera, int2 framebuffer, float2 contentScale, Visibility room)
+    private static void DrawRoom(IsoCamera camera, int2 framebuffer, float2 contentScale, StructureMap structure, int room, int level)
     {
         var list = ImGui.GetBackgroundDrawList(ImGui.GetMainViewport());
         var color = new ImColor8(80, 220, 255, 160);
-        for (var y = room.MinY; y <= room.MaxY; y++)
+        var (minX, minY, maxX, maxY) = structure.RoomBounds(room);
+        for (var y = minY; y <= maxY; y++)
         {
-            for (var x = room.MinX; x <= room.MaxX; x++)
+            for (var x = minX; x <= maxX; x++)
             {
-                if (room.Contains(x, y))
-                    Diamond(list, camera, framebuffer, contentScale, x, y, room.Level, color);
+                if (structure.RoomAt(x, y) == room)
+                    Diamond(list, camera, framebuffer, contentScale, x, y, level, color);
             }
         }
     }

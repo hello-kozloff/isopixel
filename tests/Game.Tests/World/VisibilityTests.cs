@@ -64,16 +64,17 @@ public sealed class VisibilityTests
     public void RoomIsTheRoofedCellsInsideTheWalls()
     {
         var (world, _) = House();
-        var room = new Visibility();
-        room.Update(world, 12, 11, 0);
+        var map = new StructureMap();
+        map.Update(world, 12, 11, 0);
+        var room = map.RoomAt(12, 11);
 
-        Assert.True(room.Inside);
-        Assert.Equal(20, room.CellCount);
-        Assert.Equal((10, 10, 14, 13), (room.MinX, room.MinY, room.MaxX, room.MaxY));
-        Assert.True(room.Contains(10, 10) && room.Contains(14, 13));
-        Assert.False(room.Contains(9, 10));
-        Assert.False(room.Contains(12, 14));
-        Assert.False(room.Contains(15, 11));
+        Assert.NotEqual(0, room);
+        Assert.Equal(20, map.RoomSize(room));
+        Assert.Equal((10, 10, 14, 13), map.RoomBounds(room));
+        Assert.True(map.RoomAt(10, 10) == room && map.RoomAt(14, 13) == room);
+        Assert.NotEqual(room, map.RoomAt(9, 10));
+        Assert.NotEqual(room, map.RoomAt(12, 14));
+        Assert.NotEqual(room, map.RoomAt(15, 11));
     }
 
     [Fact]
@@ -81,11 +82,12 @@ public sealed class VisibilityTests
     {
         var (world, _) = House();
         world.SetWall(13, 10, 0, WallEdge.North, TileRegistry.EMPTY);
-        var room = new Visibility();
-        room.Update(world, 12, 11, 0);
-        Assert.True(room.Inside);
-        Assert.Equal(20, room.CellCount);
-        Assert.False(room.Contains(13, 9));
+        var map = new StructureMap();
+        map.Update(world, 12, 11, 0);
+        var room = map.RoomAt(12, 11);
+        Assert.NotEqual(0, room);
+        Assert.Equal(20, map.RoomSize(room));
+        Assert.NotEqual(room, map.RoomAt(13, 9));
     }
 
     [Fact]
@@ -98,13 +100,13 @@ public sealed class VisibilityTests
                 world.SetTile(x, y, 1, tiles.IdOf("floor_wood"));
         }
 
-        var room = new Visibility();
-        room.Update(world, 5, 5, 0);
-        Assert.True(room.Inside);
-        Assert.True(room.Enabled);
-        Assert.Equal(31 * 31 - 20, room.CellCount); // everything under the roof except the walled 5x4 room
-        Assert.True(room.Contains(28, 28), "far corner of the same hall");
-        Assert.False(room.Contains(12, 11), "the walled room inside the hall");
+        var map = new StructureMap();
+        map.Update(world, 5, 5, 0);
+        var room = map.RoomAt(5, 5);
+        Assert.NotEqual(0, room);
+        Assert.Equal(31 * 31 - 20, map.RoomSize(room)); // everything under the roof except the walled 5x4 room
+        Assert.True(map.RoomAt(28, 28) == room, "far corner of the same hall");
+        Assert.False(map.RoomAt(12, 11) == room, "the walled room inside the hall");
     }
 
     [Fact]

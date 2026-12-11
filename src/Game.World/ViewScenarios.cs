@@ -7,8 +7,9 @@ namespace Game.World;
 public sealed record ViewScenario(string Name, int X, int Y, int Level, int Facing, float Hour);
 
 /// <summary>
-/// The six viewpoints M7.5 is measured with (see docs/plans/M7.5-visibility-camera.md). Coordinates refer to <see cref="DemoTown"/>:
-/// house 7 (cells 14..22 x 26..32, 3 storeys, door at 19,33, stairs over 15..17,27 climbing +x) and house 5 (26..33 x 14..21, 4 storeys).
+/// The viewpoints M7.5 is measured with (see docs/plans/M7.5-visibility-camera.md), plus "peek" (M7.7: outside house 7 with the nose to
+/// its ground-floor window at 16,33, facing north into the room). Coordinates refer to <see cref="DemoTown"/>: house 7 (cells 14..22 x
+/// 26..32, 3 storeys, door at 19,33, stairs over 15..17,27 climbing +x) and house 5 (26..33 x 14..21, 4 storeys).
 /// </summary>
 public static class ViewScenarios
 {
@@ -20,6 +21,7 @@ public static class ViewScenarios
         new("street", 20, 24, 0, 1, 12f),
         new("doorway", 19, 33, 0, 6, 12f),
         new("stairs", 15, 27, 0, 0, 12f),
+        new("peek", 16, 33, 0, 6, 12f),
     ];
 
     /// <summary>The scenario with this name; throws for an unknown one.</summary>

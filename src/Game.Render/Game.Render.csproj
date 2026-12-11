@@ -11,11 +11,13 @@
   </PropertyGroup>
   <ItemGroup>
     <ShaderSource Include="Shaders/*.vert;Shaders/*.frag;Shaders/*.comp" />
+    <!-- Included by the stages (#include, GL_GOOGLE_include_directive): any change recompiles them. -->
+    <ShaderInclude Include="Shaders/*.glsl" />
   </ItemGroup>
-  <Target Name="CompileShaders" BeforeTargets="AssignTargetPaths" Inputs="@(ShaderSource)" Outputs="@(ShaderSource->'$(IntermediateOutputPath)shaders/%(Filename)%(Extension).spv')">
+  <Target Name="CompileShaders" BeforeTargets="AssignTargetPaths" Inputs="@(ShaderSource);@(ShaderInclude)" Outputs="@(ShaderSource->'$(IntermediateOutputPath)shaders/%(Filename)%(Extension).spv')">
     <MakeDir Directories="$(IntermediateOutputPath)shaders" />
     <!-- vulkan1.2 target (SPIR-V 1.5): the 1.3 target turns discard into OpDemoteToHelperInvocation, which needs a device feature. -->
-    <Exec Command="&quot;$(GlslangValidator)&quot; -V --target-env vulkan1.2 -o &quot;$(IntermediateOutputPath)shaders/%(ShaderSource.Filename)%(ShaderSource.Extension).spv&quot; &quot;%(ShaderSource.FullPath)&quot;" IgnoreExitCode="true">
+    <Exec Command="&quot;$(GlslangValidator)&quot; -V --target-env vulkan1.2 -I&quot;$(MSBuildProjectDirectory)/Shaders&quot; -o &quot;$(IntermediateOutputPath)shaders/%(ShaderSource.Filename)%(ShaderSource.Extension).spv&quot; &quot;%(ShaderSource.FullPath)&quot;" IgnoreExitCode="true">
       <Output TaskParameter="ExitCode" PropertyName="_GlslangExitCode" />
     </Exec>
     <Error Condition="'$(_GlslangExitCode)' != '0'" Text="glslangValidator failed (exit $(_GlslangExitCode)). It must be on PATH or set -p:GlslangValidator=... Install: brew install glslang | apt install glslang-tools | winget install KhronosGroup.VulkanSDK" />

@@ -85,6 +85,23 @@ public sealed class StructureMapTests
     }
 
     [Fact]
+    public void AnInteriorPostDoesNotSplitARoomWhenTheTilesAreKnown()
+    {
+        var (world, _, tiles) = Town.Build();
+        var h = DemoTown.House(4); // one storey: one room under the roof (no partition)
+        var x = h.X + 3;
+        var y = h.Y + 3;
+        var plain = new StructureMap(tiles);
+        plain.Update(world, x, y, 0);
+        var rooms = plain.RoomCount;
+        world.SetWall(x, y, 0, WallEdge.North, tiles.IdOf("wall_post"));
+        var withTiles = new StructureMap(tiles);
+        withTiles.Update(world, x, y, 0);
+        Assert.Equal(rooms, withTiles.RoomCount);
+        Assert.Equal(withTiles.RoomAt(x, y), withTiles.RoomAt(x, y - 1));
+    }
+
+    [Fact]
     public void RoomsExistOnlyWhereSomethingIsAbove()
     {
         var (world, _, _) = Town.Build();

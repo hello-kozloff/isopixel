@@ -2,8 +2,11 @@ using System.Runtime.CompilerServices;
 
 namespace Game.World;
 
-/// <summary>A building found by <see cref="StructureMap"/>: inclusive cell bounds, the highest level holding a tile, and its column count.</summary>
-public readonly record struct Building(int MinX, int MinY, int MaxX, int MaxY, int Top, int Cells);
+/// <summary>
+/// A building found by <see cref="StructureMap"/>: inclusive cell bounds, the highest level holding a tile, its column count, and its seed
+/// (the first of its cells the row-major scan reaches, world cells), which <see cref="ViewCut"/> follows it by across relabels.
+/// </summary>
+public readonly record struct Building(int MinX, int MinY, int MaxX, int MaxY, int Top, int Cells, int SeedX = 0, int SeedY = 0);
 
 /// <summary>
 /// Buildings and rooms in a window of 5x5 chunks (160x160 cells) around the player, the data the cutaway, the level cut and
@@ -34,8 +37,19 @@ public sealed class StructureMap
     private readonly int[] _roomBounds = new int[(MAX_ROOMS + 1) * 4];
     private readonly Chunk?[] _chunks = new Chunk?[CHUNKS * CHUNKS];
     private readonly int[] _versions = new int[CHUNKS * CHUNKS];
+    private readonly bool[]? _splitsRooms;
     private int _framesSinceLabel = int.MaxValue / 2;
     private bool _valid;
+
+    /// <param name="tiles">Tile definitions: wall tiles that are corner posts then do not split rooms. Without one every wall tile splits.</param>
+    public StructureMap(TileRegistry? tiles = null)
+    {
+        if (tiles is null)
+            return;
+        _splitsRooms = new bool[tiles.Count + 1];
+        for (var id = 1; id <= tiles.Count; id++)
+            _splitsRooms[id] = tiles.IsDefined(id) && !tiles[(ushort)id].Post;
+    }
 
     /// <summary>World cell of the window's top-left corner.</summary>
     public int OriginX { get; private set; }
@@ -132,6 +146,9 @@ public sealed class StructureMap
         return owner != 0 ? owner : BuildingAt(x - 1, y - 1);
     }
 
+    /// <summary>Building that owns what stands in a slot: a cell its column's building, a wall or a post the edge's (see <see cref="EdgeOwner"/>).</summary>
+    public int OwnerOf(WallSlot slot, int x, int y) => slot == WallSlot.None ? BuildingAt(x, y) : EdgeOwner(slot.Edge(), x, y);
+
     private bool ChunksChanged(WorldMap world)
     {
         var cx0 = FloorDiv(OriginX, Chunk.SIZE);
@@ -222,7 +239,7 @@ public sealed class StructureMap
                 if (gy < SIDE - 1) Visit(cell + SIDE, id, ref tail);
             }
 
-            _buildings[id] = new Building(OriginX + minX, OriginY + minY, OriginX + maxX, OriginY + maxY, top, tail);
+            _buildings[id] = new Building(OriginX + minX, OriginY + minY, OriginX + maxX, OriginY + maxY, top, tail, OriginX + start % SIDE, OriginY + start / SIDE);
         }
 
         BuildingCount = count;
@@ -277,11 +294,17 @@ public sealed class StructureMap
         RoomCount = count;
     }
 
-    /// <summary>Wall on an edge of a window cell, read from the chunks cached by the last label (the window is chunk aligned).</summary>
+    /// <summary>
+    /// Wall that splits rooms on an edge of a window cell (not a corner post when the tiles are known), read from the chunks cached by the
+    /// last label (the window is chunk aligned).
+    /// </summary>
     private bool HasWall(int gx, int gy, int level, WallEdge edge)
     {
         var chunk = _chunks[(gy >> Chunk.SHIFT) * CHUNKS + (gx >> Chunk.SHIFT)];
-        return chunk is not null && chunk.GetWall(edge, gx & Chunk.MASK, gy & Chunk.MASK, level) != TileRegistry.EMPTY;
+        if (chunk is null)
+            return false;
+        var wall = chunk.GetWall(edge, gx & Chunk.MASK, gy & Chunk.MASK, level);
+        return wall != TileRegistry.EMPTY && (_splitsRooms is null || (wall < _splitsRooms.Length && _splitsRooms[wall]));
     }
 
     private bool IsRoomCell(int cell, int level) => _building[cell] != 0 && _top[cell] > level;

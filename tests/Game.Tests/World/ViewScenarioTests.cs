@@ -8,7 +8,7 @@ public sealed class ViewScenarioTests
     public void EveryScenarioStandsOnAStandableCell()
     {
         var (_, sim, _) = Town.Build();
-        Assert.Equal(6, ViewScenarios.All.Length);
+        Assert.Equal(7, ViewScenarios.All.Length);
         foreach (var s in ViewScenarios.All)
         {
             Assert.True(sim.Standable(s.X, s.Y, s.Level), s.Name + " is not standable");
@@ -29,6 +29,8 @@ public sealed class ViewScenarioTests
         Assert.False(world.HasCeiling(19, 33, 0), "doorway: just outside the door");
         Assert.Equal(tiles.IdOf("wall_door"), world.GetWall(19, 33, 0, WallEdge.North));
         Assert.Equal((19, 33), (DemoTown.House(7).DoorX, DemoTown.House(7).Y + DemoTown.House(7).Depth));
+        Assert.False(world.HasCeiling(16, 33, 0), "peek: outside house 7");
+        Assert.Equal(tiles.IdOf("wall_window"), world.GetWall(16, 33, 0, WallEdge.North));
         Assert.Throws<ArgumentException>(() => ViewScenarios.Get("nowhere"));
     }
 

@@ -261,32 +261,32 @@ internal static class ClientApp
                 var visibilityStart = Stopwatch.GetTimestamp();
                 var viewCut = driver.UpdateVisibility(world, deltaSeconds);
                 worldStats.VisibilityMs.Add((float)Stopwatch.GetElapsedTime(visibilityStart).TotalMilliseconds);
-                const int viewLevel = Chunk.LEVELS - 1; // entities and items are cut per building through Visibility.View
+                const int viewLevel = Chunk.LEVELS - 1; // entities and items are cut per building through the view cut
                 var visibility = driver.Visibility;
-                worldStats.RoomCells = visibility.Inside ? visibility.CellCount : 0;
-                worldStats.CutEdges = driver.Cutaway.ActiveCount;
+                worldStats.RoomCells = visibility.Structure.RoomSize(visibility.Room);
+                worldStats.CutEdges = visibility.Cutaway.ActiveCount;
                 worldStats.ViewLevel = viewCut.Enabled ? viewCut.Level : Chunk.LEVELS - 1;
                 worldStats.Collapsed = viewCut.Enabled ? viewCut.CollapsedCount : 0;
                 var collectStart = Stopwatch.GetTimestamp();
-                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, viewCut, driver.Cutaway, out total);
+                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, viewCut, visibility.Cutaway, out total);
                 worldStats.CollectMs.Add((float)Stopwatch.GetElapsedTime(collectStart).TotalMilliseconds);
                 int entityTotal;
                 if (options.EntitySprites)
                 {
                     entitySprites.PixelZoom = camera.Zoom;
-                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, driver.Fade, entityLight, out entityTotal);
+                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility.Fade, entityLight, out entityTotal);
                 }
                 else
                 {
                     var modelInstances = renderer.Models!.Begin(renderer.FrameSlot);
                     modelBuilder.PixelZoom = camera.Zoom;
                     pose.Step(store, deltaSeconds);
-                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, driver.Fade, entityLight, out entityTotal);
+                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility.Fade, entityLight, out entityTotal);
                     renderer.Models.SetCount(modelCount);
                 }
 
                 inventoryControls.Update();
-                written += itemSprites.Build(instances[written..], originX, originY, visibleWidth, visibleHeight, viewLevel, driver.Fade, entityLight, out var itemTotal);
+                written += itemSprites.Build(instances[written..], originX, originY, visibleWidth, visibleHeight, viewLevel, visibility.Fade, entityLight, out var itemTotal);
                 entityTotal += itemTotal;
                 total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
@@ -302,12 +302,12 @@ internal static class ClientApp
                 {
                     renderer.RequestCapture();
                     auditSprites = instances[..Math.Min(written, instances.Length)].ToArray();
-                    auditLine = Audit(auditSprites, masks, personMask, sim, player, driver.Vision, view.Occluder, meshes.LastHidden, viewCut, options.Scenario ?? "-");
+                    auditLine = Audit(auditSprites, masks, personMask, sim, player, visibility.Vision, view.Occluder, meshes.LastHidden, viewCut, options.Scenario ?? "-");
                 }
             }
 
             renderer.Sprites.SetCount(written);
-            renderer.Sprites.SetSight(renderer.FrameSlot, stress ? null : driver.Sight);
+            renderer.Sprites.SetSight(renderer.FrameSlot, stress ? null : driver.Visibility.Sight);
             stats.SpritesDrawn = written;
             stats.SpritesTotal = total;
             var sceneMs = Stopwatch.GetElapsedTime(sceneStart).TotalMilliseconds;

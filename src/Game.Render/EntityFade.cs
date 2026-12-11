@@ -11,16 +11,16 @@ namespace Game.Render;
 /// </summary>
 public sealed class EntityFade(int capacity)
 {
-    public const float SECONDS = 0.3f;
-
     private readonly float[] _alpha = new float[capacity];
 
     /// <summary>Opacity of the entity in a store slot.</summary>
     public float Alpha(int slot) => (uint)slot < (uint)_alpha.Length ? _alpha[slot] : 1f;
 
     /// <summary>
-    /// Whether the player sees something standing at (x, y) on <paramref name="level"/>: its levels are drawn by the view cut, and on the
-    /// player's level its cell is in sight. Everything is seen without a vision field (free camera).
+    /// Whether the player sees something standing at (x, y) on <paramref name="level"/>. Its level must be drawn by the view cut; then on
+    /// the player's level its cell must be in sight, below it the cell of its column on the player's level (seen through the open air
+    /// above it, the rule sprite.vert shades lower levels by), above it nothing more (the view cut decides). Everything is seen without
+    /// a vision field (free camera).
     /// </summary>
     public static bool Sees(VisionField? vision, ViewCut? view, float x, float y, int level)
     {
@@ -28,11 +28,11 @@ public sealed class EntityFade(int capacity)
         var cy = (int)MathF.Floor(y);
         if (view is { Enabled: true } && !view.IsDrawn(cx, cy, level))
             return false;
-        return vision is not { Enabled: true } || level != vision.Level || vision.CanSee(cx, cy);
+        return vision is not { Enabled: true } || level > vision.Level || vision.CanSee(cx, cy);
     }
 
     /// <summary>Moves every live slot toward its target; dead slots drop to 0 so a new entity in the slot fades in.</summary>
-    public void Update(EntityStore store, EntityId player, VisionField? vision, ViewCut? view, float deltaSeconds, float seconds = SECONDS)
+    public void Update(EntityStore store, EntityId player, VisionField? vision, ViewCut? view, float deltaSeconds, float seconds = VisibilityTuning.ENTITY_FADE)
     {
         var step = seconds <= 0f ? 1f : deltaSeconds / seconds;
         var count = Math.Min(store.HighWater, _alpha.Length);

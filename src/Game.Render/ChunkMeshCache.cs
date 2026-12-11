@@ -24,7 +24,7 @@ public sealed class ChunkMeshCache
         /// <summary>Screen box of each row's instances, art pixels: min x, min y, max x, max y (empty rows: min &gt; max).</summary>
         public readonly float[] RowBox = new float[ROWS * 4];
 
-        /// <summary>Per instance: local x | local y &lt;&lt; 5 | edge &lt;&lt; 10 (0 cell, 1 north wall, 2 west wall, 3 corner post on a north edge) | door &lt;&lt; 12, so the cutaway can find walls.</summary>
+        /// <summary>Per instance: local x | local y &lt;&lt; 5 | <see cref="WallSlot"/> &lt;&lt; 10 | door &lt;&lt; 12, so the cutaway and the view cut can find walls and their owners.</summary>
         public ushort[] Cell = [];
     }
 
@@ -111,7 +111,7 @@ public sealed class ChunkMeshCache
             if (cutaway is { ActiveCount: > 0 } && cutaway.Level <= top && TouchesCut(chunk, cutaway))
             {
                 CopyRows(mesh, 0, cutaway.Level * Chunk.SIZE, output, ref written);
-                CopyCut(chunk, mesh, cutaway, output, ref written);
+                CopyPatched(chunk, mesh, cutaway.Level, null, cutaway, output, ref written, ref hidden);
                 CopyRows(mesh, (cutaway.Level + 1) * Chunk.SIZE, (top + 1) * Chunk.SIZE, output, ref written);
             }
             else
@@ -128,7 +128,7 @@ public sealed class ChunkMeshCache
     /// <summary>
     /// Per-building level cut (M7.5): levels up to <see cref="ViewCut.Level"/> are copied whole (the player's level patched by the
     /// cutaway; lower levels are darkened by the shader, see <see cref="SceneView.DimBelow"/>); higher levels are copied per instance, leaving out or fading the
-    /// tiles and walls of buildings the view cut hides (walls by <see cref="StructureMap.EdgeOwner"/>, so south and east walls and
+    /// tiles and walls of buildings the view cut hides (walls by <see cref="StructureMap.OwnerOf"/>, so south and east walls and
     /// posts go with their house). Without an enabled view cut everything is drawn. Rows of a chunk whose screen box misses the
     /// viewport are skipped; the output (mapped GPU memory) is written strictly in order, patched instances changed on the way.
     /// </summary>
@@ -149,10 +149,9 @@ public sealed class ChunkMeshCache
             var mesh = GetMesh(world, chunk);
             if (level > 0)
                 CopyRows(mesh, 0, level * Chunk.SIZE, output, ref written);
-            if (view.RevealLevel == level && view.RevealAlpha < 1f && TouchesBuilding(chunk, structure, view.RevealBuilding))
-                CopyFading(chunk, mesh, level, structure, view, cutaway, output, ref written, ref hidden);
-            else if (cutaway is { ActiveCount: > 0 } && cutaway.Level == level && TouchesCut(chunk, cutaway))
-                CopyCut(chunk, mesh, cutaway, output, ref written);
+            var fading = view.RevealLevel == level && view.RevealAlpha < 1f && TouchesBuilding(chunk, structure, view.RevealBuilding);
+            if (fading || (cutaway is { ActiveCount: > 0 } && cutaway.Level == level && TouchesCut(chunk, cutaway)))
+                CopyPatched(chunk, mesh, level, fading ? view : null, cutaway, output, ref written, ref hidden);
             else
                 CopyRows(mesh, level * Chunk.SIZE, (level + 1) * Chunk.SIZE, output, ref written);
 
@@ -176,11 +175,9 @@ public sealed class ChunkMeshCache
                 for (var i = run; i < end; i++)
                 {
                     var meta = mesh.Cell[i];
-                    var edge = (meta >> 10) & 3;
                     var wx = x0 + (meta & Chunk.MASK);
                     var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
-                    var building = edge == 0 ? structure.BuildingAt(wx, wy) : structure.EdgeOwner(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
-                    var alpha = view.LevelAlpha(building, row / Chunk.SIZE);
+                    var alpha = view.LevelAlpha(structure.OwnerOf((WallSlot)((meta >> 10) & 3), wx, wy), row / Chunk.SIZE);
                     if (alpha >= 1f)
                         continue;
                     Flush(mesh.Instances, run, i, output, ref written);
@@ -192,7 +189,7 @@ public sealed class ChunkMeshCache
                     }
 
                     var s = mesh.Instances[i];
-                    s.Tint = SpriteInstance.PackTint(255, 255, 255, (byte)(alpha * 255f));
+                    s.Tint = (s.Tint & 0x00FFFFFFu) | (uint)(alpha * 255f) << 24;
                     Put(s, output, ref written);
                 }
 
@@ -278,13 +275,16 @@ public sealed class ChunkMeshCache
     }
 
     /// <summary>
-    /// Copies the visible rows of the player's level while it fades in after climbing to it: the sprites of the fading building get
-    /// the fade as tint alpha (dithered by the shader), walls the cutaway holds down get their stub, as in <see cref="CopyCut"/>.
+    /// Copies the visible rows of <paramref name="level"/>, patching instances on the way: with a <paramref name="fade"/> the sprites of a
+    /// building fading on this level (<see cref="ViewCut.LevelAlpha"/>, after a level change) get the fade as tint alpha (dithered by the
+    /// shader); walls the <paramref name="cutaway"/> holds below full height get their current stub (a cut door keeps none: its two jambs
+    /// alone stood up as slivers at the ends of the opening). Untouched runs go out as block copies.
     /// </summary>
-    private void CopyFading(Chunk chunk, Mesh mesh, int level, StructureMap structure, ViewCut view, Cutaway? cutaway, Span<SpriteInstance> output, ref int written, ref int hidden)
+    private void CopyPatched(Chunk chunk, Mesh mesh, int level, ViewCut? fade, Cutaway? cutaway, Span<SpriteInstance> output, ref int written, ref int hidden)
     {
         var x0 = chunk.Coord.X * Chunk.SIZE;
         var y0 = chunk.Coord.Y * Chunk.SIZE;
+        var structure = fade?.Structure;
         var cutting = cutaway is { ActiveCount: > 0 } && cutaway.Level == level;
         for (var row = level * Chunk.SIZE; row < (level + 1) * Chunk.SIZE; row++)
         {
@@ -295,17 +295,20 @@ public sealed class ChunkMeshCache
             for (var i = run; i < end; i++)
             {
                 var meta = mesh.Cell[i];
-                var edge = (meta >> 10) & 3;
+                var slot = (WallSlot)((meta >> 10) & 3);
+                if (slot == WallSlot.None && structure is null)
+                    continue;
                 var wx = x0 + (meta & Chunk.MASK);
                 var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
-                var building = edge == 0 ? structure.BuildingAt(wx, wy) : structure.EdgeOwner(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
-                var alpha = view.LevelAlpha(building, level);
-                var height = cutting && edge != 0 ? cutaway!.HeightAt(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy) : Cutaway.FULL;
+                var alpha = structure is null ? 1f : fade!.LevelAlpha(structure.OwnerOf(slot, wx, wy), level);
+                var height = cutting ? cutaway!.HeightAt(slot, wx, wy) : Cutaway.FULL;
                 if (alpha >= 1f && height >= Cutaway.FULL)
                     continue;
                 Flush(mesh.Instances, run, i, output, ref written);
                 run = i + 1;
-                if (alpha <= 0f || (height < Cutaway.FULL && (meta & DOOR) != 0))
+                if (height < Cutaway.FULL && (meta & DOOR) != 0)
+                    continue;
+                if (alpha <= 0f)
                 {
                     hidden++;
                     continue;
@@ -313,50 +316,9 @@ public sealed class ChunkMeshCache
 
                 var s = mesh.Instances[i];
                 if (height < Cutaway.FULL)
-                {
-                    var axis = edge switch { 1 => SpriteInstance.AXIS_NORTH, 2 => SpriteInstance.AXIS_WEST, _ => SpriteInstance.AXIS_POST };
-                    s.Cut = SpriteInstance.PackCut((uint)MathF.Round(height), axis, rim: true);
-                }
-
+                    s.Cut = SpriteInstance.PackCut((uint)MathF.Round(height), slot, rim: true);
                 if (alpha < 1f)
                     s.Tint = (s.Tint & 0x00FFFFFFu) | (uint)(alpha * 255f) << 24;
-                Put(s, output, ref written);
-            }
-
-            Flush(mesh.Instances, run, end, output, ref written);
-        }
-    }
-
-    /// <summary>Copies the visible rows of the cutaway's level, writing the current stub into the walls the cutaway holds below full height.</summary>
-    private void CopyCut(Chunk chunk, Mesh mesh, Cutaway cutaway, Span<SpriteInstance> output, ref int written)
-    {
-        var x0 = chunk.Coord.X * Chunk.SIZE;
-        var y0 = chunk.Coord.Y * Chunk.SIZE;
-        for (var row = cutaway.Level * Chunk.SIZE; row < (cutaway.Level + 1) * Chunk.SIZE; row++)
-        {
-            if (!RowVisible(mesh, row))
-                continue;
-            var end = mesh.RowStart[row + 1];
-            var run = mesh.RowStart[row];
-            for (var i = run; i < end; i++)
-            {
-                var meta = mesh.Cell[i];
-                var edge = (meta >> 10) & 3;
-                if (edge == 0)
-                    continue;
-                var wx = x0 + (meta & Chunk.MASK);
-                var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
-                var height = cutaway.HeightAt(edge == 2 ? WallEdge.West : WallEdge.North, wx, wy);
-                if (height >= Cutaway.FULL)
-                    continue;
-                Flush(mesh.Instances, run, i, output, ref written);
-                run = i + 1;
-                // A cut door keeps no stub: its two jambs alone stood up as slivers at the ends of the opening.
-                if ((meta & DOOR) != 0)
-                    continue;
-                var axis = edge switch { 1 => SpriteInstance.AXIS_NORTH, 2 => SpriteInstance.AXIS_WEST, _ => SpriteInstance.AXIS_POST };
-                var s = mesh.Instances[i];
-                s.Cut = SpriteInstance.PackCut((uint)MathF.Round(height), axis, rim: true);
                 Put(s, output, ref written);
             }
 
@@ -493,11 +455,11 @@ public sealed class ChunkMeshCache
                         // Sky is open when nothing is above this cell in its column; lamps come from the light field.
                         var flags = SpriteInstance.PackLight(level >= _top[ly << Chunk.SHIFT | lx] ? 127u : 0u, lamp ? _lamp[index] : 0u);
                         if (id != TileRegistry.EMPTY)
-                            Emit(output, mesh.Cell, ref written, id, _regions[id], wx, wy, level, lx, ly, 0, flags);
+                            Emit(output, mesh.Cell, ref written, id, _regions[id], wx, wy, level, lx, ly, WallSlot.None, flags);
                         if (wallNorth is not null && wallNorth[index] != TileRegistry.EMPTY)
-                            Emit(output, mesh.Cell, ref written, wallNorth[index], _regions[wallNorth[index]], wx, wy, level, lx, ly, _tiles[wallNorth[index]].Post ? 3 : 1, flags);
+                            Emit(output, mesh.Cell, ref written, wallNorth[index], _regions[wallNorth[index]], wx, wy, level, lx, ly, _tiles[wallNorth[index]].Post ? WallSlot.Post : WallSlot.North, flags);
                         if (wallWest is not null && wallWest[index] != TileRegistry.EMPTY)
-                            Emit(output, mesh.Cell, ref written, wallWest[index], _westRegions[wallWest[index]], wx, wy, level, lx, ly, 2, flags);
+                            Emit(output, mesh.Cell, ref written, wallWest[index], _westRegions[wallWest[index]], wx, wy, level, lx, ly, WallSlot.West, flags);
                     }
 
                     EndRow(mesh, level * Chunk.SIZE + ly, rowStart, written);
@@ -529,11 +491,11 @@ public sealed class ChunkMeshCache
         (mesh.RowBox[b], mesh.RowBox[b + 1], mesh.RowBox[b + 2], mesh.RowBox[b + 3]) = (minX, minY, maxX, maxY);
     }
 
-    private void Emit(SpriteInstance[] output, ushort[] cells, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level, int lx, int ly, int edge, uint flags)
+    private void Emit(SpriteInstance[] output, ushort[] cells, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level, int lx, int ly, WallSlot slot, uint flags)
     {
         var def = _tiles[id];
         var door = def.Kind == TileKind.Wall && !def.Solid && !def.Post;
-        cells[written] = (ushort)(lx | ly << Chunk.SHIFT | edge << 10 | (door ? DOOR : 0));
+        cells[written] = (ushort)(lx | ly << Chunk.SHIFT | (int)slot << 10 | (door ? DOOR : 0));
         var (sx, sy) = IsoProjection.ToScreen(wx, wy, level);
         output[written++] = new SpriteInstance
         {
@@ -549,7 +511,7 @@ public sealed class ChunkMeshCache
             Depth = IsoProjection.DepthKey(wx, wy, level, def.Layer),
             Tint = SpriteInstance.WHITE,
             Flags = flags,
-            Cell = SpriteInstance.PackCell(wx, wy, level, edge),
+            Cell = SpriteInstance.PackCell(wx, wy, level, slot),
         };
     }
 }

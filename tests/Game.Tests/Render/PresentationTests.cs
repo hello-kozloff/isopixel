@@ -78,7 +78,7 @@ public sealed class PresentationTests
         Assert.Equal(255, window.ShadeAt(20, 44));
         window.Animate(0.05f);
         Assert.InRange((int)window.ShadeAt(20, 44), 129, 254);
-        window.Animate(SightWindow.FADE_SECONDS);
+        window.Animate(window.FadeSeconds);
         Assert.Equal(128, window.ShadeAt(20, 44));
     }
 

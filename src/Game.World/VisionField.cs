@@ -23,12 +23,12 @@ public sealed class VisionField
     public const byte CAN_SEE = 2;
 
     // Sight blockers are cached for the 3x3 chunks around the player's chunk (the window plus margin always fits) and refilled
-    // only when the player's chunk or level changes or one of those chunks is edited.
+    // only when the player's chunk or level changes or one of those chunks is edited, loaded or unloaded.
     private const int GRID = 3 * Chunk.SIZE;
     private const byte BLOCK_WEST = 1;
     private const byte BLOCK_NORTH = 2;
     private const byte BLOCK_CELL = 4;
-    private const int MAX_CHUNKS = 9;
+    private const int GRID_CHUNKS = 3;
 
     // cos(72 degrees): half the cone.
     private static readonly float CosHalfCone = MathF.Cos(CONE_DEGREES * 0.5f * MathF.PI / 180f);
@@ -37,9 +37,8 @@ public sealed class VisionField
     private readonly bool[] _cellBlocks;
     private readonly byte[] _bits = new byte[SIDE * SIDE];
     private readonly byte[] _block = new byte[GRID * GRID];
-    private readonly Chunk?[] _chunks = new Chunk?[MAX_CHUNKS];
-    private readonly int[] _versions = new int[MAX_CHUNKS];
-    private int _chunkCount;
+    private readonly Chunk?[] _chunks = new Chunk?[GRID_CHUNKS * GRID_CHUNKS];
+    private readonly int[] _versions = new int[GRID_CHUNKS * GRID_CHUNKS];
     private int _gridX = int.MinValue;
     private int _gridY;
     private int _gridLevel;
@@ -142,12 +141,18 @@ public sealed class VisionField
         return (uint)gx < SIDE && (uint)gy < SIDE ? _bits[gy * SIDE + gx] : (byte)0;
     }
 
+    /// <summary>
+    /// Whether any of the 3x3 chunk slots of the grid holds another chunk than when the blockers were filled (loaded, unloaded or
+    /// replaced) or was edited since. Empty slots count too: a chunk that streams in later must be noticed.
+    /// </summary>
     private bool ChunksChanged(WorldMap world)
     {
-        for (var i = 0; i < _chunkCount; i++)
+        var cx0 = _gridX >> Chunk.SHIFT;
+        var cy0 = _gridY >> Chunk.SHIFT;
+        for (var i = 0; i < GRID_CHUNKS * GRID_CHUNKS; i++)
         {
-            var chunk = _chunks[i]!;
-            if (chunk.Version != _versions[i] || !world.TryGetChunk(chunk.Coord, out var current) || !ReferenceEquals(current, chunk))
+            world.TryGetChunk(new ChunkCoord(cx0 + i % GRID_CHUNKS, cy0 + i / GRID_CHUNKS), out var chunk);
+            if (!ReferenceEquals(chunk, _chunks[i]) || (chunk is not null && chunk.Version != _versions[i]))
                 return true;
         }
 
@@ -159,59 +164,32 @@ public sealed class VisionField
     private void FillBlocks(WorldMap world, int level)
     {
         Array.Clear(_block);
-        _chunkCount = 0;
-        var x0 = _gridX;
-        var y0 = _gridY;
-        Chunk? chunk = null;
-        var hasChunk = false;
-        var chunkX = int.MinValue;
-        var chunkY = int.MinValue;
-        for (var gy = 0; gy < GRID; gy++)
+        var cx0 = _gridX >> Chunk.SHIFT;
+        var cy0 = _gridY >> Chunk.SHIFT;
+        for (var i = 0; i < GRID_CHUNKS * GRID_CHUNKS; i++)
         {
-            for (var gx = 0; gx < GRID; gx++)
+            world.TryGetChunk(new ChunkCoord(cx0 + i % GRID_CHUNKS, cy0 + i / GRID_CHUNKS), out var chunk);
+            _chunks[i] = chunk;
+            _versions[i] = chunk?.Version ?? 0;
+            if (chunk is null)
+                continue;
+            var baseX = (i % GRID_CHUNKS) * Chunk.SIZE;
+            var baseY = (i / GRID_CHUNKS) * Chunk.SIZE;
+            for (var ly = 0; ly < Chunk.SIZE; ly++)
             {
-                var wx = x0 + gx;
-                var wy = y0 + gy;
-                var cx = wx >> Chunk.SHIFT;
-                var cy = wy >> Chunk.SHIFT;
-                if (cx != chunkX || cy != chunkY)
+                for (var lx = 0; lx < Chunk.SIZE; lx++)
                 {
-                    (chunkX, chunkY) = (cx, cy);
-                    hasChunk = world.TryGetChunk(new ChunkCoord(cx, cy), out var found);
-                    chunk = hasChunk ? found : null;
-                    if (chunk is not null)
-                        Track(chunk);
+                    var block = (byte)0;
+                    if (_wallBlocks[chunk.GetWall(WallEdge.West, lx, ly, level)])
+                        block |= BLOCK_WEST;
+                    if (_wallBlocks[chunk.GetWall(WallEdge.North, lx, ly, level)])
+                        block |= BLOCK_NORTH;
+                    if (_cellBlocks[chunk.Get(lx, ly, level)])
+                        block |= BLOCK_CELL;
+                    _block[(baseY + ly) * GRID + baseX + lx] = block;
                 }
-
-                if (!hasChunk || chunk is null)
-                    continue;
-                var lx = wx & Chunk.MASK;
-                var ly = wy & Chunk.MASK;
-                var block = (byte)0;
-                if (_wallBlocks[chunk.GetWall(WallEdge.West, lx, ly, level)])
-                    block |= BLOCK_WEST;
-                if (_wallBlocks[chunk.GetWall(WallEdge.North, lx, ly, level)])
-                    block |= BLOCK_NORTH;
-                if (_cellBlocks[chunk.Get(lx, ly, level)])
-                    block |= BLOCK_CELL;
-                _block[gy * GRID + gx] = block;
             }
         }
-    }
-
-    private void Track(Chunk chunk)
-    {
-        for (var i = 0; i < _chunkCount; i++)
-        {
-            if (ReferenceEquals(_chunks[i], chunk))
-                return;
-        }
-
-        if (_chunkCount == MAX_CHUNKS)
-            return;
-        _chunks[_chunkCount] = chunk;
-        _versions[_chunkCount] = chunk.Version;
-        _chunkCount++;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]

@@ -9,13 +9,12 @@ namespace Game.World;
 /// j = 0..2, or one cell to either side on screen (a level up is three cells down the screen diagonal). Points of interest are the
 /// player's cell, inside the cells of the player's room within 5 cells, and with a vision field the cells in sight of a 10x10 raster
 /// (Project Zomboid B42). A collapsed building has its walls on L cut to stubs
-/// (see <see cref="Cutaway.AddBuilding"/>) and its upper levels fade out; it stays collapsed for <see cref="HOLD_SECONDS"/>
-/// after it stops covering, so walking back and forth does not flicker. State follows buildings across relabels by their
-/// bounds. Pure CPU, deterministic, no allocation after construction.
+/// (see <see cref="Cutaway.AddBuilding"/>) and its upper levels fade out; it stays collapsed for <see cref="HoldSeconds"/>
+/// after it stops covering, so walking back and forth does not flicker. State follows buildings across relabels by their seed
+/// cell (see <see cref="Remap"/>). Pure CPU, deterministic, no allocation after construction.
 /// </summary>
 public sealed class ViewCut
 {
-    public const float HOLD_SECONDS = 0.3f;
     public const int ROOM_RADIUS = 5;
 
     /// <summary>Half the side of the raster of points of interest taken from the vision field.</summary>
@@ -27,19 +26,20 @@ public sealed class ViewCut
     private readonly float[] _hold = new float[SLOTS];
     private readonly byte[] _covering = new byte[SLOTS];
     private readonly byte[] _hidden = new byte[SLOTS];
-    private readonly int[] _keyX = new int[SLOTS];
-    private readonly int[] _keyY = new int[SLOTS];
+    private readonly Building[] _keys = new Building[SLOTS];
     private readonly float[] _oldAlpha = new float[SLOTS];
     private readonly float[] _oldHold = new float[SLOTS];
     private readonly byte[] _oldHidden = new byte[SLOTS];
-    private readonly int[] _oldKeyX = new int[SLOTS];
-    private readonly int[] _oldKeyY = new int[SLOTS];
+    private readonly Building[] _oldKeys = new Building[SLOTS];
     private StructureMap? _structure;
     private long _relabels = -1;
     private float _revealTarget;
     private int _count;
 
     public ViewCut() => Array.Fill(_alpha, 1f);
+
+    /// <summary>Seconds a building stays collapsed after it stops covering (live tuning).</summary>
+    public float HoldSeconds { get; set; } = VisibilityTuning.COLLAPSE_HOLD;
 
     /// <summary>False with no player to look through (free camera): everything is drawn.</summary>
     public bool Enabled { get; private set; }
@@ -101,10 +101,11 @@ public sealed class ViewCut
 
     /// <summary>
     /// Finds the buildings that cover the points of interest of a player in (x, y) on <paramref name="level"/>. <paramref name="structure"/>
-    /// must be labelled on this level. Returns true when the set of collapsed buildings changed (the cutaway targets must be refreshed).
+    /// must be labelled on this level. The buildings of <paramref name="cutRooms"/> (structure map room ids, see <see cref="Cutaway.PickRooms"/>)
+    /// collapse too. Returns true when the set of collapsed buildings changed (the cutaway targets must be refreshed).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public bool Update(StructureMap structure, int x, int y, int level, VisionField? vision = null)
+    public bool Update(StructureMap structure, int x, int y, int level, VisionField? vision = null, ReadOnlySpan<int> cutRooms = default)
     {
         var wasEnabled = Enabled;
         var oldLevel = Level;
@@ -148,16 +149,25 @@ public sealed class ViewCut
             }
         }
 
+        // A room the cutaway opens up in another building (peeked into through a window or a door from outside) collapses that
+        // building: its front walls go to stubs, so its upper storeys would float above them.
+        foreach (var cutRoom in cutRooms)
+        {
+            var building = structure.Level == level ? structure.RoomBuilding(cutRoom) : 0;
+            if (building != 0)
+                _covering[building] = 1;
+        }
+
         if (Own != 0)
             _covering[Own] = 1;
         if (wasEnabled && level != oldLevel && Own != 0)
         {
+            // Latched: leaving the building or stepping into a merged neighbour during the fade must not end it with a pop.
             RevealLevel = Math.Max(level, oldLevel);
+            RevealBuilding = Own;
             (RevealAlpha, _revealTarget) = level > oldLevel ? (0f, 1f) : (1f, 0f);
         }
 
-        if (RevealLevel >= 0)
-            RevealBuilding = Own;
         return Settle(0f);
     }
 
@@ -243,7 +253,7 @@ public sealed class ViewCut
         {
             if (_covering[b] != 0)
             {
-                _hold[b] = HOLD_SECONDS;
+                _hold[b] = HoldSeconds;
             }
             else if (_hold[b] > 0f)
             {
@@ -265,38 +275,66 @@ public sealed class ViewCut
         return changed;
     }
 
-    /// <summary>After a relabel, carries each building's state over to its new id (matched by its bounds' corner).</summary>
+    /// <summary>
+    /// After a relabel, carries each building's state over to its new id. A building is found again by its seed cell (the first cell the
+    /// scan labels, see <see cref="Building"/>), else by its bounds' corner (an edit removed the seed cell), else by the old building whose
+    /// bounds hold the new seed (the window now clips it). Before M7.7 only the corner was compared: two buildings sharing a corner
+    /// swapped states and a clipped building lost its collapse.
+    /// </summary>
     private void Remap(StructureMap structure)
     {
         if (ReferenceEquals(structure, _structure) && structure.Relabels == _relabels)
             return;
         var oldCount = _count;
+        var oldReveal = RevealBuilding;
+        RevealBuilding = 0;
         Array.Copy(_alpha, _oldAlpha, oldCount + 1);
         Array.Copy(_hold, _oldHold, oldCount + 1);
         Array.Copy(_hidden, _oldHidden, oldCount + 1);
-        Array.Copy(_keyX, _oldKeyX, oldCount + 1);
-        Array.Copy(_keyY, _oldKeyY, oldCount + 1);
+        Array.Copy(_keys, _oldKeys, oldCount + 1);
         _structure = structure;
         _relabels = structure.Relabels;
         _count = structure.BuildingCount;
         for (var b = 1; b <= _count; b++)
         {
             ref readonly var building = ref structure[b];
-            _keyX[b] = building.MinX;
-            _keyY[b] = building.MinY;
+            _keys[b] = building;
             _alpha[b] = 1f;
             _hold[b] = 0f;
             _hidden[b] = 0;
-            for (var o = 1; o <= oldCount; o++)
-            {
-                if (_oldKeyX[o] == building.MinX && _oldKeyY[o] == building.MinY)
-                {
-                    _alpha[b] = _oldAlpha[o];
-                    _hold[b] = _oldHold[o];
-                    _hidden[b] = _oldHidden[o];
-                    break;
-                }
-            }
+            var o = Match(building, oldCount);
+            if (o == 0)
+                continue;
+            _alpha[b] = _oldAlpha[o];
+            _hold[b] = _oldHold[o];
+            _hidden[b] = _oldHidden[o];
+            if (o == oldReveal)
+                RevealBuilding = b;
         }
+    }
+
+    /// <summary>The old id of a building after a relabel (see <see cref="Remap"/>), 0 when none matches.</summary>
+    private int Match(in Building building, int oldCount)
+    {
+        for (var o = 1; o <= oldCount; o++)
+        {
+            if (_oldKeys[o].SeedX == building.SeedX && _oldKeys[o].SeedY == building.SeedY)
+                return o;
+        }
+
+        for (var o = 1; o <= oldCount; o++)
+        {
+            if (_oldKeys[o].MinX == building.MinX && _oldKeys[o].MinY == building.MinY)
+                return o;
+        }
+
+        for (var o = 1; o <= oldCount; o++)
+        {
+            ref readonly var old = ref _oldKeys[o];
+            if (building.SeedX >= old.MinX && building.SeedX <= old.MaxX && building.SeedY >= old.MinY && building.SeedY <= old.MaxY)
+                return o;
+        }
+
+        return 0;
     }
 }

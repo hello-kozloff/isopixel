@@ -1,4 +1,5 @@
 using Game.Render;
+using Game.Sim;
 using Game.World;
 
 namespace Game.Tests.World;
@@ -159,6 +160,129 @@ public sealed class ViewCutTests
         Assert.False(EntityFade.Sees(null, view, 19.5f, 30.5f, 1), "own first floor");
         var h = DemoTown.House(1);
         Assert.True(EntityFade.Sees(null, view, h.X + 1.5f, h.Y + 1.5f, h.Floors), "on the roof of a house behind");
+    }
+
+    [Fact]
+    public void EntitiesBelowThePlayersLevelNeedTheirColumnInSight()
+    {
+        var (world, _, tiles) = Town.Build();
+        var structure = new StructureMap();
+        structure.Update(world, 19, 30, 1);
+        var vision = new VisionField(tiles);
+        vision.Update(world, 19.5f, 30.5f, 1, 2, 0, 1, null); // upstairs in house 7, facing +y (south)
+        var view = new ViewCut();
+        view.Update(structure, 19, 30, 1, vision);
+        view.Step(1f, 0.2f);
+        // North of house 7, on the street behind the player's back and behind the house's north wall.
+        Assert.False(vision.CanSee(19, 23));
+        Assert.False(EntityFade.Sees(vision, view, 19.5f, 23.5f, 0), "ground floor, column out of sight");
+        // In the room below the player, under cells the player sees.
+        Assert.True(vision.CanSee(20, 31));
+        Assert.True(EntityFade.Sees(vision, view, 20.5f, 31.5f, 0), "ground floor, column in sight");
+        Assert.False(EntityFade.Sees(vision, view, 20.5f, 31.5f, 2), "own storey above, hidden");
+    }
+
+    private sealed class Flat(ushort tile) : ITerrainGenerator
+    {
+        public void Generate(Chunk chunk)
+        {
+            for (var y = 0; y < Chunk.SIZE; y++)
+            {
+                for (var x = 0; x < Chunk.SIZE; x++)
+                    chunk.Set(x, y, 0, tile);
+            }
+        }
+    }
+
+    [Fact]
+    public void TwoBuildingsSharingABoundsCornerKeepTheirOwnStateAcrossARelabel()
+    {
+        var tiles = TileRegistry.Parse(File.ReadAllText(Path.Combine(RepoRoot.Path, "assets", "defs", "tiles.json")));
+        var world = new WorldMap(new Flat(tiles.IdOf("grass_a")));
+        for (var cy = -1; cy <= 1; cy++)
+        {
+            for (var cx = -1; cx <= 1; cx++)
+                world.GetOrCreate(new ChunkCoord(cx, cy), out _);
+        }
+
+        // A: the 2x2 block 10..11 x 10..11. B: an L around it, x = 13 for y 10..13 and y = 13 for x 10..12. Both bounds start at (10, 10).
+        var roof = tiles.IdOf("floor_wood");
+        for (var y = 10; y <= 11; y++)
+        {
+            for (var x = 10; x <= 11; x++)
+                world.SetTile(x, y, 1, roof);
+        }
+
+        for (var y = 10; y <= 13; y++)
+            world.SetTile(13, y, 1, roof);
+        for (var x = 10; x <= 12; x++)
+            world.SetTile(x, 13, 1, roof);
+
+        var structure = new StructureMap(tiles);
+        structure.Update(world, 11, 7, 0);
+        var a = structure.BuildingAt(10, 10);
+        var b = structure.BuildingAt(13, 13);
+        Assert.Equal((structure[a].MinX, structure[a].MinY), (structure[b].MinX, structure[b].MinY));
+        var view = new ViewCut();
+        view.Update(structure, 11, 7, 0); // B's column at (13, 11) covers the player, A does not
+        view.Step(1f, 0.2f);
+        Assert.True(view.IsCollapsed(b));
+        Assert.False(view.IsCollapsed(a));
+        Assert.Equal(0f, view.UpperAlpha(b));
+
+        structure.Invalidate();
+        structure.Update(world, 11, 7, 0);
+        view.Update(structure, 11, 7, 0);
+        Assert.Equal(0f, view.UpperAlpha(structure.BuildingAt(13, 13)));
+        Assert.Equal(1f, view.UpperAlpha(structure.BuildingAt(10, 10)));
+    }
+
+    [Fact]
+    public void PeekingIntoARoomFromOutsideCollapsesItsBuilding()
+    {
+        var (world, _, tiles) = Town.Build();
+        var s = ViewScenarios.Get("peek");
+        var structure = new StructureMap();
+        structure.Update(world, s.X, s.Y, s.Level);
+        var vision = new VisionField(tiles);
+        vision.Update(world, s.X + 0.5f, s.Y + 0.5f, s.Level, s.Facing, Facing8.Dx(s.Facing), Facing8.Dy(s.Facing), null);
+        var cut = new Cutaway(tiles);
+        cut.PickRooms(world, structure, s.X, s.Y, s.Level, Facing8.Dx(s.Facing), Facing8.Dy(s.Facing), vision);
+        var house = structure.BuildingAt(16, 30);
+        Assert.Contains(cut.Rooms.ToArray(), r => structure.RoomBuilding(r) == house);
+
+        var view = new ViewCut();
+        view.Update(structure, s.X, s.Y, s.Level, vision);
+        Assert.False(view.IsCollapsed(house), "without the cut rooms the house stands");
+        view.Update(structure, s.X, s.Y, s.Level, vision, cut.Rooms);
+        view.Step(1f, 0.2f);
+        Assert.Equal(0, view.Own);
+        Assert.True(view.IsCollapsed(house), "the room behind the window is cut: the house collapses");
+        Assert.False(view.IsDrawn(16, 30, 1));
+    }
+
+    [Fact]
+    public void LeavingTheBuildingDuringTheStoreyFadeKeepsTheFade()
+    {
+        var (world, _, _) = Town.Build();
+        var structure = new StructureMap();
+        var view = new ViewCut();
+        structure.Update(world, 19, 30, 1);
+        view.Update(structure, 19, 30, 1);
+        view.Step(1f, 0.2f);
+        structure.Update(world, 19, 30, 0);
+        view.Update(structure, 19, 30, 0); // down: the storey left fades out
+        var house = view.Own;
+        view.Step(0.1f, 0.2f);
+        Assert.InRange(view.LevelAlpha(house, 1), 0.4f, 0.6f);
+
+        structure.Update(world, 19, 33, 0);
+        view.Update(structure, 19, 33, 0); // out of the door within the fade (another chunk: the map relabels)
+        Assert.Equal(0, view.Own);
+        house = structure.BuildingAt(19, 30);
+        Assert.InRange(view.LevelAlpha(house, 1), 0.4f, 0.6f);
+        view.Step(0.05f, 0.2f);
+        Assert.InRange(view.LevelAlpha(house, 1), 0.15f, 0.35f);
     }
 
     [Fact]

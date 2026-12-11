@@ -148,14 +148,32 @@ public sealed class CutawayTests
 
         structure.Update(world, 25, 25, 0);
         cut.Update(world, structure, 25, 25, 0, 1, 1);
-        cut.Step(Cutaway.HOLD_SECONDS * 0.9f, 0.2f);
+        cut.Step(VisibilityTuning.CUTAWAY_HOLD * 0.9f, 0.2f);
         Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 11, 14)); // held down a moment after leaving
-        cut.Step(Cutaway.HOLD_SECONDS * 0.1f + 0.1f, 0.2f);
+        cut.Step(VisibilityTuning.CUTAWAY_HOLD * 0.1f + 0.1f, 0.2f);
         Assert.InRange(cut.HeightAt(WallEdge.North, 11, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
         Assert.True(cut.ActiveCount > 0);
         cut.Step(0.11f, 0.2f);
         Assert.Equal(Cutaway.FULL, cut.HeightAt(WallEdge.North, 11, 14));
         Assert.Equal(0, cut.ActiveCount);
+    }
+
+    [Fact]
+    public void ALevelChangeDoesNotCarryCutHeightsToTheNewLevel()
+    {
+        var (world, tiles) = House();
+        // A wall upstairs on the same edge as room A's cut south wall.
+        world.SetWall(11, 14, 1, WallEdge.North, tiles.IdOf("wall_brick"));
+        var (structure, cut) = At(world, tiles, 11, 11, -1, -1);
+        cut.Step(1f, 0.5f);
+        Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 11, 14));
+
+        structure.Update(world, 11, 11, 1);
+        cut.Update(world, structure, 11, 11, 1, -1, -1);
+        Assert.Equal(1, cut.Level);
+        Assert.False(cut.IsCut(WallEdge.North, 11, 14), "nothing is cut upstairs (no room)");
+        cut.Step(0.01f, 0.5f);
+        Assert.Equal(Cutaway.FULL, cut.HeightAt(WallEdge.North, 11, 14));
     }
 
     [Fact]
@@ -166,14 +184,14 @@ public sealed class CutawayTests
         cut.Step(1f, 0.2f);
         cut.Update(world, structure, 16, 11, 0, -1, -1);
         cut.Step(0.1f, 0.2f);
-        // Room B's south wall drops at once, room A's stays down for the hold.
+        // Room B's south wall drops at once, room A's stays down for the hold. (17, 14): (16, 14) is off the corner of A's cell (13, 11).
         Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 11, 14));
-        Assert.InRange(cut.HeightAt(WallEdge.North, 16, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
-        cut.Step(Cutaway.HOLD_SECONDS, 0.2f);
+        Assert.InRange(cut.HeightAt(WallEdge.North, 17, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
+        cut.Step(VisibilityTuning.CUTAWAY_HOLD, 0.2f);
         Assert.InRange(cut.HeightAt(WallEdge.North, 11, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
         cut.Step(1f, 0.2f);
         Assert.Equal(Cutaway.FULL, cut.HeightAt(WallEdge.North, 11, 14));
-        Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 16, 14));
+        Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 17, 14));
     }
 
     [Fact]
@@ -198,8 +216,8 @@ public sealed class CutawayTests
         // Room B: south wall 14..17 (4), east wall 10..13 (4), the post, and the partition is behind B (not cut).
         Assert.Equal(9, cutSprites.Length);
         Assert.All(cutSprites, i => Assert.Equal((uint)Cutaway.STUB, i.Cut & 0xFF));
-        Assert.Single(cutSprites, i => (i.Cut >> 8 & 3) == SpriteInstance.AXIS_POST);
-        Assert.Equal(4, cutSprites.Count(i => (i.Cut >> 8 & 3) == SpriteInstance.AXIS_WEST));
+        Assert.Single(cutSprites, i => SpriteInstance.CutSlot(i.Cut) == WallSlot.Post);
+        Assert.Equal(4, cutSprites.Count(i => SpriteInstance.CutSlot(i.Cut) == WallSlot.West));
 
         var plain = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, 7, out _);
         Assert.Equal(count, plain);
@@ -207,10 +225,10 @@ public sealed class CutawayTests
     }
 
     [Theory]
-    [InlineData("wall_brick_n.png", SpriteInstance.AXIS_NORTH, 29, 59)]
-    [InlineData("wall_brick_w.png", SpriteInstance.AXIS_WEST, 5, 35)]
-    [InlineData("wall_post.png", SpriteInstance.AXIS_POST, 29, 35)]
-    public void TheCutBaseMatchesTheWallSprite(string file, uint axis, int fromX, int toX)
+    [InlineData("wall_brick_n.png", WallSlot.North, 29, 59)]
+    [InlineData("wall_brick_w.png", WallSlot.West, 5, 35)]
+    [InlineData("wall_post.png", WallSlot.Post, 29, 35)]
+    public void TheCutBaseMatchesTheWallSprite(string file, WallSlot slot, int fromX, int toX)
     {
         var image = PngReader.Decode(File.ReadAllBytes(Path.Combine(RepoRoot.Path, "assets", "test", file)));
         for (var x = fromX; x < toX; x++)
@@ -223,7 +241,7 @@ public sealed class CutawayTests
             }
 
             Assert.True(bottom > 0, $"{file}: column {x} is empty");
-            var expected = SpriteInstance.CutBase(axis, 32f, 96f, x + 0.5f);
+            var expected = SpriteInstance.CutBase(slot, 32f, 96f, x + 0.5f);
             Assert.True(MathF.Abs(expected - bottom) <= 1f, $"{file}: column {x} base {bottom}, rule {expected:F2}");
         }
     }

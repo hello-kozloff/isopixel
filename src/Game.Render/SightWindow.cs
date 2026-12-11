@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Game.World;
 
 namespace Game.Render;
@@ -10,27 +11,42 @@ namespace Game.Render;
 /// only when the vision field recomputes: the window's origin snaps to 16 cells, so usually only the vision field's square changes
 /// (cells that were visible become seen, cells in sight become visible); a moved origin or level rebuilds it from the seen memory.
 /// The shader does not read the states but a shade per cell (<see cref="ShadeAt"/>: 0 never seen, 128 seen, 255 in sight) that
-/// <see cref="Animate"/> moves toward the state over <see cref="FADE_SECONDS"/>, so cells at the cone edge, behind a door frame or across
+/// <see cref="Animate"/> moves toward the state over <see cref="FadeSeconds"/>, so cells at the cone edge, behind a door frame or across
 /// a level change fade instead of switching in one frame. No allocation after construction.
 /// </summary>
 public sealed class SightWindow
 {
-    public const int SIDE = 128;
+    /// <summary>
+    /// Cells per side. At zoom 1 on a Retina screen (3200x1800 art px) the screen corners are 53 cells from the player, and roofs of
+    /// higher storeys sit three cells further per level; with the origin snapped to 16 cells the margin around the player is 80..96
+    /// cells (M7.7: 128 left only 48..64, so remembered ground at the corners went black in a hard square).
+    /// </summary>
+    public const int SIDE = 192;
     public const byte UNSEEN = 0;
     public const byte SEEN = 1;
     public const byte VISIBLE = 2;
 
-    /// <summary>Seconds a cell's shade takes from never seen to in sight (half that from seen to in sight).</summary>
-    public const float FADE_SECONDS = 0.25f;
+    /// <summary>Seconds a cell's shade takes from never seen to in sight (half that from seen to in sight; live tuning).</summary>
+    public float FadeSeconds { get; set; } = VisibilityTuning.SIGHT_FADE;
 
     private const int SNAP = 16;
 
-    private readonly uint[] _packed = new uint[SIDE * SIDE / 4];
-    private readonly byte[] _shade = new byte[SIDE * SIDE];
-    private readonly byte[] _scratch = new byte[SIDE * SIDE];
-    private readonly uint[] _shadePacked = new uint[SIDE * SIDE / 2];
-    private readonly byte[] _upper = new byte[SIDE * SIDE];
+    private const int AREA = SIDE * SIDE;
+
+    // One state byte per cell (UNSEEN, SEEN, VISIBLE), row-major from the origin.
+    private readonly byte[] _state = new byte[AREA];
+
+    // What the GPU reads, as is (bytes in the order unpacking four to a little-endian uint gives): the cells' shades, then the second
+    // half for other buildings (see ShadePacked). Nothing is repacked per frame.
+    private readonly byte[] _shade = new byte[2 * AREA];
+    private readonly byte[] _scratch = new byte[AREA];
     private bool _animating;
+
+    // Grid cells (inclusive) that may still have to move toward their state: grown by Set, shrunk by Animate.
+    private int _dirtyMinX = SIDE;
+    private int _dirtyMinY = SIDE;
+    private int _dirtyMaxX = -1;
+    private int _dirtyMaxY = -1;
     private StructureMap? _structure;
     private int _own;
     private long _relabels = -1;
@@ -58,7 +74,8 @@ public sealed class SightWindow
     /// <summary>Bumped on every rebuild, so per-frame GPU copies can skip unchanged data.</summary>
     public int Version { get; private set; }
 
-    public ReadOnlySpan<uint> Packed => _packed;
+    /// <summary>The states, four cells to a uint (little-endian: the first cell in the low byte).</summary>
+    public ReadOnlySpan<uint> Packed => MemoryMarshal.Cast<byte, uint>(_state);
 
     /// <summary>
     /// The shade of every cell (row-major from the origin, four per uint) for the GPU, see the class summary; then, in a second
@@ -66,7 +83,7 @@ public sealed class SightWindow
     /// brightest shade of the cells around it (its roof is lit when a facade is), a cell on its south or east side the brightest shade
     /// along that side (the walls standing there are shaded as one facade).
     /// </summary>
-    public ReadOnlySpan<uint> ShadePacked => _shadePacked;
+    public ReadOnlySpan<uint> ShadePacked => MemoryMarshal.Cast<byte, uint>(_shade);
 
     /// <summary>Shade of a cell, 0..255 (see the class summary); 0 outside the window.</summary>
     public byte ShadeAt(int x, int y)
@@ -85,46 +102,53 @@ public sealed class SightWindow
     {
         if (!_animating || !Enabled)
             return;
-        var step = Math.Max(1, (int)(255f * deltaSeconds / FADE_SECONDS));
-        var moving = false;
-        for (var index = 0; index < SIDE * SIDE; index++)
+        var step = FadeSeconds <= 0f ? 255 : Math.Max(1, (int)(255f * deltaSeconds / FadeSeconds));
+        // Only the cells whose state changed since they last settled can move (usually the vision field's square, not the window).
+        int minX = SIDE, minY = SIDE, maxX = -1, maxY = -1;
+        for (var gy = _dirtyMinY; gy <= _dirtyMaxY; gy++)
         {
-            var target = Target(index);
-            var shade = _shade[index];
-            if (shade == target)
-                continue;
-            _shade[index] = shade < target ? (byte)Math.Min(target, shade + step) : (byte)Math.Max(target, shade - step);
-            moving |= _shade[index] != target;
+            var row = gy * SIDE;
+            for (var gx = _dirtyMinX; gx <= _dirtyMaxX; gx++)
+            {
+                var index = row + gx;
+                var target = Target(index);
+                var shade = _shade[index];
+                if (shade == target)
+                    continue;
+                shade = shade < target ? (byte)Math.Min(target, shade + step) : (byte)Math.Max(target, shade - step);
+                _shade[index] = shade;
+                if (shade == target)
+                    continue;
+                minX = Math.Min(minX, gx);
+                maxX = Math.Max(maxX, gx);
+                minY = Math.Min(minY, gy);
+                maxY = Math.Max(maxY, gy);
+            }
         }
 
+        (_dirtyMinX, _dirtyMinY, _dirtyMaxX, _dirtyMaxY) = (minX, minY, maxX, maxY);
         Pack();
-        _animating = moving;
+        _animating = maxX >= 0;
         Version++;
     }
 
-    private byte Target(int index) => ((_packed[index >> 2] >> ((index & 3) * 8)) & 255u) switch
-    {
-        VISIBLE => 255,
-        SEEN => 128,
-        _ => 0,
-    };
+    /// <summary>Marks every cell as possibly moving (a rebuild or a shifted window).</summary>
+    private void DirtyAll() => (_dirtyMinX, _dirtyMinY, _dirtyMaxX, _dirtyMaxY) = (0, 0, SIDE - 1, SIDE - 1);
+
+    private static ReadOnlySpan<byte> Shades => [0, 128, 255];
+
+    private byte Target(int index) => Shades[_state[index]];
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Pack()
     {
-        const int half = SIDE * SIDE / 4;
-        for (var i = 0; i < half; i++)
-            _shadePacked[i] = _shade[i * 4] | (uint)_shade[i * 4 + 1] << 8 | (uint)_shade[i * 4 + 2] << 16 | (uint)_shade[i * 4 + 3] << 24;
+        _shade.AsSpan(0, AREA).CopyTo(_shade.AsSpan(AREA));
         if (_structure is not { BuildingCount: > 0 } structure)
-        {
-            _shadePacked.AsSpan(0, half).CopyTo(_shadePacked.AsSpan(half));
             return;
-        }
 
         // Other buildings (not the player's own): every cell takes the brightest shade on the ring of cells around the building (roofs,
         // inside walls), and each cell on the ring south and east of it the brightest shade along that side, so a facade (the walls the
         // camera sees, standing on those cells) is shaded as a whole instead of in stripes cell by cell.
-        _shade.CopyTo(_upper, 0);
         for (var b = 1; b <= structure.BuildingCount; b++)
         {
             if (b == _own)
@@ -136,16 +160,20 @@ public sealed class SightWindow
                 ring = Math.Max(ring, Math.Max(ShadeAt(x, building.MinY - 1), ShadeAt(x, building.MaxY + 1)));
             for (var y = building.MinY; y <= building.MaxY; y++)
                 ring = Math.Max(ring, Math.Max(ShadeAt(building.MinX - 1, y), ShadeAt(building.MaxX + 1, y)));
+            // The facade cells: per column the cell south of the building's southernmost cell, per row the cell east of its easternmost
+            // one (an L-shaped building has facade cells in its notch too, not only on its bounds' south row and east column).
             for (var x = building.MinX; x <= building.MaxX; x++)
             {
-                if (structure.BuildingAt(x, building.MaxY) == b)
-                    south = Math.Max(south, ShadeAt(x, building.MaxY + 1));
+                var y = SouthEdge(structure, b, x, building.MinY, building.MaxY);
+                if (y >= 0)
+                    south = Math.Max(south, ShadeAt(x, y + 1));
             }
 
             for (var y = building.MinY; y <= building.MaxY; y++)
             {
-                if (structure.BuildingAt(building.MaxX, y) == b)
-                    east = Math.Max(east, ShadeAt(building.MaxX + 1, y));
+                var x = EastEdge(structure, b, y, building.MinX, building.MaxX);
+                if (x >= 0)
+                    east = Math.Max(east, ShadeAt(x + 1, y));
             }
 
             for (var y = building.MinY; y <= building.MaxY; y++)
@@ -159,19 +187,43 @@ public sealed class SightWindow
 
             for (var x = building.MinX; x <= building.MaxX; x++)
             {
-                if (structure.BuildingAt(x, building.MaxY) == b && structure.BuildingAt(x, building.MaxY + 1) == 0)
-                    Raise(x, building.MaxY + 1, south);
+                var y = SouthEdge(structure, b, x, building.MinY, building.MaxY);
+                if (y >= 0 && structure.BuildingAt(x, y + 1) == 0)
+                    Raise(x, y + 1, south);
             }
 
             for (var y = building.MinY; y <= building.MaxY; y++)
             {
-                if (structure.BuildingAt(building.MaxX, y) == b && structure.BuildingAt(building.MaxX + 1, y) == 0)
-                    Raise(building.MaxX + 1, y, east);
+                var x = EastEdge(structure, b, y, building.MinX, building.MaxX);
+                if (x >= 0 && structure.BuildingAt(x + 1, y) == 0)
+                    Raise(x + 1, y, east);
             }
         }
 
-        for (var i = 0; i < half; i++)
-            _shadePacked[half + i] = _upper[i * 4] | (uint)_upper[i * 4 + 1] << 8 | (uint)_upper[i * 4 + 2] << 16 | (uint)_upper[i * 4 + 3] << 24;
+    }
+
+    /// <summary>The southernmost cell of building <paramref name="b"/> in column <paramref name="x"/>, or -1.</summary>
+    private static int SouthEdge(StructureMap structure, int b, int x, int minY, int maxY)
+    {
+        for (var y = maxY; y >= minY; y--)
+        {
+            if (structure.BuildingAt(x, y) == b)
+                return y;
+        }
+
+        return -1;
+    }
+
+    /// <summary>The easternmost cell of building <paramref name="b"/> in row <paramref name="y"/>, or -1.</summary>
+    private static int EastEdge(StructureMap structure, int b, int y, int minX, int maxX)
+    {
+        for (var x = maxX; x >= minX; x--)
+        {
+            if (structure.BuildingAt(x, y) == b)
+                return x;
+        }
+
+        return -1;
     }
 
     private void Raise(int x, int y, byte shade)
@@ -179,7 +231,7 @@ public sealed class SightWindow
         var gx = x - OriginX;
         var gy = y - OriginY;
         if ((uint)gx < SIDE && (uint)gy < SIDE)
-            _upper[gy * SIDE + gx] = Math.Max(_upper[gy * SIDE + gx], shade);
+            _shade[AREA + gy * SIDE + gx] = Math.Max(_shade[AREA + gy * SIDE + gx], shade);
     }
 
     public void Disable()
@@ -235,7 +287,8 @@ public sealed class SightWindow
         Level = vision.Level;
         if (!settled && (OriginX != oldX || OriginY != oldY))
             ShiftShade(OriginX - oldX, OriginY - oldY);
-        Array.Clear(_packed);
+        Array.Clear(_state);
+        DirtyAll();
         for (var gy = 0; gy < SIDE; gy++)
         {
             var y = OriginY + gy;
@@ -256,6 +309,7 @@ public sealed class SightWindow
                 _shade[index] = Target(index);
             Pack();
             _animating = false;
+            (_dirtyMinX, _dirtyMinY, _dirtyMaxX, _dirtyMaxY) = (SIDE, SIDE, -1, -1);
         }
         else
         {
@@ -263,7 +317,7 @@ public sealed class SightWindow
         }
     }
 
-    /// <summary>Moves the shades with the window; cells new to it (64 cells from the player, far off screen) start at never seen.</summary>
+    /// <summary>Moves the shades with the window; cells new to it (80 cells or more from the player, off screen) start at never seen.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ShiftShade(int dx, int dy)
     {
@@ -314,8 +368,13 @@ public sealed class SightWindow
         if ((uint)gx >= SIDE || (uint)gy >= SIDE)
             return;
         var index = gy * SIDE + gx;
-        var shift = (index & 3) * 8;
-        _packed[index >> 2] = (_packed[index >> 2] & ~(255u << shift)) | (uint)state << shift;
+        if (_state[index] == state)
+            return;
+        _state[index] = state;
+        _dirtyMinX = Math.Min(_dirtyMinX, gx);
+        _dirtyMaxX = Math.Max(_dirtyMaxX, gx);
+        _dirtyMinY = Math.Min(_dirtyMinY, gy);
+        _dirtyMaxY = Math.Max(_dirtyMaxY, gy);
     }
 
     /// <summary>State of a cell (what the shader reads); <see cref="UNSEEN"/> outside the window.</summary>
@@ -325,7 +384,6 @@ public sealed class SightWindow
         var gy = y - OriginY;
         if ((uint)gx >= SIDE || (uint)gy >= SIDE)
             return UNSEEN;
-        var index = gy * SIDE + gx;
-        return (byte)(_packed[index >> 2] >> ((index & 3) * 8));
+        return _state[gy * SIDE + gx];
     }
 }

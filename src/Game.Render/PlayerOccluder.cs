@@ -1,4 +1,5 @@
 using Game.Core.Iso;
+using Game.World;
 
 namespace Game.Render;
 
@@ -52,10 +53,19 @@ public readonly record struct PlayerOccluder(float X, float Y, float Depth, int 
     public const float BODY_HEIGHT = 74f;
 
     /// <summary>Art pixels of wall height above its base line (one storey).</summary>
-    private const float WALL_HEIGHT = 96f;
+    private const float WALL_HEIGHT = IsoProjection.LEVEL_HEIGHT;
+
+    /// <summary>Sprites taller than this (walls, blocks, stairs, trees) can cover a person; flat tiles and items cannot.</summary>
+    public const float TALL_SPRITE_PX = 48f;
+
+    /// <summary>Share of the hole radius that is fully clear; the rest blends back to opaque.</summary>
+    public const float HOLE_SOFT_START = 0.75f;
+
+    /// <summary>Depth keys ahead of the player at which anything (on a higher level) counts as able to cover them: half a level.</summary>
+    public const float HALF_LEVEL_DEPTH = IsoProjection.DEPTH_PER_LEVEL / 2f;
 
     /// <summary>
-    /// Whether a sprite's drawn shape can overlap the player's body box on screen: a wall (cell edge 1 north, 2 west) is the
+    /// Whether a sprite's drawn shape can overlap the player's body box on screen: a wall (a north or west <see cref="WallSlot"/>) is the
     /// parallelogram of its slab, one storey high above the edge line; anything else its whole quad. Only sprites that pass open the
     /// hole, so a side wall next to the player stays solid (before, every tall sprite within the radius turned see-through).
     /// sprite.vert repeats this.
@@ -66,16 +76,16 @@ public readonly record struct PlayerOccluder(float X, float Y, float Depth, int 
         var left = X - BODY_HALF_WIDTH;
         var right = X + BODY_HALF_WIDTH;
         var top = feet - BODY_HEIGHT;
-        var edge = s.Cell >> 31 != 0 ? (s.Cell >> 28) & 3 : 0;
-        if (edge != 0)
+        var slot = SpriteInstance.CellSlot(s.Cell);
+        if (slot != WallSlot.None)
         {
-            // A corner post (edge 3) stands on a north edge and is tested like a north wall.
-            var north = edge != 2;
+            // A corner post stands on a north edge and is tested like a north wall.
+            var north = slot != WallSlot.West;
             var ax = s.X + s.Width / 2f;
-            var ay = s.Y + s.Height - 32f;
+            var ay = s.Y + s.Height - IsoProjection.TILE_HEIGHT;
             var dir = north ? 1f : -1f;
-            var lo = MathF.Max(north ? ax : ax - 32f, left);
-            var hi = MathF.Min(north ? ax + 32f : ax, right);
+            var lo = MathF.Max(north ? ax : ax - IsoProjection.TILE_HEIGHT, left);
+            var hi = MathF.Min(north ? ax + IsoProjection.TILE_HEIGHT : ax, right);
             if (lo > hi)
                 return false;
             var b1 = ay + dir * (lo - ax) * 0.5f;

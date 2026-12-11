@@ -9,6 +9,26 @@ public enum WallEdge : byte
     West,
 }
 
+/// <summary>
+/// What a sprite or a mesh entry stands on, in one encoding for the whole visibility pipeline (mesh metadata, SpriteInstance.Cell and
+/// SpriteInstance.Cut, the sprite shader): a cell, a wall on its north or west edge, or a corner post (a point, stored on a north edge).
+/// Fits in two bits.
+/// </summary>
+public enum WallSlot : byte
+{
+    None = 0,
+    North = 1,
+    West = 2,
+    Post = 3,
+}
+
+public static class WallSlots
+{
+    /// <summary>The edge a wall slot is stored on (posts stand on north edges); <see cref="WallSlot.None"/> maps to north too.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static WallEdge Edge(this WallSlot slot) => slot == WallSlot.West ? WallEdge.West : WallEdge.North;
+}
+
 /// <summary>Chunk grid position (not tile position): chunk (cx, cy) covers tiles cx*32 .. cx*32+31.</summary>
 public readonly record struct ChunkCoord(int X, int Y)
 {

@@ -166,6 +166,33 @@ public sealed class VisionFieldTests
     }
 
     [Fact]
+    public void AChunkThatLoadsAfterTheBlockersWereFilledIsNoticed()
+    {
+        var tiles = TileRegistry.Parse(TILES);
+        var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
+        // The 3x3 chunks around chunk (0, 0), except the east neighbour (1, 0): it streams in later.
+        for (var y = -1; y <= 1; y++)
+        {
+            for (var x = -1; x <= 1; x++)
+            {
+                if ((x, y) != (1, 0))
+                    world.GetOrCreate(new ChunkCoord(x, y), out _);
+            }
+        }
+
+        var vision = new VisionField(tiles);
+        Assert.True(vision.Update(world, 16.5f, 16.5f, 0, 0, 1, 0, null));
+        Assert.True(vision.CouldSee(34, 16), "no chunk, nothing blocks");
+
+        world.GetOrCreate(new ChunkCoord(1, 0), out _);
+        for (var y = 0; y < Chunk.SIZE; y++)
+            world.SetWall(33, y, 0, WallEdge.West, tiles.IdOf("wall_brick"));
+        Assert.True(vision.Update(world, 16.5f, 16.5f, 0, 0, 1, 0, null), "the new chunk changes the blockers");
+        Assert.True(vision.CouldSee(32, 16));
+        Assert.False(vision.CouldSee(34, 16), "the wall of the new chunk blocks");
+    }
+
+    [Fact]
     public void ItDoesNotAllocate()
     {
         var (world, tiles) = House();
