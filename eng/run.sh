@@ -10,5 +10,5 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   export DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:/usr/local/lib:/usr/lib"
 fi
 
-"$DOTNET" build src/Game.Client/Game.Client.csproj -c "$CONFIG" --nologo -v quiet
-exec "src/Game.Client/bin/$CONFIG/net10.0/Isopixel" "$@"
+"$DOTNET" build samples/Sample.Character/Sample.Character/Sample.Character.csproj -c "$CONFIG" --nologo -v quiet
+exec "samples/Sample.Character/Sample.Character/bin/$CONFIG/net10.0/Sample.Character" "$@"

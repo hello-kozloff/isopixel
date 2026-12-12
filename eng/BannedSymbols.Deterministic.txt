@@ -1,4 +1,4 @@
-T:System.Random;Not stable across runtimes: use the seeded RNG from Game.Core
+T:System.Random;Not stable across runtimes: use the seeded RNG from Isopixel.Core
 P:System.DateTime.Now;Wall clock is nondeterministic: use the simulation tick
 P:System.DateTime.UtcNow;Wall clock is nondeterministic: use the simulation tick
 P:System.DateTime.Today;Wall clock is nondeterministic: use the simulation tick

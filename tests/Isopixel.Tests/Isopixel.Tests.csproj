@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Headless unit, property and architecture tests. No GPU. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Allocation tests measure GetAllocatedBytesForCurrentThread: a tier-up during the measured loop allocates on the test thread. -->
+    <TieredCompilation>false</TieredCompilation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Isopixel.Core/Isopixel.Core.csproj" />
+    <ProjectReference Include="../../src/Isopixel.World/Isopixel.World.csproj" />
+    <ProjectReference Include="../../src/Isopixel.Sim/Isopixel.Sim.csproj" />
+    <ProjectReference Include="../../src/Isopixel.Persistence/Isopixel.Persistence.csproj" />
+    <ProjectReference Include="../../src/Isopixel.Render/Isopixel.Render.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

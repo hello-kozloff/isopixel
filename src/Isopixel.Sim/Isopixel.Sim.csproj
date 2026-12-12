@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Entities, systems, pathfinding, AI, fixed-step tick loop. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsopixelDeterministic>true</IsopixelDeterministic>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Isopixel.Core/Isopixel.Core.csproj" />
+    <ProjectReference Include="../Isopixel.World/Isopixel.World.csproj" />
+  </ItemGroup>
+</Project>

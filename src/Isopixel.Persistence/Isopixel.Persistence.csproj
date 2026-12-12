@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Chunk serialization, save format versioning, migrations. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Isopixel.Core/Isopixel.Core.csproj" />
+    <ProjectReference Include="../Isopixel.World/Isopixel.World.csproj" />
+    <ProjectReference Include="../Isopixel.Sim/Isopixel.Sim.csproj" />
+  </ItemGroup>
+</Project>

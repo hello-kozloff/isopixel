@@ -6,12 +6,12 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(IsTestProject)' != 'true'">
-    <InternalsVisibleTo Include="Game.Tests" />
+    <InternalsVisibleTo Include="Isopixel.Tests" />
   </ItemGroup>
 
   <!-- Deterministic assemblies (World, Sim): compile-time ban on wall clock, unseeded randomness,
-       unordered parallelism and LINQ. Opt in with <GameDeterministic>true</GameDeterministic>. -->
-  <ItemGroup Condition="'$(GameDeterministic)' == 'true'">
+       unordered parallelism and LINQ. Opt in with <IsopixelDeterministic>true</IsopixelDeterministic>. -->
+  <ItemGroup Condition="'$(IsopixelDeterministic)' == 'true'">
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="$(RepoRoot)eng/BannedSymbols.Deterministic.txt" />
   </ItemGroup>

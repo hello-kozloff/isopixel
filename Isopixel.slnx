@@ -1,13 +1,15 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Game.Client/Game.Client.csproj" />
-    <Project Path="src/Game.Core/Game.Core.csproj" />
-    <Project Path="src/Game.Persistence/Game.Persistence.csproj" />
-    <Project Path="src/Game.Render/Game.Render.csproj" />
-    <Project Path="src/Game.Sim/Game.Sim.csproj" />
-    <Project Path="src/Game.World/Game.World.csproj" />
+    <Project Path="src/Isopixel.Core/Isopixel.Core.csproj" />
+    <Project Path="src/Isopixel.Persistence/Isopixel.Persistence.csproj" />
+    <Project Path="src/Isopixel.Render/Isopixel.Render.csproj" />
+    <Project Path="src/Isopixel.Sim/Isopixel.Sim.csproj" />
+    <Project Path="src/Isopixel.World/Isopixel.World.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Sample.Character/Sample.Character/Sample.Character.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Game.Tests/Game.Tests.csproj" />
+    <Project Path="tests/Isopixel.Tests/Isopixel.Tests.csproj" />
   </Folder>
 </Solution>

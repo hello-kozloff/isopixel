@@ -63,28 +63,28 @@ right click edits tiles. Smoke runs skip the BRUTAL logo splash.
 `eng/run.sh` sets `DYLD_FALLBACK_LIBRARY_PATH` on macOS: Homebrew's validation layer manifest names its dylib
 without a path, so dyld must search `/opt/homebrew/lib`. Without it the client still runs, with validation off.
 
-`glslangValidator` (Homebrew `glslang`, apt `glslang-tools`) compiles `src/Game.Render/Shaders/*` to SPIR-V during the build.
+`glslangValidator` (Homebrew `glslang`, apt `glslang-tools`) compiles `src/Isopixel.Render/Shaders/*` to SPIR-V during the build.
 Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/gen-test-model.py` (stdlib only).
 
 ## Layout (today)
 
 | Path | What |
 | --- | --- |
-| `src/Game.Core` | Iso projection and cameras, frame pacing, PNG and glb readers, atlas packing, hashing. No rendering, no I/O policy. |
-| `src/Game.World` | Chunked multi-level world, tile registry, lighting, and the character visibility and building interior rules. |
-| `src/Game.Sim` | Entity store, fixed-tick simulation (movement, collision, stairs, animation), items and inventory. |
-| `src/Game.Persistence` | Placeholder (no code yet). |
-| `src/Game.Render` | Vulkan renderer. Reads world and entity state, never mutates it. |
-| `src/Game.Client` | The sample executable: window, input, ImGui tools, and the demo's composition root. |
-| `tests/Game.Tests` | Headless tests (no GPU), 245 at the start of E0. |
+| `src/Isopixel.Core` | Iso projection and cameras, frame pacing, PNG and glb readers, atlas packing, hashing. No rendering, no I/O policy. |
+| `src/Isopixel.World` | Chunked multi-level world, tile registry, lighting, and the character visibility and building interior rules. |
+| `src/Isopixel.Sim` | Entity store, fixed-tick simulation (movement, collision, stairs, animation), items and inventory. |
+| `src/Isopixel.Persistence` | Placeholder (no code yet). |
+| `src/Isopixel.Render` | Vulkan renderer. Reads world and entity state, never mutates it. |
+| `samples/Sample.Character/Sample.Character` | The sample executable: window, input, ImGui tools, and the demo's composition root. |
+| `tests/Isopixel.Tests` | Headless tests (no GPU), 245 at the start of E0. |
 | `assets/` | Sample content: `defs/` (tiles, items, animations JSON), `test/` (placeholder PNGs), `models/` (glb), `brand/`. |
 | `eng/` | Build, run, capture and asset generation scripts. |
 
-Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; Client uses all.
-`tests/Game.Tests/ArchitectureTests.cs` enforces it. Core, World and Sim ban wall-clock time, `System.Random`,
+Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; the sample uses all.
+`tests/Isopixel.Tests/ArchitectureTests.cs` enforces it. Core, World and Sim ban wall-clock time, `System.Random`,
 `Parallel` and LINQ at compile time (`eng/BannedSymbols.Deterministic.txt`).
 
-Planned (E0): rename to `Isopixel.*` and split into engine assemblies, optional modules and `samples/`. See
+In progress (E0): the `Isopixel.*` rename and `samples/` are done; next, the split into engine assemblies and optional modules. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Conventions

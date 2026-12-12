@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Captures every view scenario (Game.World.ViewScenarios) as PNG and prints the occlusion metrics of each.
+# Captures every view scenario (Isopixel.World.ViewScenarios) as PNG and prints the occlusion metrics of each.
 # Usage: eng/capture-scenarios.sh OUTDIR [extra game args]   (Release build; frame 120 unless --capture-frame is given)
 set -euo pipefail
 cd "$(dirname "$0")/.."

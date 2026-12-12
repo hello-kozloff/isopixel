@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      # Shaders are compiled to SPIR-V at build time (src/Game.Render/Game.Render.csproj).
+      # Shaders are compiled to SPIR-V at build time (src/Isopixel.Render/Isopixel.Render.csproj).
       - name: glslang (linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y glslang-tools

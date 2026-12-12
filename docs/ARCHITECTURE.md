@@ -8,15 +8,15 @@ where the engine still assumes one player, and sets the target layout that miles
 
 | Assembly | Role | References |
 | --- | --- | --- |
-| `Game.Core` | Iso projection, cameras, frame pacing, PNG and glb readers, atlas packing, hashing, rolling statistics | BRUTAL Core/Numerics |
-| `Game.World` | Chunks and the world map, tile registry, lighting, structure (buildings, rooms), visibility rules, terrain generator | Core |
-| `Game.Sim` | Entity store, fixed-tick simulation, animation sets, items and inventory, waypoint walker | Core, World |
-| `Game.Persistence` | Empty placeholder | Core, World, Sim |
-| `Game.Render` | Vulkan context, swapchain, frame loop, sprite and model renderers, chunk mesh cache, visibility driver | Core, World, Sim, BRUTAL Vulkan/ImGui |
-| `Game.Client` | The executable: GLFW window, input, ImGui tools, streaming, the sample's composition root | all |
-| `Game.Tests` | 245 headless tests (no GPU) | all but Client |
+| `Isopixel.Core` | Iso projection, cameras, frame pacing, PNG and glb readers, atlas packing, hashing, rolling statistics | BRUTAL Core/Numerics |
+| `Isopixel.World` | Chunks and the world map, tile registry, lighting, structure (buildings, rooms), visibility rules, terrain generator | Core |
+| `Isopixel.Sim` | Entity store, fixed-tick simulation, animation sets, items and inventory, waypoint walker | Core, World |
+| `Isopixel.Persistence` | Empty placeholder | Core, World, Sim |
+| `Isopixel.Render` | Vulkan context, swapchain, frame loop, sprite and model renderers, chunk mesh cache, visibility driver | Core, World, Sim, BRUTAL Vulkan/ImGui |
+| `Sample.Character` | The executable: GLFW window, input, ImGui tools, streaming, the sample's composition root | all |
+| `Isopixel.Tests` | 245 headless tests (no GPU) | all but the sample |
 
-Rules enforced by `tests/Game.Tests/ArchitectureTests.cs`:
+Rules enforced by `tests/Isopixel.Tests/ArchitectureTests.cs`:
 
 - references only point down the table;
 - headless assemblies (Core, World, Sim, Persistence) reference no Vulkan, GLFW or ImGui;
@@ -25,7 +25,7 @@ Rules enforced by `tests/Game.Tests/ArchitectureTests.cs`:
 
 ## Frame and tick
 
-One thread runs the frame loop in `Game.Client/ClientApp.cs`:
+One thread runs the frame loop in `Sample.Character/ClientApp.cs`:
 
 1. Poll input. `FramePacer` snaps the measured frame period to whole refresh intervals so jitter does not reach the sim.
 2. `SimulationDriver` accumulates time and runs `EntitySimulation` at a fixed 60 Hz (`EntitySimulation.TICK_RATE`) on
@@ -74,16 +74,16 @@ and hard-coded names, and E2 removes the single viewer.
 
 | Where | Assumption | Fixed in |
 | --- | --- | --- |
-| `src/Game.Sim/EntityStore.cs` (`EntityKind`) | closed `{Player, Wanderer, Item}` enum, fixed per-entity columns | E1 |
-| `src/Game.Sim/EntitySimulation.cs` | speeds chosen by kind, clip names `person_idle/walk/jog`, wanderer AI and item rules inside `Tick` | E0 (AI to sample), E1 (definitions) |
-| `src/Game.Render/VisibilitySystem.cs` | `Update(..., EntityId player, ...)`: one viewer | E2 |
-| `src/Game.Render/SpriteRenderer.cs` | `SceneView.Occluder` is a `PlayerOccluder` | E2 |
-| `src/Game.Render/Shaders/sprite.glsl`, `sprite.vert`, `sprite.frag`, `constants.glsl` | push constants hold one see-through hole and one sight window; player body sizes | E2 |
-| `src/Game.World/VisionField.cs`, `ViewCut.cs`, `Cutaway.cs`, `StructureMap.cs`, `SeenMemory.cs` | one viewer or point of interest, one memory, no factions | E2 |
+| `src/Isopixel.Sim/EntityStore.cs` (`EntityKind`) | closed `{Player, Wanderer, Item}` enum, fixed per-entity columns | E1 |
+| `src/Isopixel.Sim/EntitySimulation.cs` | speeds chosen by kind, clip names `person_idle/walk/jog`, wanderer AI and item rules inside `Tick` | E0 (AI to sample), E1 (definitions) |
+| `src/Isopixel.Render/VisibilitySystem.cs` | `Update(..., EntityId player, ...)`: one viewer | E2 |
+| `src/Isopixel.Render/SpriteRenderer.cs` | `SceneView.Occluder` is a `PlayerOccluder` | E2 |
+| `src/Isopixel.Render/Shaders/sprite.glsl`, `sprite.vert`, `sprite.frag`, `constants.glsl` | push constants hold one see-through hole and one sight window; player body sizes | E2 |
+| `src/Isopixel.World/VisionField.cs`, `ViewCut.cs`, `Cutaway.cs`, `StructureMap.cs`, `SeenMemory.cs` | one viewer or point of interest, one memory, no factions | E2 |
 | `EntitySpriteBuilder`, `ModelInstanceBuilder`, `EntityPose`, `ItemSpriteBuilder` | check `EntityKind.Item` | E1 |
-| `src/Game.Render/ChunkMeshCache.cs` | a door is inferred from tile flags | E1 (tile tags) |
-| `src/Game.World/TerrainGenerator.cs` | demo tile names | E0 (moves to the sample) |
-| `src/Game.Client/ClientApp.cs` | 571-line composition root: asset paths, one model, atlas = every PNG in `assets/test`, one player | E0 (app host) |
+| `src/Isopixel.Render/ChunkMeshCache.cs` | a door is inferred from tile flags | E1 (tile tags) |
+| `src/Isopixel.World/TerrainGenerator.cs` | demo tile names | E0 (moves to the sample) |
+| `samples/Sample.Character/Sample.Character/ClientApp.cs` | 571-line composition root: asset paths, one model, atlas = every PNG in `assets/test`, one player | E0 (app host) |
 | `PlayerInput`, `CameraController`, `InventoryControls`, `WorldEditor`, `DayClock` | GLFW keys hard-coded | E1 (input actions) |
 
 ## Target layout

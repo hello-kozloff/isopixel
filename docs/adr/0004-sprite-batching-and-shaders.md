@@ -17,7 +17,7 @@ no per-page draw calls, shaders compiled reproducibly on macOS first, Windows la
 - Depth is reverse-Z style `D32_SFLOAT` (larger is nearer, compare GREATER_OR_EQUAL, clear 0). The key is
   `IsoProjection.DepthKey` (level, then x + y, then layer) scaled by `1 / DEPTH_RANGE`; it covers 8 levels and
   stays above float32 depth epsilon. Pixel art is alpha-tested with `discard` and writes depth.
-- Shaders are GLSL, compiled to SPIR-V by `glslangValidator` during the Game.Render build (target env vulkan1.2: the
+- Shaders are GLSL, compiled to SPIR-V by `glslangValidator` during the Isopixel.Render build (target env vulkan1.2: the
   1.3 target emits `OpDemoteToHelperInvocation` for `discard`, which needs a device feature) and embedded as
   resources.
 - The camera snaps its origin to whole device pixels and zoom is an integer count of device pixels per art pixel.
