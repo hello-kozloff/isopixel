@@ -195,12 +195,15 @@ def floor_tile(name, texture, offset=(0, 0), k=1.0, rotate=False, overlay=None):
 # --- solids ------------------------------------------------------------------------------------------------------------
 
 
-def solid_sprite(name, solid, paint, top_k=1.0):
+def solid_sprite(name, solid, paint, top_k=1.0, side=None):
     """Renders a one-tile structure into a 64x128 sprite (cell top corner at 32, 96) by marching the view ray.
 
     solid(u, v, h): u runs along world +x and v along world +y inside the cell (0..1), h is height in pixels (0..96).
     paint(u, v, h, face): the texel colour (r, g, b); face is 'top', 'u' (faces +x, down-right) or 'v' (faces +y, down-left).
     The face shade (top_k, 0.8, 0.62) multiplies it. A pixel sees the nearest solid point of its ray: the one with the largest h.
+    side ('u' or 'v'): a wall slab whose only side face is that one. Its ends join the next wall's slab, so they show no end face (the
+    march would take the last 0.03 of a north slab before the cell's +x edge, and a west slab's +y end, for a lit end face: a light or
+    dark stripe with the texture running the other way at every tile seam).
     """
     w, hgt = 64, 128
     px = canvas(w, hgt)
@@ -215,6 +218,8 @@ def solid_sprite(name, solid, paint, top_k=1.0):
                     continue
                 if not solid(u, v, h + 1.5):
                     face, k = "top", top_k
+                elif side is not None:
+                    face, k = side, (0.8 if side == "u" else 0.62)
                 elif u + 0.03 >= 1 or not solid(u + 0.03, v, h):  # the cell's +x edge is open: solids ignore the cell bounds
                     face, k = "u", 0.8
                 else:
@@ -258,8 +263,8 @@ def wall_sprites(prefix, texture, thick=0.12):
         return 0 <= h < 96 and u < thick
 
     # The top face takes the shade of the side face, so stacked storeys show no lit cap line between them.
-    solid_sprite(prefix + "_n.png", n, faced(texture, None, "v"), 0.62)
-    solid_sprite(prefix + "_w.png", west, faced(texture, None, "u"), 0.8)
+    solid_sprite(prefix + "_n.png", n, faced(texture, None, "v"), 0.62, side="v")
+    solid_sprite(prefix + "_w.png", west, faced(texture, None, "u"), 0.8, side="u")
 
 
 def door_sprites():
@@ -292,8 +297,8 @@ def door_sprites():
     def west(u, v, h):
         return 0 <= h < 96 and u < 0.12 and not (0.08 < v < 0.92 and h < 82)
 
-    solid_sprite("wall_door_n.png", n, painter("v"), 0.62)
-    solid_sprite("wall_door_w.png", west, painter("u"), 0.8)
+    solid_sprite("wall_door_n.png", n, painter("v"), 0.62, side="v")
+    solid_sprite("wall_door_w.png", west, painter("u"), 0.8, side="u")
 
 
 def window_sprites():
@@ -327,8 +332,8 @@ def window_sprites():
     def west(u, v, h):
         return 0 <= h < 96 and u < 0.12 and not opening(v, h)
 
-    solid_sprite("wall_window_n.png", n, painter("v"), 0.62)
-    solid_sprite("wall_window_w.png", west, painter("u"), 0.8)
+    solid_sprite("wall_window_n.png", n, painter("v"), 0.62, side="v")
+    solid_sprite("wall_window_w.png", west, painter("u"), 0.8, side="u")
 
 
 def wall_head():
