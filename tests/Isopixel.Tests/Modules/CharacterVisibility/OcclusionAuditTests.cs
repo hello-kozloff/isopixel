@@ -89,7 +89,7 @@ public sealed class OcclusionAuditTests
         var (masks, wall, _) = Setup();
         var hole = PlayerOccluder.At(10.5f, 10.5f, 0f, 0);
         var whole = Wall(wall, 11, 11);
-        var stub = whole with { Cut = SpriteInstance.PackCut(10, WallSlot.North, rim: true) };
+        var stub = whole with { Cut = SpriteInstance.PackCut(10, WallSlot.North, rim: true), CutSpan = SpriteInstance.PackCutSpan(-1000f, 1000f, 0f) };
         // A point 5 px above the base of the wall's front face, at the anchor column: inside the stub.
         var (ax, ay) = IsoProjection.ToScreen(11, 11, 0);
         var px = ax + 0.5f;

@@ -6,20 +6,29 @@ namespace Isopixel.Modules.CharacterVisibility;
 
 /// <summary>
 /// Line of sight around the player (M7.5, Project Zomboid style): integer rays from the player's half cell to the centre of every
-/// cell on the border of the square of half side <see cref="RADIUS"/> on the player's level; every cell a ray enters (within the
-/// radius) is in line of sight. A ray stops at an edge with a sight-blocking wall (solid and not transparent: doors, posts and
+/// cell on the border of the square of half side <see cref="RADIUS"/> on the player's level; every cell a ray enters (within
+/// <see cref="RangeCells"/>) is in line of sight. A ray stops at an edge with a sight-blocking wall (solid and not transparent: doors, posts and
 /// windows let sight through) and at a solid block cell (which itself is seen); a ray through a cell corner is blocked only when
 /// both ways around the corner are. Cells a ray reaches are <see cref="CouldSee"/> (360 degrees); those
-/// also within the 144 degree cone around the facing, or within 3.5 cells, are <see cref="CanSee"/> and become seen in
-/// <see cref="SeenMemory"/>. Recomputes only when the half cell, the level, the 8-way facing or a chunk of the window changes.
+/// also within the view cone around the facing (<see cref="ConeDegrees"/>), or within the perception circle (<see cref="PerceptionCells"/>),
+/// are <see cref="CanSee"/> and become seen in
+/// <see cref="SeenMemory"/>. Recomputes only when the half cell, the level, the 8-way facing, the cone or perception settings or a chunk
+/// of the window changes.
 /// Pure CPU, deterministic, no allocation after construction.
 /// </summary>
 public sealed class VisionField : IVisibilityQuery
 {
+    /// <summary>Largest sight range in cells: the size of the window, fixed at construction.</summary>
     public const int RADIUS = 20;
+
+    /// <summary>Default sight range in cells.</summary>
+    public const float RANGE = 12f;
     public const int SIDE = 2 * RADIUS + 1;
-    public const float CONE_DEGREES = 144f;
-    public const float PERCEPTION = 3.5f;
+    /// <summary>Default full angle of the view cone.</summary>
+    public const float CONE_DEGREES = 110f;
+
+    /// <summary>Default radius in cells of the perception circle, seen whatever the facing (behind and at the sides).</summary>
+    public const float PERCEPTION = 1.5f;
 
     public const byte COULD_SEE = 1;
     public const byte CAN_SEE = 2;
@@ -31,9 +40,6 @@ public sealed class VisionField : IVisibilityQuery
     private const byte BLOCK_NORTH = 2;
     private const byte BLOCK_CELL = 4;
     private const int GRID_CHUNKS = 3;
-
-    // cos(72 degrees): half the cone.
-    private static readonly float CosHalfCone = MathF.Cos(CONE_DEGREES * 0.5f * MathF.PI / 180f);
 
     private readonly bool[] _wallBlocks;
     private readonly bool[] _cellBlocks;
@@ -47,6 +53,10 @@ public sealed class VisionField : IVisibilityQuery
     private int _halfX = int.MinValue;
     private int _halfY;
     private int _facing = -1;
+    private float _coneDegrees = CONE_DEGREES;
+    private float _perception = PERCEPTION;
+    private float _range = RANGE;
+    private float _cosHalfCone = MathF.Cos(CONE_DEGREES * 0.5f * MathF.PI / 180f);
 
     public VisionField(TileRegistry tiles)
     {
@@ -59,6 +69,49 @@ public sealed class VisionField : IVisibilityQuery
             var def = tiles[(ushort)id];
             _wallBlocks[id] = def is { Kind: TileKind.Wall, Solid: true, Transparent: false };
             _cellBlocks[id] = def is { Kind: TileKind.Floor, Solid: true };
+        }
+    }
+
+    /// <summary>Full angle of the view cone in degrees (clamped to 0..360); a change recomputes on the next update.</summary>
+    public float ConeDegrees
+    {
+        get => _coneDegrees;
+        set
+        {
+            var v = Math.Clamp(value, 0f, 360f);
+            if (v == _coneDegrees)
+                return;
+            _coneDegrees = v;
+            _cosHalfCone = MathF.Cos(v * 0.5f * MathF.PI / 180f);
+            _facing = -1;
+        }
+    }
+
+    /// <summary>How far the player sees in cells (clamped to 1..RADIUS); a change recomputes on the next update.</summary>
+    public float RangeCells
+    {
+        get => _range;
+        set
+        {
+            var v = Math.Clamp(value, 1f, RADIUS);
+            if (v == _range)
+                return;
+            _range = v;
+            _facing = -1;
+        }
+    }
+
+    /// <summary>Radius in cells of the perception circle (clamped to 0..RADIUS); a change recomputes on the next update.</summary>
+    public float PerceptionCells
+    {
+        get => _perception;
+        set
+        {
+            var v = Math.Clamp(value, 0f, RADIUS);
+            if (v == _perception)
+                return;
+            _perception = v;
+            _facing = -1;
         }
     }
 
@@ -216,7 +269,10 @@ public sealed class VisionField : IVisibilityQuery
         var fl = MathF.Sqrt(forwardX * forwardX + forwardY * forwardY);
         var fx = fl > 0f ? forwardX / fl : 0f;
         var fy = fl > 0f ? forwardY / fl : 0f;
-        var cos2 = CosHalfCone * CosHalfCone;
+        var cos2 = _cosHalfCone * _cosHalfCone;
+        var wide = _coneDegrees >= 360f;
+        // Past 180 degrees the cone takes in cells behind: a cell is in when its angle to the facing is within half the cone.
+        var reflex = _coneDegrees > 180f;
         for (var gy = 0; gy < SIDE; gy++)
         {
             for (var gx = 0; gx < SIDE; gx++)
@@ -228,7 +284,8 @@ public sealed class VisionField : IVisibilityQuery
                 var vy = OriginY + gy + 0.5f - y;
                 var length2 = vx * vx + vy * vy;
                 var dot = vx * fx + vy * fy;
-                if (length2 <= PERCEPTION * PERCEPTION || fl == 0f || (dot >= 0f && dot * dot >= cos2 * length2))
+                var inCone = reflex ? dot >= 0f || dot * dot <= cos2 * length2 : dot >= 0f && dot * dot >= cos2 * length2;
+                if (length2 <= _perception * _perception || fl == 0f || wide || inCone)
                     _bits[index] |= CAN_SEE;
             }
         }
@@ -285,7 +342,7 @@ public sealed class VisionField : IVisibilityQuery
 
             var ex = cx - centerX;
             var ey = cy - centerY;
-            if (ex * ex + ey * ey > RADIUS * RADIUS)
+            if (ex * ex + ey * ey > _range * _range)
                 return;
             _bits[(ey + RADIUS) * SIDE + ex + RADIUS] = COULD_SEE;
             if (CellBlocks(cx, cy))

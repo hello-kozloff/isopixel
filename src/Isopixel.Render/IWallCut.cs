@@ -14,11 +14,14 @@ public interface IWallCut
     /// <summary>Level the cut walls are on.</summary>
     int Level { get; }
 
+    /// <summary>Radius in art pixels of the rounded corners where a cut ends at its window's left and right edges (0: square).</summary>
+    float CornerRadius { get; }
+
     /// <summary>Whether a cut wall may lie in the square of cells (x0, y0)..(x0 + size - 1, y0 + size - 1).</summary>
     bool Touches(int x0, int y0, int size);
 
-    /// <summary>Height of the wall in <paramref name="slot"/> of cell (x, y), <see cref="WallCut.FULL"/> when uncut.</summary>
-    float HeightAt(WallSlot slot, int x, int y);
+    /// <summary>The cut of the wall in <paramref name="slot"/> of cell (x, y), <see cref="WallCutState.Uncut"/> when uncut.</summary>
+    WallCutState CutAt(WallSlot slot, int x, int y);
 }
 
 /// <summary>No wall cut: every wall at full height.</summary>
@@ -28,7 +31,9 @@ public readonly struct NoWallCut : IWallCut
 
     public int Level => 0;
 
+    public float CornerRadius => 0f;
+
     public bool Touches(int x0, int y0, int size) => false;
 
-    public float HeightAt(WallSlot slot, int x, int y) => WallCut.FULL;
+    public WallCutState CutAt(WallSlot slot, int x, int y) => WallCutState.Uncut;
 }

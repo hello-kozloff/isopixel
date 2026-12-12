@@ -6,9 +6,6 @@ namespace Isopixel.Modules.CharacterVisibility;
 /// </summary>
 public sealed class VisibilityTuning
 {
-    /// <summary>Default seconds a cut wall stays down after it stops being cut, so turning in a doorway does not pump the walls.</summary>
-    public const float CUTAWAY_HOLD = Isopixel.Modules.BuildingInteriors.Cutaway.DEFAULT_HOLD_SECONDS;
-
     /// <summary>Default seconds a building stays collapsed after it stops covering the player.</summary>
     public const float COLLAPSE_HOLD = Isopixel.Modules.BuildingInteriors.ViewCut.DEFAULT_HOLD_SECONDS;
 
@@ -18,14 +15,23 @@ public sealed class VisibilityTuning
     /// <summary>Default seconds a cell's shade takes from never seen to in sight (half that from seen to in sight).</summary>
     public const float SIGHT_FADE = 0.25f;
 
-    /// <summary>Default seconds a storey or a collapsing building takes to fade in or out.</summary>
+    /// <summary>Default seconds a storey takes to fade in or out after a level change (a collapse is instant).</summary>
     public const float LEVEL_FADE = 0.2f;
+
+    /// <summary>Default hole radius in art pixels.</summary>
+    public const float HOLE_RADIUS = 112f;
+
+    /// <summary>Default follow camera spring rate, 1/s.</summary>
+    public const float CAMERA_FREQUENCY = 14f;
+
+    /// <summary>Default seconds of walking the camera leads by.</summary>
+    public const float LOOK_AHEAD = 0.35f;
 
     /// <summary>See-through hole around the player for occluders the cutaway does not handle.</summary>
     public bool Hole { get; set; } = true;
 
     /// <summary>Hole radius in art pixels.</summary>
-    public float HoleRadius { get; set; } = 112f;
+    public float HoleRadius { get; set; } = HOLE_RADIUS;
 
     /// <summary>Opacity of occluders in the clear core of the hole.</summary>
     public float HoleMinAlpha { get; set; }
@@ -36,14 +42,11 @@ public sealed class VisibilityTuning
     /// <summary>Art pixels a cut wall keeps above its base.</summary>
     public float CutawayStub { get; set; } = Isopixel.Modules.BuildingInteriors.Cutaway.STUB;
 
-    /// <summary>Seconds a wall takes to go down to its stub or back up; 0 cuts at once (the default: a sliding wall read as lag).</summary>
-    public float CutawaySeconds { get; set; }
+    /// <summary>Radius of the rounded corners where the cut ends at a room's left and right corners, art pixels (0: square).</summary>
+    public float CutawayCornerRadius { get; set; } = Isopixel.Modules.BuildingInteriors.Cutaway.CORNER_RADIUS;
 
-    /// <summary>Seconds a storey or a collapsing building takes to fade in or out.</summary>
+    /// <summary>Seconds a storey takes to fade in or out after a level change (a collapse is instant).</summary>
     public float LevelFadeSeconds { get; set; } = LEVEL_FADE;
-
-    /// <summary>Seconds a cut wall stays down after it stops being cut.</summary>
-    public float CutawayHoldSeconds { get; set; } = CUTAWAY_HOLD;
 
     /// <summary>Seconds a building stays collapsed after it stops covering.</summary>
     public float CollapseHoldSeconds { get; set; } = COLLAPSE_HOLD;
@@ -53,6 +56,15 @@ public sealed class VisibilityTuning
 
     /// <summary>Seconds a cell's line of sight shade takes from never seen to in sight.</summary>
     public float SightFadeSeconds { get; set; } = SIGHT_FADE;
+
+    /// <summary>How far the player sees, in cells.</summary>
+    public float SightRange { get; set; } = VisionField.RANGE;
+
+    /// <summary>Full angle of the view cone in degrees.</summary>
+    public float ConeDegrees { get; set; } = VisionField.CONE_DEGREES;
+
+    /// <summary>Radius in cells seen whatever the facing (behind and at the sides).</summary>
+    public float PerceptionCells { get; set; } = VisionField.PERCEPTION;
 
     /// <summary>Line of sight, view cone and fog of war.</summary>
     public bool LineOfSight { get; set; } = true;
@@ -67,11 +79,60 @@ public sealed class VisibilityTuning
     public bool CursorHole { get; set; }
 
     /// <summary>Follow camera spring rate, 1/s (Isopixel.Modules.CharacterCamera.CameraRig).</summary>
-    public float CameraFrequency { get; set; } = 14f;
+    public float CameraFrequency { get; set; } = CAMERA_FREQUENCY;
 
     /// <summary>Seconds of walking the camera leads by (capped at 64 art px).</summary>
-    public float LookAheadSeconds { get; set; } = 0.35f;
+    public float LookAheadSeconds { get; set; } = LOOK_AHEAD;
 
     // Debug overlays drawn over the scene by the client.
     public bool ShowRoom { get; set; }
+
+    /// <summary>Line of sight, cone, perception circle and sight fade back to their defaults.</summary>
+    public void ResetSight()
+    {
+        LineOfSight = true;
+        SightRange = VisionField.RANGE;
+        ConeDegrees = VisionField.CONE_DEGREES;
+        PerceptionCells = VisionField.PERCEPTION;
+        SightFadeSeconds = SIGHT_FADE;
+        EntityFadeSeconds = ENTITY_FADE;
+    }
+
+    /// <summary>The see-through holes back to their defaults.</summary>
+    public void ResetHole()
+    {
+        Hole = true;
+        HoleRadius = HOLE_RADIUS;
+        HoleMinAlpha = 0f;
+        CursorHole = false;
+    }
+
+    /// <summary>Cutaway, level cut and their timings back to their defaults.</summary>
+    public void ResetBuildings()
+    {
+        Cutaway = true;
+        CutawayStub = Isopixel.Modules.BuildingInteriors.Cutaway.STUB;
+        CutawayCornerRadius = Isopixel.Modules.BuildingInteriors.Cutaway.CORNER_RADIUS;
+        LevelCut = true;
+        LevelFadeSeconds = LEVEL_FADE;
+        CollapseHoldSeconds = COLLAPSE_HOLD;
+    }
+
+    /// <summary>The camera settings back to their defaults.</summary>
+    public void ResetCamera()
+    {
+        CameraLocked = true;
+        CameraFrequency = CAMERA_FREQUENCY;
+        LookAheadSeconds = LOOK_AHEAD;
+    }
+
+    /// <summary>Every setting back to its default; the debug overlays are switched off.</summary>
+    public void ResetAll()
+    {
+        ResetSight();
+        ResetHole();
+        ResetBuildings();
+        ResetCamera();
+        ShowRoom = false;
+    }
 }

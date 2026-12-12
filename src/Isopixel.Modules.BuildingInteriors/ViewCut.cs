@@ -10,7 +10,8 @@ namespace Isopixel.Modules.BuildingInteriors;
 /// j = 0..2, or one cell to either side on screen (a level up is three cells down the screen diagonal). Points of interest are the
 /// player's cell, inside the cells of the player's room within 5 cells, and with a vision field the cells in sight of a 10x10 raster
 /// (Project Zomboid B42). A collapsed building has its walls on L cut to stubs
-/// (see <see cref="Cutaway.AddBuilding"/>) and its upper levels fade out; it stays collapsed for <see cref="HoldSeconds"/>
+/// (see <see cref="Cutaway.AddBuilding"/>) and its upper levels go in the same frame (no fade: the walls are cut at once, and upper
+/// storeys fading after them read as a second step); it stays collapsed for <see cref="HoldSeconds"/>
 /// after it stops covering, so walking back and forth does not flicker. State follows buildings across relabels by their seed
 /// cell (see <see cref="Remap"/>). Pure CPU, deterministic, no allocation after construction.
 /// </summary>
@@ -27,6 +28,10 @@ public sealed class ViewCut
     private readonly float[] _hold = new float[SLOTS];
     private readonly byte[] _covering = new byte[SLOTS];
     private readonly byte[] _hidden = new byte[SLOTS];
+    // Walls of a collapsed building go down whole only while it covers a point of interest (or for the hold after); a building
+    // collapsed only for a room peeked into keeps its walls and the cutaway cuts that room's front walls alone.
+    private readonly byte[] _wallsDown = new byte[SLOTS];
+    private readonly byte[] _oldWallsDown = new byte[SLOTS];
     private readonly Building[] _keys = new Building[SLOTS];
     private readonly float[] _oldAlpha = new float[SLOTS];
     private readonly float[] _oldHold = new float[SLOTS];
@@ -36,6 +41,10 @@ public sealed class ViewCut
     private long _relabels = -1;
     private float _revealTarget;
     private int _count;
+
+    /// <summary><see cref="_covering"/> bits: the building covers a point of interest; it is collapsed for another reason (a cut room, the player's own).</summary>
+    private const byte COVERS = 1;
+    private const byte OPENED = 2;
 
     public ViewCut() => Array.Fill(_alpha, 1f);
 
@@ -159,11 +168,11 @@ public sealed class ViewCut
         {
             var building = structure.Level == level ? structure.RoomBuilding(cutRoom) : 0;
             if (building != 0)
-                _covering[building] = 1;
+                _covering[building] |= OPENED;
         }
 
         if (Own != 0)
-            _covering[Own] = 1;
+            _covering[Own] |= OPENED;
         if (wasEnabled && level != oldLevel && Own != 0)
         {
             // Latched: leaving the building or stepping into a merged neighbour during the fade must not end it with a pop.
@@ -193,9 +202,8 @@ public sealed class ViewCut
         int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
         for (var b = 1; b <= _count; b++)
         {
-            var target = _hidden[b] != 0 ? 0f : 1f;
-            var a = _alpha[b];
-            a = a < target ? MathF.Min(target, a + step) : MathF.Max(target, a - step);
+            // A collapse hides or shows the upper storeys at once, in step with the walls the cutaway cuts or raises.
+            var a = _hidden[b] != 0 ? 0f : 1f;
             _alpha[b] = a;
             if (a >= 1f || _structure is null)
                 continue;
@@ -214,6 +222,13 @@ public sealed class ViewCut
 
     /// <summary>Whether building <paramref name="building"/> is collapsed (or is the player's own building).</summary>
     public bool IsCollapsed(int building) => Enabled && (uint)building <= (uint)_count && building != 0 && _hidden[building] != 0;
+
+    /// <summary>
+    /// Whether all of a collapsed building's walls on the player's level go down (<see cref="Cutaway.AddBuilding"/>): only while it covers
+    /// a point of interest, and for the hold after. A building collapsed only because the player peeks into one of its rooms from
+    /// outside keeps its walls: the cutaway opens that room like one the player stands in (before, the whole house dropped to stubs).
+    /// </summary>
+    public bool CutsWalls(int building) => IsCollapsed(building) && _wallsDown[building] != 0;
 
     /// <summary>How opaque the levels above <see cref="Level"/> of a building are, 0..1 (1 for building 0 and when disabled).</summary>
     public float UpperAlpha(int building) => Enabled && (uint)building <= (uint)_count ? (building == 0 ? 1f : _alpha[building]) : 1f;
@@ -245,7 +260,7 @@ public sealed class ViewCut
     {
         var b = structure.BuildingAt(x, y);
         if (b != 0 && structure.TopAt(x, y) >= needLevel)
-            _covering[b] = 1;
+            _covering[b] |= COVERS;
     }
 
     /// <summary>Covering buildings collapse at once; the others after their hold runs out. True when the hidden set changed.</summary>
@@ -255,19 +270,28 @@ public sealed class ViewCut
         var collapsed = 0;
         for (var b = 1; b <= _count; b++)
         {
-            if (_covering[b] != 0)
-            {
+            // Only covering a point of interest arms the hold, and never for the player's own building: a building opened for a cut
+            // room (or the player's own) collapses and returns in the same frame as the cutaway's instant walls. Stepping out of the
+            // door, the own building's hold dropped every wall for 0.3 s.
+            var covers = (_covering[b] & COVERS) != 0 && b != Own;
+            if (b == Own)
+                _hold[b] = 0f;
+            else if (covers)
                 _hold[b] = HoldSeconds;
-            }
             else if (_hold[b] > 0f)
-            {
                 _hold[b] = MathF.Max(0f, _hold[b] - deltaSeconds);
+            var down = (byte)(covers || _hold[b] > 0f ? 1 : 0);
+            if (down != _wallsDown[b])
+            {
+                _wallsDown[b] = down;
+                changed = true;
             }
 
             var hidden = (byte)(_covering[b] != 0 || _hold[b] > 0f ? 1 : 0);
             if (hidden != _hidden[b])
             {
                 _hidden[b] = hidden;
+                _alpha[b] = hidden != 0 ? 0f : 1f;
                 changed = true;
             }
 
@@ -295,6 +319,7 @@ public sealed class ViewCut
         Array.Copy(_alpha, _oldAlpha, oldCount + 1);
         Array.Copy(_hold, _oldHold, oldCount + 1);
         Array.Copy(_hidden, _oldHidden, oldCount + 1);
+        Array.Copy(_wallsDown, _oldWallsDown, oldCount + 1);
         Array.Copy(_keys, _oldKeys, oldCount + 1);
         _structure = structure;
         _relabels = structure.Relabels;
@@ -306,12 +331,14 @@ public sealed class ViewCut
             _alpha[b] = 1f;
             _hold[b] = 0f;
             _hidden[b] = 0;
+            _wallsDown[b] = 0;
             var o = Match(building, oldCount);
             if (o == 0)
                 continue;
             _alpha[b] = _oldAlpha[o];
             _hold[b] = _oldHold[o];
             _hidden[b] = _oldHidden[o];
+            _wallsDown[b] = _oldWallsDown[o];
             if (o == oldReveal)
                 RevealBuilding = b;
         }

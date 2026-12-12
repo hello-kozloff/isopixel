@@ -264,6 +264,26 @@ public sealed class ViewCutTests
     }
 
     [Fact]
+    public void ACollapseHidesTheUpperStoreysInTheSameFrameAsTheWalls()
+    {
+        var (world, _, _) = Town.Build();
+        var structure = new StructureMap();
+        var view = new ViewCut();
+        structure.Update(world, 19, 30, 0);
+        Assert.True(view.Update(structure, 19, 30, 0), "walking in collapses the house");
+        var house = view.Own;
+        Assert.Equal(0f, view.UpperAlpha(house)); // before any step: the cutaway cuts the walls this frame too
+        Assert.False(view.IsDrawn(19, 30, 1));
+        view.Step(1f / 120f, 0.2f);
+        Assert.Equal(0f, view.UpperAlpha(house));
+
+        structure.Update(world, 19, 36, 0);
+        view.Update(structure, 19, 36, 0); // out in the street: the hold keeps it collapsed
+        view.Step(1f, 0.2f);
+        Assert.Equal(1f, view.UpperAlpha(structure.BuildingAt(19, 30))); // the hold ran out: back whole at once
+    }
+
+    [Fact]
     public void LeavingTheBuildingDuringTheStoreyFadeKeepsTheFade()
     {
         var (world, _, _) = Town.Build();

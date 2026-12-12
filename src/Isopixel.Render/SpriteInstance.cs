@@ -29,20 +29,98 @@ public struct SpriteInstance
     public uint Tint;
     public uint Flags;
 
-    /// <summary>Wall cut, see <see cref="PackCut"/>: bits 0..7 stub height in art pixels (255 = not cut), bits 8..9 the <see cref="WallSlot"/>, bit 10 the rim.</summary>
+    /// <summary>
+    /// Wall cut, see <see cref="PackCut"/>: bits 0..7 stub height in art pixels (255 = not cut), bits 8..9 the <see cref="WallSlot"/>, bit 10 the
+    /// rim, bits 11..17 the corner radius of the cut window in art pixels.
+    /// </summary>
     public uint Cut = UNCUT;
 
     /// <summary>World cell the sprite stands on, see <see cref="PackCell"/> (0: none).</summary>
     public uint Cell;
 
-    public uint Reserved0;
+    /// <summary>Screen window of a cut wall, see <see cref="PackCutSpan"/>: its left and right ends as signed 16-bit art pixel offsets from the wall's anchor x.</summary>
+    public uint CutSpan;
+
     public uint Reserved1;
 
     /// <summary><see cref="Cut"/> value of a sprite drawn whole.</summary>
     public const uint UNCUT = 0xFF;
 
-    /// <summary>Packs a wall cut: <paramref name="stub"/> art pixels kept above the wall's base (255 = whole), the wall's slot and whether to draw the rim.</summary>
-    public static uint PackCut(uint stub, WallSlot slot, bool rim) => Math.Min(stub, 255u) | (uint)slot << 8 | (rim ? 1u << 10 : 0u);
+    /// <summary>Largest corner radius <see cref="PackCut"/> holds, art pixels.</summary>
+    public const uint MAX_CUT_RADIUS = 127;
+
+    /// <summary>
+    /// Packs a wall cut: <paramref name="stub"/> art pixels kept above the wall's base (255 = whole), the wall's slot, whether to draw the
+    /// rim and the radius of the rounded corners where the cut meets its window's ends (see <see cref="CutDistance"/>).
+    /// </summary>
+    public static uint PackCut(uint stub, WallSlot slot, bool rim, uint radius = 0) =>
+        Math.Min(stub, 255u) | (uint)slot << 8 | (rim ? 1u << 10 : 0u) | Math.Min(radius, MAX_CUT_RADIUS) << 11;
+
+    /// <summary>The corner radius a <see cref="Cut"/> value was packed with, art pixels.</summary>
+    public static uint CutRadius(uint cut) => (cut >> 11) & MAX_CUT_RADIUS;
+
+    /// <summary>Packs a cut window (<paramref name="left"/>..<paramref name="right"/>, art pixel x) as offsets from the wall's anchor x, clamped to 16 bits.</summary>
+    public static uint PackCutSpan(float left, float right, float anchorX)
+    {
+        var l = (int)Math.Clamp(MathF.Round(left - anchorX), short.MinValue, short.MaxValue);
+        var r = (int)Math.Clamp(MathF.Round(right - anchorX), short.MinValue, short.MaxValue);
+        return (uint)(ushort)l | (uint)(ushort)r << 16;
+    }
+
+    /// <summary>The cut window a <see cref="CutSpan"/> value holds, back in art pixel x (sprite.vert repeats this).</summary>
+    public static (float Left, float Right) UnpackCutSpan(uint span, float anchorX) =>
+        (anchorX + (short)(span & 0xFFFF), anchorX + (short)(span >> 16));
+
+    /// <summary>
+    /// Signed distance in art pixels from a point of a wall to the part the cut removes (sprite.glsl cutDistance repeats this): negative
+    /// inside it (the shader discards), positive on what stays. <paramref name="x"/> is the art x, <paramref name="height"/> the art
+    /// pixels above the wall's base there (<see cref="CutBase"/>). The removed part is everything above <paramref name="stub"/> inside the
+    /// window <paramref name="left"/>..<paramref name="right"/>, with its two bottom corners rounded by <paramref name="radius"/>: at the
+    /// window's ends the cut line rises from the stub through a quarter circle into a vertical edge.
+    /// </summary>
+    public static float CutDistance(float x, float height, float stub, float radius, float left, float right)
+    {
+        var qx = MathF.Min(x - left, right - x);
+        var qy = height - stub;
+        var wx = radius - qx;
+        var wy = radius - qy;
+        var outside = MathF.Sqrt(MathF.Max(wx, 0f) * MathF.Max(wx, 0f) + MathF.Max(wy, 0f) * MathF.Max(wy, 0f));
+        return outside + MathF.Min(MathF.Max(wx, wy), 0f) - radius;
+    }
+
+    /// <summary>
+    /// Whether a removed point (<paramref name="d"/> = <see cref="CutDistance"/> there, negative) is part of the cut's cap, the top of
+    /// the wall slab the cut lays open, drawn instead of discarded (sprite.glsl cutCap repeats this). A slab is
+    /// <see cref="CUT_BASE_OFFSET"/> deep on screen, so its top shows as a band that deep above the cut line. Where the cut rises into a
+    /// vertical edge the band is the end face of the standing part, seen only on one side: a north slab's left end, a west slab's right
+    /// end; a post shows both.
+    /// </summary>
+    public static bool CutCap(WallSlot slot, float x, float height, float stub, float radius, float left, float right, float d)
+    {
+        if (d <= -CUT_BASE_OFFSET)
+            return false;
+        if (height <= stub + radius || slot == WallSlot.Post)
+            return true;
+        var nearLeft = x - left < right - x;
+        return slot == WallSlot.North ? nearLeft : !nearLeft;
+    }
+
+    /// <summary>Whether the cutaway removes the art pixel at (<paramref name="px"/>, <paramref name="py"/>) of a sprite (sprite.frag, same rule).</summary>
+    public static bool IsCutAway(in SpriteInstance s, float px, float py)
+    {
+        var stub = s.Cut & 0xFF;
+        if (stub == UNCUT)
+            return false;
+        var cx = MathF.Floor(px) + 0.5f;
+        var cy = MathF.Floor(py) + 0.5f;
+        var anchorX = s.X + s.Width / 2f;
+        var height = CutBase(CutSlot(s.Cut), anchorX, s.Y + s.Height - Isopixel.Core.Iso.IsoProjection.TILE_HEIGHT, cx) - cy;
+        var (left, right) = UnpackCutSpan(s.CutSpan, anchorX);
+        var radius = CutRadius(s.Cut);
+        var d = CutDistance(cx, height, stub, radius, left, right);
+        var rim = (s.Cut & (1u << 10)) != 0;
+        return d < 0f && !(rim && CutCap(CutSlot(s.Cut), cx, height, stub, radius, left, right, d));
+    }
 
     /// <summary>The wall slot a <see cref="Cut"/> value was packed with.</summary>
     public static WallSlot CutSlot(uint cut) => (WallSlot)((cut >> 8) & 3);

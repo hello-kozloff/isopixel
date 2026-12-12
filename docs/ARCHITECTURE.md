@@ -67,7 +67,7 @@ Where the engine used module types it owns a neutral contract and the module imp
 | Contract | Assembly | Implemented or used by |
 | --- | --- | --- |
 | `IVisibilityQuery` (`Enabled`, `Level`, `CanSee`) | World | `VisionField`; read by `Cutaway` and `ViewCut` |
-| `WallCut.FULL` | World | `Cutaway.FULL`, `IWallCut.HeightAt` when uncut |
+| `WallCut.FULL`, `WallCutState` (height + screen cut window) | World | `Cutaway.FULL`, `Cutaway.CutAt`, `IWallCut.CutAt` (`WallCutState.Uncut` when uncut) |
 | `IEntityBehaviour` (`BeforeMove`, `AfterMove`), `EntitySimulation.SetBehaviour` | Sim | the sample's `WandererBehaviour` |
 | `SeeThroughHole`, `SceneView.Hole` | Render | `PlayerOccluder.At` |
 | `SightMask`, `SpriteRenderer.SetSight`/`ClearSight` | Render | `SightWindow.Mask` |
@@ -77,6 +77,17 @@ Where the engine used module types it owns a neutral contract and the module imp
 
 The hole is still one character's body box in the shader (`constants.glsl`), and the shader holds one hole and one sight
 window: E2 turns them into data.
+
+The wall cutaway has a screen shape (Project Zomboid B42 style): `Cutaway` gives every cut room and collapsed building a
+window of screen x between its leftmost and rightmost corners, merges overlapping windows, and narrows each edge's window to
+the run of cut edges along its wall line (a run ends at a standing wall, and at a corner where the line ends and no other cut
+wall goes on, so merged windows still round off at a room's far corner). `ChunkMeshCache` packs the window into
+`SpriteInstance.CutSpan` (16-bit offsets from the wall's anchor) and the corner radius into `SpriteInstance.Cut` bits
+11..17; `sprite.frag` discards by the signed distance `cutDistance` (`SpriteInstance.CutDistance` on the CPU), so the cut
+line rises from the stub through a rounded corner into a vertical edge at a room's left and right corners. The removed part
+keeps a band as deep as the wall slab above the cut line (`cutCap`, `SpriteInstance.CutCap`): the slab's lit top, and its end
+face along the vertical edge on the side the camera sees, so a cut wall reads as a solid slab. A collapsed
+building's window reaches one corner radius past its ends: every wall of it is down, so no rise stands there.
 
 ## Frame and tick
 

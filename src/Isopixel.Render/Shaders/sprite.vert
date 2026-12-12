@@ -13,9 +13,9 @@ struct Sprite {
     float depth;   // IsoProjection.DepthKey
     uint tint;     // RGBA8, sRGB encoded
     uint flags;
-    uint cut;      // bits 0..7 stub height (255 whole), 8..9 wall slot (1 north, 2 west, 3 post), 10 rim
+    uint cut;      // bits 0..7 stub height (255 whole), 8..9 wall slot (1 north, 2 west, 3 post), 10 rim, 11..17 corner radius
     uint cell;     // x, y wrapped to 12 bits, level in 24..27, bit 31 valid
-    uint reserved0;
+    uint cutSpan;  // cut window: left and right ends as signed 16-bit art pixel offsets from the anchor x
     uint reserved1;
 };
 
@@ -43,6 +43,7 @@ uint sightAt(int cx, int cy, int part) {
 }
 layout(location = 5) flat out vec2 vAnchor; // wall anchor (cell top corner), art pixels
 layout(location = 6) flat out uint vCut;    // SpriteInstance.Cut
+layout(location = 9) flat out vec2 vSpan;   // cut window, art pixel x (SpriteInstance.UnpackCutSpan)
 
 void main() {
     Sprite s = sprites[gl_InstanceIndex];
@@ -57,6 +58,7 @@ void main() {
     vArt = p;
     vAnchor = vec2(s.pos.x + s.size.x * 0.5, s.pos.y + s.size.y - TILE_HEIGHT);
     vCut = s.cut;
+    vSpan = vAnchor.x + vec2(float(bitfieldExtract(int(s.cutSpan), 0, 16)), float(bitfieldExtract(int(s.cutSpan), 16, 16)));
     // Occlusion hole eligibility (see sprite.frag, Isopixel.Render.SeeThroughHole): nearer than the player (ramped over one diagonal, 16
     // depth units), able to cover a person (tall: walls, blocks, stairs; or on a higher level, half a level is 131072 depth units),
     // not cut down to a stub, and standing at most 3 diagonals south-east of the player's cell (and at most one cell north or west).

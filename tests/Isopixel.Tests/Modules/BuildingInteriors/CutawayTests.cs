@@ -2,7 +2,6 @@ using Isopixel.Core.Imaging;
 using Isopixel.Render;
 using Isopixel.World;
 using Isopixel.Modules.BuildingInteriors;
-using Isopixel.Modules.CharacterVisibility;
 
 namespace Isopixel.Tests.Modules.BuildingInteriors;
 
@@ -138,24 +137,16 @@ public sealed class CutawayTests
     }
 
     [Fact]
-    public void TheStubDropsInTheGivenTimeAndRisesAfterTheExit()
+    public void TheStubDropsAtOnceAndRisesAtOnceAfterTheExit()
     {
         var (world, tiles) = House();
         var (structure, cut) = At(world, tiles, 11, 11, -1, -1);
-        cut.Step(0.1f, 0.2f);
-        var half = cut.HeightAt(WallEdge.North, 11, 14);
-        Assert.InRange(half, Cutaway.STUB + 1f, Cutaway.FULL - 1f);
-        cut.Step(0.11f, 0.2f);
+        cut.Step();
         Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 11, 14));
 
         structure.Update(world, 25, 25, 0);
         cut.Update(world, structure, 25, 25, 0, 1, 1);
-        cut.Step(VisibilityTuning.CUTAWAY_HOLD * 0.9f, 0.2f);
-        Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 11, 14)); // held down a moment after leaving
-        cut.Step(VisibilityTuning.CUTAWAY_HOLD * 0.1f + 0.1f, 0.2f);
-        Assert.InRange(cut.HeightAt(WallEdge.North, 11, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
-        Assert.True(cut.ActiveCount > 0);
-        cut.Step(0.11f, 0.2f);
+        cut.Step();
         Assert.Equal(Cutaway.FULL, cut.HeightAt(WallEdge.North, 11, 14));
         Assert.Equal(0, cut.ActiveCount);
     }
@@ -167,31 +158,26 @@ public sealed class CutawayTests
         // A wall upstairs on the same edge as room A's cut south wall.
         world.SetWall(11, 14, 1, WallEdge.North, tiles.IdOf("wall_brick"));
         var (structure, cut) = At(world, tiles, 11, 11, -1, -1);
-        cut.Step(1f, 0.5f);
+        cut.Step();
         Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 11, 14));
 
         structure.Update(world, 11, 11, 1);
         cut.Update(world, structure, 11, 11, 1, -1, -1);
         Assert.Equal(1, cut.Level);
         Assert.False(cut.IsCut(WallEdge.North, 11, 14), "nothing is cut upstairs (no room)");
-        cut.Step(0.01f, 0.5f);
+        cut.Step();
         Assert.Equal(Cutaway.FULL, cut.HeightAt(WallEdge.North, 11, 14));
     }
 
     [Fact]
-    public void MovingToTheNextRoomLowersAndRaisesWallsEdgeByEdge()
+    public void MovingToTheNextRoomSwapsTheCutWallsAtOnce()
     {
         var (world, tiles) = House();
         var (structure, cut) = At(world, tiles, 11, 11, -1, -1);
-        cut.Step(1f, 0.2f);
+        cut.Step();
         cut.Update(world, structure, 16, 11, 0, -1, -1);
-        cut.Step(0.1f, 0.2f);
-        // Room B's south wall drops at once, room A's stays down for the hold. (17, 14): (16, 14) is off the corner of A's cell (13, 11).
-        Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 11, 14));
-        Assert.InRange(cut.HeightAt(WallEdge.North, 17, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
-        cut.Step(VisibilityTuning.CUTAWAY_HOLD, 0.2f);
-        Assert.InRange(cut.HeightAt(WallEdge.North, 11, 14), Cutaway.STUB + 1f, Cutaway.FULL - 1f);
-        cut.Step(1f, 0.2f);
+        cut.Step();
+        // Room A's south wall is whole again in the same frame room B's goes down. (17, 14): (16, 14) is off the corner of A's cell (13, 11).
         Assert.Equal(Cutaway.FULL, cut.HeightAt(WallEdge.North, 11, 14));
         Assert.Equal(Cutaway.STUB, cut.HeightAt(WallEdge.North, 17, 14));
     }
@@ -210,7 +196,7 @@ public sealed class CutawayTests
 
         var cache = new ChunkMeshCache(tiles, regions, west);
         var (_, cut) = At(world, tiles, 16, 11, -1, -1);
-        cut.Step(1f, 0.2f);
+        cut.Step();
         var output = new SpriteInstance[10 * Chunk.AREA];
 
         var count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, 7, new CutawayWalls(cut), out _);
@@ -246,5 +232,145 @@ public sealed class CutawayTests
             var expected = SpriteInstance.CutBase(slot, 32f, 96f, x + 0.5f);
             Assert.True(MathF.Abs(expected - bottom) <= 1f, $"{file}: column {x} base {bottom}, rule {expected:F2}");
         }
+    }
+
+    [Fact]
+    public void ARoomsCutWindowSpansItsLeftAndRightCorners()
+    {
+        var (world, tiles) = House();
+        var (_, cut) = At(world, tiles, 11, 11, -1, -1); // room A: x 10..13, y 10..13
+        cut.Step();
+        Assert.Equal(1, cut.WindowCount);
+        Assert.Equal((-4 * Cutaway.HALF_TILE, 4 * Cutaway.HALF_TILE), cut.Window(0));
+        // The south facade is cut on into room B's south wall up to the depth rule's last edge (16, 14); the cut rounds off against
+        // the standing (17, 14) inside the window, and at the window's left end (the room's west corner).
+        var south = cut.CutAt(WallSlot.North, 11, 14);
+        Assert.Equal(Cutaway.STUB, south.Height);
+        Assert.Equal(-4 * Cutaway.HALF_TILE, south.Left);
+        Assert.Equal(3 * Cutaway.HALF_TILE, south.Right);
+        // The partition (the room's east wall) ends in open lines both ways: the window alone bounds it.
+        var partition = cut.CutAt(WallSlot.West, 14, 11);
+        Assert.Equal(-4 * Cutaway.HALF_TILE, partition.Left);
+        Assert.Equal(4 * Cutaway.HALF_TILE, partition.Right);
+        Assert.Equal(WallCutState.Uncut, cut.CutAt(WallSlot.North, 11, 10));
+    }
+
+    [Fact]
+    public void TwoCutRoomsSideBySideShareOneWindow()
+    {
+        var (world, tiles) = House();
+        // At the partition door facing east: rooms A and B are both cut.
+        var (_, cut) = At(world, tiles, 13, 12, 1, 0);
+        cut.Step();
+        Assert.Equal(1, cut.WindowCount);
+        Assert.Equal((-4 * Cutaway.HALF_TILE, 8 * Cutaway.HALF_TILE), cut.Window(0));
+        // The whole south facade is one run: no rounded notch where room A's south wall meets room B's.
+        var a = cut.CutAt(WallSlot.North, 13, 14);
+        var b = cut.CutAt(WallSlot.North, 14, 14);
+        Assert.Equal(a.Left, b.Left);
+        Assert.Equal(a.Right, b.Right);
+        Assert.True(a.Right > 4 * Cutaway.HALF_TILE);
+    }
+
+    [Fact]
+    public void ACutLineEndingAtAFreeCornerEndsTheCutThereInsideAMergedWindow()
+    {
+        var (world, tiles) = House();
+        var (_, cut) = At(world, tiles, 13, 12, 1, 0); // rooms A and B: one window -4 .. 8 half tiles
+        cut.Step();
+        // The partition between A and B (west edges at x = 14) meets the uncut north facade at the point (14, 10), half tile 4: no cut
+        // wall goes on from there, so the cut ends at that corner (it rounds off there) instead of running on to the
+        // window's right end. At its south end it meets the cut south facade, so the cut turns that corner and the window bounds it.
+        var partition = cut.CutAt(WallSlot.West, 14, 11);
+        Assert.True(partition.Height < Cutaway.FULL);
+        Assert.Equal(4 * Cutaway.HALF_TILE, partition.Right);
+        Assert.Equal(-4 * Cutaway.HALF_TILE, partition.Left);
+    }
+
+    [Fact]
+    public void ACollapsedBuildingIsCutInsideItsOwnWindow()
+    {
+        var (world, tiles) = House();
+        var structure = new StructureMap();
+        structure.Update(world, 25, 25, 0);
+        var cut = new Cutaway(tiles);
+        cut.Update(world, structure, 25, 25, 0, 1, 1);
+        cut.AddBuilding(world, structure, structure.BuildingAt(11, 11));
+        cut.Step();
+        Assert.Equal(1, cut.WindowCount);
+        // Padded by the corner radius: no rounded rise at the building's own corners, where every wall is down.
+        var pad = Cutaway.CORNER_RADIUS + 1f;
+        Assert.Equal((-4 * Cutaway.HALF_TILE - pad, 8 * Cutaway.HALF_TILE + pad), cut.Window(0));
+        Assert.Equal(Cutaway.STUB, cut.CutAt(WallSlot.North, 11, 14).Height);
+    }
+
+    [Fact]
+    public void CollectPacksTheWindowAndTheCornerRadius()
+    {
+        var (world, tiles) = House();
+        var regions = new SpriteRegion[tiles.Count + 1];
+        for (var i = 1; i <= tiles.Count; i++)
+            regions[i] = new SpriteRegion(i, 0, 0, 1, 1, 64, 128);
+        var cache = new ChunkMeshCache(tiles, regions, regions);
+        var (_, cut) = At(world, tiles, 16, 11, -1, -1); // room B: window 0 .. 256
+        cut.CornerRadius = 20f;
+        cut.Step();
+        var output = new SpriteInstance[10 * Chunk.AREA];
+        var count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, 7, new CutawayWalls(cut), out _);
+        var cutSprites = output.AsSpan(0, count).ToArray().Where(i => i.Cut != SpriteInstance.UNCUT).ToArray();
+        Assert.NotEmpty(cutSprites);
+        Assert.All(cutSprites, i =>
+        {
+            Assert.Equal(20u, SpriteInstance.CutRadius(i.Cut));
+            var (left, right) = SpriteInstance.UnpackCutSpan(i.CutSpan, i.X + i.Width / 2f);
+            Assert.Equal(0f, left);
+            Assert.Equal(8 * Cutaway.HALF_TILE, right);
+        });
+    }
+
+    [Fact]
+    public void ABuildingPeekedIntoKeepsItsWallsButOneThatCoversDropsThem()
+    {
+        var (world, tiles) = House();
+        var structure = new StructureMap();
+        structure.Update(world, 25, 25, 0);
+        var house = structure.BuildingAt(11, 11);
+        var view = new ViewCut();
+        // From outside, looking into room A through a window or a door: the house collapses (no upper storey above the opened room)
+        // but keeps its walls; the cutaway opens room A alone.
+        view.Update(structure, 25, 25, 0, null, [structure.RoomAt(11, 11)]);
+        Assert.True(view.IsCollapsed(house));
+        Assert.False(view.CutsWalls(house));
+        // Standing just north-west of it, it covers the player: every wall goes down.
+        view.Update(structure, 9, 9, 0);
+        Assert.True(view.IsCollapsed(house));
+        Assert.True(view.CutsWalls(house));
+    }
+
+    [Fact]
+    public void ADoorAtTheWindowsEndIsCutToTheFloorAndOneInsideItGoes()
+    {
+        var (world, tiles) = House();
+        // A door in room B's south wall right at the room's west corner (the window's left end, screen x 0).
+        world.SetWall(14, 14, 0, WallEdge.North, tiles.IdOf("wall_door"));
+        var regions = new SpriteRegion[tiles.Count + 1];
+        for (var i = 1; i <= tiles.Count; i++)
+            regions[i] = new SpriteRegion(i, 0, 0, 1, 1, 64, 128);
+        var cache = new ChunkMeshCache(tiles, regions, regions);
+        var (_, cut) = At(world, tiles, 16, 11, -1, -1);
+        cut.Step();
+        var output = new SpriteInstance[10 * Chunk.AREA];
+        var count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, 7, new CutawayWalls(cut), out _);
+        var sprites = output.AsSpan(0, count).ToArray();
+        // Its jamb beside room A's standing south wall carries the rounded rise: drawn, with no stub.
+        var door = Assert.Single(sprites, s => s.Layer == tiles.IdOf("wall_door") && s.X + s.Width / 2f == 0f);
+        Assert.Equal(0u, door.Cut & 0xFF);
+        Assert.Equal((uint)Cutaway.CORNER_RADIUS, SpriteInstance.CutRadius(door.Cut));
+
+        // Room A's door at (12, 14) lies inside A's window: cut, it goes whole.
+        (_, cut) = At(world, tiles, 11, 11, -1, -1);
+        cut.Step();
+        count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, 7, new CutawayWalls(cut), out _);
+        Assert.DoesNotContain(output.AsSpan(0, count).ToArray(), s => s.Layer == tiles.IdOf("wall_door") && s.X + s.Width / 2f == (12 - 14) * Cutaway.HALF_TILE);
     }
 }

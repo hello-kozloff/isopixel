@@ -77,15 +77,9 @@ public static class OcclusionAudit
         if (!mask[tx, ty])
             return false;
 
-        if ((s.Cut & 0xFF) != SpriteInstance.UNCUT)
-        {
-            // Wall cut to a stub: the shader discards what lies more than the stub above the front face's base.
-            var cx = MathF.Floor(px) + 0.5f;
-            var cy = MathF.Floor(py) + 0.5f;
-            var height = SpriteInstance.CutBase(SpriteInstance.CutSlot(s.Cut), s.X + s.Width / 2f, s.Y + s.Height - IsoProjection.TILE_HEIGHT, cx) - cy;
-            if (height > (s.Cut & 0xFF))
-                return false;
-        }
+        // Wall cut to a stub: the shader discards what lies above the stub inside the cut window (rounded at its ends).
+        if (SpriteInstance.IsCutAway(s, px, py))
+            return false;
 
         var alpha = (s.Tint >> 24) / 255f;
         if (hole is { } h)

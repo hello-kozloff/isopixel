@@ -30,6 +30,10 @@ const uint SLOT_NORTH = 1u;
 const uint SLOT_WEST = 2u;
 const uint SLOT_POST = 3u;
 const uint CUT_UNCUT = 255u;   // SpriteInstance.UNCUT
+// Light of a cut wall's faces (shader only, no CPU replica): the cap band, its back edge, the front edge under it.
+const float CUT_CAP_LIGHT = 1.3;
+const float CUT_CAP_EDGE = 0.7;
+const float CUT_FRONT_EDGE = 0.75;
 
 bool cellValid(uint cell) { return (cell >> 31) != 0u; }
 int cellX(uint cell) { return int(cell & 4095u); }
@@ -46,4 +50,24 @@ float cutBase(uint slot, vec2 anchor, float x) {
     float dx = x - anchor.x;
     float slope = slot == SLOT_NORTH ? 0.5 * dx : (slot == SLOT_WEST ? -0.5 * dx : -0.5 * abs(dx));
     return anchor.y + CUT_BASE_OFFSET + slope;
+}
+
+// Signed distance from a wall point to the part the cutaway removes (Isopixel.Render.SpriteInstance.CutDistance): negative inside it,
+// positive on what stays. The removed part is everything more than 'stub' above the wall's base inside the screen window span.x..span.y,
+// its two bottom corners rounded by 'radius', so the cut line rises from the stub through a quarter circle to a vertical edge.
+float cutDistance(float x, float height, float stub, float radius, vec2 span) {
+    vec2 q = vec2(min(x - span.x, span.y - x), height - stub);
+    vec2 w = vec2(radius) - q;
+    return length(max(w, 0.0)) + min(max(w.x, w.y), 0.0) - radius;
+}
+
+// Whether a removed point is part of the cut's cap, the top of the wall slab the cut lays open (Isopixel.Render.SpriteInstance.CutCap):
+// 'd' is cutDistance there (negative). A slab is CUT_BASE_OFFSET deep on screen at every height, so along the cut line its top shows as
+// a band that deep above the line. Where the cut rises into a vertical edge the band is the end face of the standing part, which the
+// camera sees only on one side: a north slab's left end (its +x face), a west slab's right end (its +y face); a post shows both.
+bool cutCap(uint slot, float x, float height, float stub, float radius, vec2 span, float d) {
+    if (d <= -CUT_BASE_OFFSET) return false;
+    if (height <= stub + radius || slot == SLOT_POST) return true;
+    bool left = x - span.x < span.y - x;
+    return slot == SLOT_NORTH ? left : !left;
 }

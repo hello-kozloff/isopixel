@@ -159,13 +159,13 @@ public sealed class VisibilitySystem
             Cutaway.CutRooms(world, Structure);
             for (var b = 1; b <= Structure.BuildingCount; b++)
             {
-                if (b != View.Own && View.IsCollapsed(b))
+                if (b != View.Own && View.CutsWalls(b))
                     Cutaway.AddBuilding(world, Structure, b);
             }
         }
 
         // 7. Wall heights and cell shades, 8. entity fades.
-        Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
+        Cutaway.Step();
         Sight.Animate(deltaSeconds);
         Fade.Update(store, player, Vision, View, deltaSeconds, tuning.EntityFadeSeconds);
         return View;
@@ -181,7 +181,7 @@ public sealed class VisibilitySystem
         Vision.Disable();
         Sight.Disable();
         Cutaway.Clear();
-        Cutaway.Step(deltaSeconds, tuning.CutawaySeconds);
+        Cutaway.Step();
         Fade.Update(store, player, null, null, deltaSeconds, tuning.EntityFadeSeconds);
         _lastX = int.MinValue;
     }
@@ -190,9 +190,12 @@ public sealed class VisibilitySystem
     private void Apply(VisibilityTuning tuning)
     {
         Cutaway.StubHeight = tuning.CutawayStub;
-        Cutaway.HoldSeconds = tuning.CutawayHoldSeconds;
+        Cutaway.CornerRadius = tuning.CutawayCornerRadius;
         View.HoldSeconds = tuning.CollapseHoldSeconds;
         Sight.FadeSeconds = tuning.SightFadeSeconds;
+        Vision.RangeCells = tuning.SightRange;
+        Vision.ConeDegrees = tuning.ConeDegrees;
+        Vision.PerceptionCells = tuning.PerceptionCells;
     }
 
     private static float Milliseconds(long start) => (float)Stopwatch.GetElapsedTime(start).TotalMilliseconds;

@@ -263,8 +263,9 @@ public sealed class ChunkMeshCache
     /// <summary>
     /// Copies the visible rows of <paramref name="level"/>, patching instances on the way: while <paramref name="fading"/> the sprites of a
     /// building fading on this level (<see cref="ILevelCut.Alpha"/>, after a level change) get the fade as tint alpha (dithered by the
-    /// shader); walls the <paramref name="walls"/> cut holds below full height get their current stub (a cut door keeps none: its two jambs
-    /// alone stood up as slivers at the ends of the opening). Untouched runs go out as block copies.
+    /// shader); walls the <paramref name="walls"/> cut holds below full height get their current stub, cut window and corner radius (a cut
+    /// door whose slab lies inside the window keeps none: its two jambs alone stood up as slivers at the ends of the opening; one at the
+    /// window's end is cut to the floor and keeps only the rounded rise). Untouched runs go out as block copies.
     /// </summary>
     private void CopyPatched<TLevel, TWall>(Chunk chunk, Mesh mesh, int level, bool fading, in TLevel levels, in TWall walls, Span<SpriteInstance> output, ref int written, ref int hidden)
         where TLevel : struct, ILevelCut
@@ -273,6 +274,7 @@ public sealed class ChunkMeshCache
         var x0 = chunk.Coord.X * Chunk.SIZE;
         var y0 = chunk.Coord.Y * Chunk.SIZE;
         var cutting = walls.Active && walls.Level == level;
+        var radius = cutting ? (uint)Math.Clamp(MathF.Round(walls.CornerRadius), 0f, SpriteInstance.MAX_CUT_RADIUS) : 0u;
         for (var row = level * Chunk.SIZE; row < (level + 1) * Chunk.SIZE; row++)
         {
             if (!RowVisible(mesh, row))
@@ -288,22 +290,36 @@ public sealed class ChunkMeshCache
                 var wx = x0 + (meta & Chunk.MASK);
                 var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
                 var alpha = fading ? levels.Alpha(slot, wx, wy, level) : 1f;
-                var height = cutting ? walls.HeightAt(slot, wx, wy) : WallCut.FULL;
+                var cut = cutting ? walls.CutAt(slot, wx, wy) : WallCutState.Uncut;
+                var height = cut.Height;
                 if (alpha >= 1f && height >= WallCut.FULL)
                     continue;
                 Flush(mesh.Instances, run, i, output, ref written);
                 run = i + 1;
+                var s = mesh.Instances[i];
+                var anchorX = s.X + s.Width / 2f;
+                // A cut door inside the window goes whole (its jambs alone stood up as slivers); one at the window's end, within a
+                // corner radius of it, is cut to the floor instead, so its jamb beside the standing wall carries the rounded rise.
+                var doorAtEnd = false;
                 if (height < WallCut.FULL && (meta & DOOR) != 0)
-                    continue;
+                {
+                    if (SlabInside(slot, anchorX, cut.Left + radius, cut.Right - radius))
+                        continue;
+                    doorAtEnd = true;
+                }
+
                 if (alpha <= 0f)
                 {
                     hidden++;
                     continue;
                 }
 
-                var s = mesh.Instances[i];
                 if (height < WallCut.FULL)
-                    s.Cut = SpriteInstance.PackCut((uint)MathF.Round(height), slot, rim: true);
+                {
+                    s.Cut = SpriteInstance.PackCut(doorAtEnd ? 0u : (uint)MathF.Round(height), slot, rim: true, radius);
+                    s.CutSpan = SpriteInstance.PackCutSpan(cut.Left, cut.Right, anchorX);
+                }
+
                 if (alpha < 1f)
                     s.Tint = (s.Tint & 0x00FFFFFFu) | (uint)(alpha * 255f) << 24;
                 Put(s, output, ref written);
@@ -311,6 +327,14 @@ public sealed class ChunkMeshCache
 
             Flush(mesh.Instances, run, end, output, ref written);
         }
+    }
+
+    /// <summary>Whether the front face of a wall in <paramref name="slot"/> anchored at <paramref name="anchorX"/> lies inside the cut window (a north wall runs right of its anchor, a west wall left of it).</summary>
+    private static bool SlabInside(WallSlot slot, float anchorX, float left, float right)
+    {
+        var lo = slot == WallSlot.West ? anchorX - IsoProjection.TILE_HEIGHT : anchorX;
+        var hi = slot == WallSlot.West ? anchorX : anchorX + IsoProjection.TILE_HEIGHT;
+        return left <= lo && hi <= right;
     }
 
     /// <summary>Creates <paramref name="count"/> spare meshes with room for <paramref name="instances"/> sprites, so streaming after start does not allocate.</summary>

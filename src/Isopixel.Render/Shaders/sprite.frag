@@ -12,9 +12,10 @@ layout(location = 2) in vec3 vLight; // linear light multiplier
 layout(location = 3) in vec2 vArt;   // art pixel position of the fragment
 layout(location = 4) in float vOcc;  // 0..1: how much this sprite is an occluder of the player
 layout(location = 5) flat in vec2 vAnchor; // wall anchor (cell top corner), art pixels
-layout(location = 6) flat in uint vCut;    // bits 0..7 stub height (255 whole), 8..9 wall slot (1 north, 2 west, 3 post), 10 rim
+layout(location = 6) flat in uint vCut;    // bits 0..7 stub height (255 whole), 8..9 wall slot (1 north, 2 west, 3 post), 10 rim, 11..17 corner radius
 layout(location = 7) in float vCursorOcc;  // 1 when the aim cursor's hole applies to this sprite
 layout(location = 8) in float vDesat;      // how much to grey out (cells out of sight)
+layout(location = 9) flat in vec2 vSpan;   // cut window, art pixel x
 
 layout(location = 0) out vec4 outColor;
 
@@ -22,16 +23,26 @@ void main() {
     vec4 texel = texture(uAtlas, vUv);
     // Hard-edged pixel art: alpha test with depth write. Translucent sprites get their own pass later.
     if (texel.a < 0.5) discard;
-    // Wall cutaway: keep only the stub, the part of the wall up to 'stub' art pixels above the base of its front face (a line
-    // down-right for north walls, down-left for west walls, a V for corner posts). Measured at art pixel centres, like
-    // Isopixel.Render.SpriteInstance.CutBase and the CPU audit.
+    // Wall cutaway: inside the cut window keep only the stub, the part of the wall up to 'stub' art pixels above the base of its front
+    // face (a line down-right for north walls, down-left for west walls, a V for corner posts); at the window's ends the cut rises to a
+    // vertical edge through rounded corners. With the rim the cut shows the slab's volume: a lit cap band (the slab's top, see
+    // cutCap) above the line with a dark back edge, and a dark 1 px front edge just under it. Measured at art pixel centres, like
+    // Isopixel.Render.SpriteInstance.IsCutAway and the CPU audit.
     float shade = 1.0;
     uint stub = vCut & 255u;
     if (stub != CUT_UNCUT) {
         vec2 a = floor(vArt) + 0.5;
         float h = cutBase((vCut >> 8) & 3u, vAnchor, a.x) - a.y;
-        if (h > float(stub)) discard;
-        if ((vCut & 0x400u) != 0u && h > float(stub) - 2.0) shade = 0.6;
+        float radius = float((vCut >> 11) & 127u);
+        float d = cutDistance(a.x, h, float(stub), radius, vSpan);
+        bool rim = (vCut & 0x400u) != 0u;
+        if (d < 0.0) {
+            // The cap: the slab's top (and its seen end face) laid open by the cut, lit like a top face, with a dark back edge.
+            if (!rim || !cutCap((vCut >> 8) & 3u, a.x, h, float(stub), radius, vSpan, d)) discard;
+            shade = d < 1.0 - CUT_BASE_OFFSET ? CUT_CAP_EDGE : CUT_CAP_LIGHT;
+        } else if (rim && d < 1.0) {
+            shade = CUT_FRONT_EDGE;
+        }
     }
     float alpha = vTint.a;
     // Occlusion hole: sprites between the camera and the player turn see-through in a circle around the player's chest

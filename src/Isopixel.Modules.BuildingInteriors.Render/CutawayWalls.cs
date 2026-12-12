@@ -12,11 +12,13 @@ public readonly struct CutawayWalls(Cutaway? cutaway) : IWallCut
 
     public int Level => _cutaway!.Level;
 
+    public float CornerRadius => _cutaway!.CornerRadius;
+
     public bool Touches(int x0, int y0, int size)
     {
         var cut = _cutaway!;
         return !(cut.MaxX < x0 || cut.MinX >= x0 + size || cut.MaxY < y0 || cut.MinY >= y0 + size);
     }
 
-    public float HeightAt(WallSlot slot, int x, int y) => _cutaway!.HeightAt(slot, x, y);
+    public WallCutState CutAt(WallSlot slot, int x, int y) => _cutaway!.CutAt(slot, x, y);
 }

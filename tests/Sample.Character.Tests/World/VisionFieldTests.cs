@@ -129,10 +129,13 @@ public sealed class VisionFieldTests
         var (world, tiles) = House();
         var vision = Look(world, tiles, 30.5f, 30.5f, 0); // facing +x
         Assert.True(vision.CanSee(40, 30), "ahead");
-        Assert.True(vision.CanSee(40, 37), "ahead, inside 72 degrees");
+        Assert.True(vision.CanSee(38, 35), "ahead, inside half the cone");
+        Assert.False(vision.CouldSee(43, 30), "ahead, beyond the sight range");
         Assert.False(vision.CanSee(22, 30), "behind");
         Assert.True(vision.CouldSee(22, 30), "behind, but in line of sight");
-        Assert.True(vision.CanSee(28, 30), "behind, within 3.5 cells");
+        Assert.True(vision.CanSee(29, 30), "behind, within the perception circle");
+        Assert.False(vision.CanSee(28, 30), "behind, past the perception circle");
+        Assert.False(vision.CanSee(30, 40), "at the side, outside the cone");
         Assert.False(vision.CanSee(30, 50), "beyond the radius");
     }
 
@@ -182,7 +185,7 @@ public sealed class VisionFieldTests
             }
         }
 
-        var vision = new VisionField(tiles);
+        var vision = new VisionField(tiles) { RangeCells = VisionField.RADIUS };
         Assert.True(vision.Update(world, 16.5f, 16.5f, 0, 0, 1, 0, null));
         Assert.True(vision.CouldSee(34, 16), "no chunk, nothing blocks");
 
