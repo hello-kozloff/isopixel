@@ -21,7 +21,7 @@ public sealed class SightWindow
     /// higher storeys sit three cells further per level; with the origin snapped to 16 cells the margin around the player is 80..96
     /// cells (M7.7: 128 left only 48..64, so remembered ground at the corners went black in a hard square).
     /// </summary>
-    public const int SIDE = 192;
+    public const int SIDE = SightMask.SIDE;
     public const byte UNSEEN = 0;
     public const byte SEEN = 1;
     public const byte VISIBLE = 2;
@@ -84,6 +84,9 @@ public sealed class SightWindow
     /// along that side (the walls standing there are shaded as one facade).
     /// </summary>
     public ReadOnlySpan<uint> ShadePacked => MemoryMarshal.Cast<byte, uint>(_shade);
+
+    /// <summary>The window as the renderer takes it (see <see cref="SpriteRenderer.SetSight"/>).</summary>
+    public SightMask Mask => new(ShadePacked, Version, OriginX, OriginY, Level);
 
     /// <summary>Shade of a cell, 0..255 (see the class summary); 0 outside the window.</summary>
     public byte ShadeAt(int x, int y)

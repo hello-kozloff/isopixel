@@ -55,11 +55,14 @@ public sealed class Cutaway
         Array.Fill(_height, FULL);
     }
 
+    /// <summary>Default seconds a cut wall stays down after it stops being cut, so turning in a doorway does not pump the walls.</summary>
+    public const float DEFAULT_HOLD_SECONDS = 0.3f;
+
     /// <summary>Art pixels a cut edge keeps (live tuning; 0..<see cref="FULL"/>).</summary>
     public float StubHeight { get; set; } = STUB;
 
     /// <summary>Seconds an edge that is no longer cut stays down before it rises (live tuning).</summary>
-    public float HoldSeconds { get; set; } = VisibilityTuning.CUTAWAY_HOLD;
+    public float HoldSeconds { get; set; } = DEFAULT_HOLD_SECONDS;
 
     /// <summary>Level the cut edges are on.</summary>
     public int Level { get; private set; }
@@ -99,7 +102,7 @@ public sealed class Cutaway
     /// can step there.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public void Update(WorldMap world, StructureMap structure, int x, int y, int level, int forwardX, int forwardY, VisionField? vision = null)
+    public void Update(WorldMap world, StructureMap structure, int x, int y, int level, int forwardX, int forwardY, IVisibilityQuery? vision = null)
     {
         PickRooms(world, structure, x, y, level, forwardX, forwardY, vision);
         CutRooms(world, structure);
@@ -109,7 +112,7 @@ public sealed class Cutaway
     /// The first half of <see cref="Update"/>: picks the cut rooms (<see cref="Rooms"/>) without touching the edges, so the view
     /// cut can collapse the buildings of rooms peeked into from outside before the edges are cut (see <see cref="CutRooms"/>).
     /// </summary>
-    public void PickRooms(WorldMap world, StructureMap structure, int x, int y, int level, int forwardX, int forwardY, VisionField? vision = null)
+    public void PickRooms(WorldMap world, StructureMap structure, int x, int y, int level, int forwardX, int forwardY, IVisibilityQuery? vision = null)
     {
         RoomCount = 0;
         if (level != Level)

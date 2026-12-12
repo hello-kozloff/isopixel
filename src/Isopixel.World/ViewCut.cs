@@ -38,8 +38,11 @@ public sealed class ViewCut
 
     public ViewCut() => Array.Fill(_alpha, 1f);
 
+    /// <summary>Default seconds a building stays collapsed after it stops covering the player.</summary>
+    public const float DEFAULT_HOLD_SECONDS = 0.3f;
+
     /// <summary>Seconds a building stays collapsed after it stops covering (live tuning).</summary>
-    public float HoldSeconds { get; set; } = VisibilityTuning.COLLAPSE_HOLD;
+    public float HoldSeconds { get; set; } = DEFAULT_HOLD_SECONDS;
 
     /// <summary>False with no player to look through (free camera): everything is drawn.</summary>
     public bool Enabled { get; private set; }
@@ -105,7 +108,7 @@ public sealed class ViewCut
     /// collapse too. Returns true when the set of collapsed buildings changed (the cutaway targets must be refreshed).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public bool Update(StructureMap structure, int x, int y, int level, VisionField? vision = null, ReadOnlySpan<int> cutRooms = default)
+    public bool Update(StructureMap structure, int x, int y, int level, IVisibilityQuery? vision = null, ReadOnlySpan<int> cutRooms = default)
     {
         var wasEnabled = Enabled;
         var oldLevel = Level;

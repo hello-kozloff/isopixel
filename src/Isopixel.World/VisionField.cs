@@ -12,7 +12,7 @@ namespace Isopixel.World;
 /// <see cref="SeenMemory"/>. Recomputes only when the half cell, the level, the 8-way facing or a chunk of the window changes.
 /// Pure CPU, deterministic, no allocation after construction.
 /// </summary>
-public sealed class VisionField
+public sealed class VisionField : IVisibilityQuery
 {
     public const int RADIUS = 20;
     public const int SIDE = 2 * RADIUS + 1;

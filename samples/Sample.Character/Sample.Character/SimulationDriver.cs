@@ -78,7 +78,7 @@ internal sealed class SimulationDriver(EntitySimulation sim, EntityId player, Pl
     }
 
     /// <summary>The player's screen spot for the occlusion hole; null without a followed player (free camera) or when switched off with O.</summary>
-    public PlayerOccluder? Occluder()
+    public SeeThroughHole? Occluder()
     {
         var store = sim.Store;
         if (!input.Follow || !input.Occlusion || !tuning.Hole || !store.IsAlive(player))

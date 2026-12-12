@@ -277,24 +277,24 @@ internal static class ClientApp
                 if (options.EntitySprites)
                 {
                     entitySprites.PixelZoom = camera.Zoom;
-                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility.Fade, entityLight, out entityTotal);
+                    written += entitySprites.Build(instances[written..], driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility.Fade.Values, entityLight, out entityTotal);
                 }
                 else
                 {
                     var modelInstances = renderer.Models!.Begin(renderer.FrameSlot);
                     modelBuilder.PixelZoom = camera.Zoom;
                     pose.Step(store, deltaSeconds);
-                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility.Fade, entityLight, out entityTotal);
+                    var modelCount = modelBuilder.Build(modelInstances, driver.Alpha, originX, originY, visibleWidth, visibleHeight, viewLevel, visibility.Fade.Values, entityLight, out entityTotal);
                     renderer.Models.SetCount(modelCount);
                 }
 
                 if (!options.Automation)
                     inventoryControls.Update();
-                written += itemSprites.Build(instances[written..], originX, originY, visibleWidth, visibleHeight, viewLevel, visibility.Fade, entityLight, out var itemTotal);
+                written += itemSprites.Build(instances[written..], originX, originY, visibleWidth, visibleHeight, viewLevel, visibility.Fade.Values, entityLight, out var itemTotal);
                 entityTotal += itemTotal;
                 total += entityTotal;
                 var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
-                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light, Occluder = driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0, Cursor = tuning.CursorHole ? AimCursor(playerInput, camera, originX, originY, window.ContentScale) : null };
+                view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = dayClock.Light, Hole = driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0, Cursor = tuning.CursorHole ? AimCursor(playerInput, camera, originX, originY, window.ContentScale) : null };
                 worldStats.LoadedChunks = world.ChunkCount;
                 worldStats.MeshCount = meshes.MeshCount;
                 if (frames % 30 == 0)
@@ -306,12 +306,15 @@ internal static class ClientApp
                 {
                     renderer.RequestCapture();
                     auditSprites = instances[..Math.Min(written, instances.Length)].ToArray();
-                    auditLine = Audit(auditSprites, masks, personMask, sim, player, visibility.Vision, view.Occluder, meshes.LastHidden, viewCut, options.Scenario ?? "-");
+                    auditLine = Audit(auditSprites, masks, personMask, sim, player, visibility.Vision, view.Hole, meshes.LastHidden, viewCut, options.Scenario ?? "-");
                 }
             }
 
             renderer.Sprites.SetCount(written);
-            renderer.Sprites.SetSight(renderer.FrameSlot, stress ? null : driver.Visibility.Sight);
+            if (!stress && driver.Visibility.Sight is { Enabled: true } sight)
+                renderer.Sprites.SetSight(renderer.FrameSlot, sight.Mask);
+            else
+                renderer.Sprites.ClearSight();
             stats.SpritesDrawn = written;
             stats.SpritesTotal = total;
             var sceneMs = Stopwatch.GetElapsedTime(sceneStart).TotalMilliseconds;
@@ -371,7 +374,7 @@ internal static class ClientApp
     /// Occlusion metrics of a captured frame (see <see cref="OcclusionAudit"/>): the player's visible share with and without the hole,
     /// the average of probe people standing around the player (0 for a probe the visibility rules would not draw), cut and hidden sprites.
     /// </summary>
-    private static string Audit(SpriteInstance[] sprites, SpriteMasks masks, SpriteMask person, EntitySimulation sim, EntityId player, VisionField vision, PlayerOccluder? hole, int hidden, ViewCut viewCut, string name)
+    private static string Audit(SpriteInstance[] sprites, SpriteMasks masks, SpriteMask person, EntitySimulation sim, EntityId player, VisionField vision, SeeThroughHole? hole, int hidden, ViewCut viewCut, string name)
     {
         var store = sim.Store;
         if (!store.IsAlive(player))

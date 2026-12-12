@@ -13,6 +13,9 @@ public sealed class EntityFade(int capacity)
 {
     private readonly float[] _alpha = new float[capacity];
 
+    /// <summary>Opacity per store slot, as the entity builders take it.</summary>
+    public ReadOnlySpan<float> Values => _alpha;
+
     /// <summary>Opacity of the entity in a store slot.</summary>
     public float Alpha(int slot) => (uint)slot < (uint)_alpha.Length ? _alpha[slot] : 1f;
 

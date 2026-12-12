@@ -23,7 +23,7 @@ public static class OcclusionAudit
     private static ReadOnlySpan<float> Bayer => [0f, 8f, 2f, 10f, 12f, 4f, 14f, 6f, 3f, 11f, 1f, 9f, 15f, 7f, 13f, 5f];
 
     /// <summary>Share of the silhouette's opaque pixels that no nearer sprite covers, 0..1 (1 for an empty silhouette).</summary>
-    public static float VisibleFraction(ReadOnlySpan<SpriteInstance> sprites, SpriteMasks masks, in Silhouette target, PlayerOccluder? hole)
+    public static float VisibleFraction(ReadOnlySpan<SpriteInstance> sprites, SpriteMasks masks, in Silhouette target, SeeThroughHole? hole)
     {
         var mask = target.Mask;
         var left = target.X;
@@ -62,7 +62,7 @@ public static class OcclusionAudit
     }
 
     /// <summary>Whether the sprite shader writes this sprite at an art-pixel point (sprite.frag, same rules and constants).</summary>
-    public static bool Covers(in SpriteInstance s, SpriteMasks masks, float px, float py, PlayerOccluder? hole)
+    public static bool Covers(in SpriteInstance s, SpriteMasks masks, float px, float py, SeeThroughHole? hole)
     {
         if (px < s.X || px >= s.X + s.Width || py < s.Y || py >= s.Y + s.Height)
             return false;
@@ -90,14 +90,14 @@ public static class OcclusionAudit
         if (hole is { } h)
         {
             var ahead = s.Depth - h.Depth;
-            var covers = (s.Height > PlayerOccluder.TALL_SPRITE_PX || ahead > PlayerOccluder.HALF_LEVEL_DEPTH) && (s.Cut & 0xFF) == SpriteInstance.UNCUT && h.InRange(s.Cell) && h.Overlaps(s);
+            var covers = (s.Height > SeeThroughHole.TALL_SPRITE_PX || ahead > SeeThroughHole.HALF_LEVEL_DEPTH) && (s.Cut & 0xFF) == SpriteInstance.UNCUT && h.InRange(s.Cell) && h.Overlaps(s);
             var occ = covers ? Math.Clamp(ahead / IsoProjection.DEPTH_PER_DIAGONAL, 0f, 1f) : 0f;
             if (occ > 0f)
             {
                 var dx = px - h.X;
                 var dy = py - h.Y;
                 var r = MathF.Sqrt(dx * dx + dy * dy) / h.HoleRadius;
-                var t = Math.Clamp((r - PlayerOccluder.HOLE_SOFT_START) / (1f - PlayerOccluder.HOLE_SOFT_START), 0f, 1f);
+                var t = Math.Clamp((r - SeeThroughHole.HOLE_SOFT_START) / (1f - SeeThroughHole.HOLE_SOFT_START), 0f, 1f);
                 var smooth = t * t * (3f - 2f * t);
                 var holeAlpha = h.CoreAlpha + (1f - h.CoreAlpha) * smooth;
                 alpha = MathF.Min(alpha, 1f + (holeAlpha - 1f) * occ);

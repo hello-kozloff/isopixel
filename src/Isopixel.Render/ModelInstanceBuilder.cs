@@ -43,11 +43,11 @@ public sealed class ModelInstanceBuilder
     public static float YawOf(int facing) => _yaw[facing];
 
     public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, out int total) =>
-        Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, null, out total);
+        Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, default, out total);
 
-    /// <summary>As the other overload; entities are faded by <paramref name="fade"/> (skipped at 0, dithered in between).</summary>
-    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, EntityFade? fade, out int total) =>
-        Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, fade, null, out total);
+    /// <summary>As the other overload; entities are faded by <paramref name="opacities"/>, indexed by store slot (skipped at 0, dithered in between; slots past the end and an empty span are opaque).</summary>
+    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, ReadOnlySpan<float> opacities, out int total) =>
+        Build(output, alpha, originX, originY, visibleWidth, visibleHeight, maxLevel, opacities, null, out total);
 
     /// <summary>
     /// Device pixels per art pixel to round entity positions to (the camera zoom), so entities sit on whole device pixels like the tiles and
@@ -59,7 +59,7 @@ public sealed class ModelInstanceBuilder
     public EntityPose? Pose { get; set; }
 
     /// <summary>As the other overloads; entities are lit by <paramref name="light"/> (unlit when null).</summary>
-    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, EntityFade? fade, EntityLight? light, out int total)
+    public int Build(Span<ModelInstance> output, float alpha, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, ReadOnlySpan<float> opacities, EntityLight? light, out int total)
     {
         var s = _store;
         var count = 0;
@@ -72,7 +72,7 @@ public sealed class ModelInstanceBuilder
             var x = s.RenderX(i, alpha);
             var y = s.RenderY(i, alpha);
             var level = s.Level[i];
-            var opacity = fade?.Alpha(i) ?? 1f;
+            var opacity = (uint)i < (uint)opacities.Length ? opacities[i] : 1f;
             if (level > maxLevel || opacity <= 0f)
                 continue;
             var (sx, sy) = IsoProjection.ToScreen(x, y, s.RenderHeight(i, alpha));

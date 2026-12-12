@@ -8,7 +8,7 @@ namespace Isopixel.Render;
 /// <summary>Where the scene is looking, in iso art pixels. Built by the client from <see cref="IsoCamera"/>.</summary>
 /// <remarks><paramref name="DimBelow"/>: floor tiles whose cell is on a lower level are drawn at x0.85 light (the player is upstairs); 0 dims nothing.
 /// <paramref name="Cursor"/>: the aim cursor in art pixels while aiming (a second, depth-free hole), null otherwise.</remarks>
-public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, float DepthBias = 0f, SceneLight? Light = null, PlayerOccluder? Occluder = null, int DimBelow = 0, (float X, float Y)? Cursor = null);
+public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, float DepthBias = 0f, SceneLight? Light = null, SeeThroughHole? Hole = null, int DimBelow = 0, (float X, float Y)? Cursor = null);
 
 /// <summary>Sun colour and ambient floor as linear multipliers, applied to lit sprites by the vertex shader.</summary>
 public readonly record struct SceneLight(float SunR, float SunG, float SunB, float AmbientR, float AmbientG, float AmbientB)
@@ -68,8 +68,8 @@ public sealed unsafe class SpriteRenderer : IDisposable
         _sightVersions = new int[framesInFlight];
         for (var i = 0; i < framesInFlight; i++)
         {
-            _sightBuffers[i] = new GpuBuffer(context, SightWindow.SIDE * SightWindow.SIDE * 2, VkBufferUsageFlags.StorageBufferBit);
-            new Span<byte>(_sightBuffers[i].Mapped, SightWindow.SIDE * SightWindow.SIDE * 2).Clear();
+            _sightBuffers[i] = new GpuBuffer(context, SightMask.SIDE * SightMask.SIDE * 2, VkBufferUsageFlags.StorageBufferBit);
+            new Span<byte>(_sightBuffers[i].Mapped, SightMask.SIDE * SightMask.SIDE * 2).Clear();
             _sightVersions[i] = -1;
         }
 
@@ -180,24 +180,21 @@ public sealed unsafe class SpriteRenderer : IDisposable
 
     /// <summary>
     /// Line of sight for this frame slot's draw (binding 2): copies the window into the slot's buffer when it changed since the slot
-    /// last saw it. Null or a disabled window switches the shading off.
+    /// last saw it. <see cref="ClearSight"/> switches the shading off.
     /// </summary>
-    public void SetSight(int frameSlot, SightWindow? sight)
+    public void SetSight(int frameSlot, in SightMask sight)
     {
-        if (sight is not { Enabled: true })
-        {
-            _sightOn = 0f;
-            return;
-        }
-
         if (_sightVersions[frameSlot] != sight.Version)
         {
-            sight.ShadePacked.CopyTo(new Span<uint>(_sightBuffers[frameSlot].Mapped, sight.ShadePacked.Length));
+            sight.Packed.CopyTo(new Span<uint>(_sightBuffers[frameSlot].Mapped, sight.Packed.Length));
             _sightVersions[frameSlot] = sight.Version;
         }
 
         (_sightX, _sightY, _sightLevel, _sightOn) = (sight.OriginX & 4095, sight.OriginY & 4095, sight.Level, 1f);
     }
+
+    /// <summary>No line of sight shading for the next draws (no viewer, or a stress scene).</summary>
+    public void ClearSight() => _sightOn = 0f;
 
     /// <summary>Sets how many instances of the span returned by <see cref="Begin"/> are valid.</summary>
     public void SetCount(int count)
@@ -220,9 +217,9 @@ public sealed unsafe class SpriteRenderer : IDisposable
         var light = view.Light ?? SceneLight.Full;
         var push = new PushData(view.OriginX, view.OriginY, extent.Width, extent.Height, view.Zoom, 1f / IsoProjection.DEPTH_RANGE, view.DepthBias,
             light.SunR, light.SunG, light.SunB, light.AmbientR, light.AmbientG, light.AmbientB,
-            view.Occluder?.X ?? 0f, view.Occluder?.Y ?? 0f, view.Occluder?.Depth ?? 0f, view.Occluder is null ? 0f : 1f,
-            view.Occluder?.HoleRadius ?? PlayerOccluder.RADIUS, view.Occluder?.CoreAlpha ?? PlayerOccluder.MIN_ALPHA, view.DimBelow,
-            (view.Occluder?.CellX ?? 0) & 4095, (view.Occluder?.CellY ?? 0) & 4095, view.Occluder?.Level ?? 0,
+            view.Hole?.X ?? 0f, view.Hole?.Y ?? 0f, view.Hole?.Depth ?? 0f, view.Hole is null ? 0f : 1f,
+            view.Hole?.HoleRadius ?? SeeThroughHole.RADIUS, view.Hole?.CoreAlpha ?? SeeThroughHole.MIN_ALPHA, view.DimBelow,
+            (view.Hole?.CellX ?? 0) & 4095, (view.Hole?.CellY ?? 0) & 4095, view.Hole?.Level ?? 0,
             view.Cursor?.X ?? 0f, view.Cursor?.Y ?? 0f, view.Cursor is null ? 0f : 1f,
             _sightX, _sightY, _sightLevel, _sightOn);
         commandBuffer.PushConstants(_pipelineLayout, VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit, (ByteSize)0, push);

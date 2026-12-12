@@ -57,7 +57,7 @@ void main() {
     vArt = p;
     vAnchor = vec2(s.pos.x + s.size.x * 0.5, s.pos.y + s.size.y - TILE_HEIGHT);
     vCut = s.cut;
-    // Occlusion hole eligibility (see sprite.frag, Isopixel.Render.PlayerOccluder): nearer than the player (ramped over one diagonal, 16
+    // Occlusion hole eligibility (see sprite.frag, Isopixel.Render.SeeThroughHole): nearer than the player (ramped over one diagonal, 16
     // depth units), able to cover a person (tall: walls, blocks, stairs; or on a higher level, half a level is 131072 depth units),
     // not cut down to a stub, and standing at most 3 diagonals south-east of the player's cell (and at most one cell north or west).
     float ahead = s.depth - pc.holeDepth;
@@ -70,7 +70,7 @@ void main() {
         int dl = cellLevel(s.cell) - int(pc.holeLevel);
         near = dl >= 0 && dx >= -1 && dy >= -1 && dx + dy <= 2 * HOLE_DIAGONALS;
     }
-    // Only a sprite whose drawn shape can overlap the player's body box opens (Isopixel.Render.PlayerOccluder.Overlaps): a wall is its
+    // Only a sprite whose drawn shape can overlap the player's body box opens (Isopixel.Render.SeeThroughHole.Overlaps): a wall is its
     // slab's parallelogram (96 px above the edge line), anything else its quad. A side wall beside the player stays solid.
     bool overlaps = false;
     if (pc.holeOn > 0.5 && tall && near) {

@@ -24,7 +24,7 @@ public sealed class ItemSpriteBuilder
     }
 
     /// <summary>Writes visible item sprites; returns how many. <paramref name="total"/> counts the visible ones that wanted a slot.</summary>
-    public int Build(Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, EntityFade? fade, EntityLight? light, out int total)
+    public int Build(Span<SpriteInstance> output, float originX, float originY, float visibleWidth, float visibleHeight, int maxLevel, ReadOnlySpan<float> opacities, EntityLight? light, out int total)
     {
         var s = _store;
         var count = 0;
@@ -37,7 +37,7 @@ public sealed class ItemSpriteBuilder
             var x = s.X[i];
             var y = s.Y[i];
             var level = s.Level[i];
-            var opacity = fade?.Alpha(i) ?? 1f;
+            var opacity = (uint)i < (uint)opacities.Length ? opacities[i] : 1f;
             if (level > maxLevel || opacity <= 0f)
                 continue;
             var region = _regions[s.Item[i]];

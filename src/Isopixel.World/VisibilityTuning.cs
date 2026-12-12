@@ -6,10 +6,10 @@ namespace Isopixel.World;
 public sealed class VisibilityTuning
 {
     /// <summary>Default seconds a cut wall stays down after it stops being cut, so turning in a doorway does not pump the walls.</summary>
-    public const float CUTAWAY_HOLD = 0.3f;
+    public const float CUTAWAY_HOLD = Isopixel.World.Cutaway.DEFAULT_HOLD_SECONDS;
 
     /// <summary>Default seconds a building stays collapsed after it stops covering the player.</summary>
-    public const float COLLAPSE_HOLD = 0.3f;
+    public const float COLLAPSE_HOLD = Isopixel.World.ViewCut.DEFAULT_HOLD_SECONDS;
 
     /// <summary>Default seconds an entity takes to fade out of or into sight.</summary>
     public const float ENTITY_FADE = 0.3f;

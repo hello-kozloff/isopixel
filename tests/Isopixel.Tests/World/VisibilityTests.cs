@@ -127,9 +127,9 @@ public sealed class VisibilityTests
         var fade = new EntityFade(8);
         fade.ShowAll();
         fade.Update(sim.Store, player, vision, null, 0.15f);
-        Assert.Equal(2, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, fade, null, out _));
+        Assert.Equal(2, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, fade.Values, null, out _));
         Assert.InRange(output[1].Tint >> 24, 1u, 254u);
         fade.Update(sim.Store, player, vision, null, 0.15f);
-        Assert.Equal(1, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, fade, null, out _));
+        Assert.Equal(1, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, fade.Values, null, out _));
     }
 }

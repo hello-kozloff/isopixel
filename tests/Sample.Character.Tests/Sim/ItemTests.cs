@@ -235,7 +235,7 @@ public sealed class ItemTests
         var builder = new ItemSpriteBuilder(sim.Store, regions);
         var output = new SpriteInstance[8];
 
-        var count = builder.Build(output, -1e5f, -1e5f, 2e5f, 2e5f, 7, null, null, out var total);
+        var count = builder.Build(output, -1e5f, -1e5f, 2e5f, 2e5f, 7, default, null, out var total);
         Assert.Equal(2, count);
         Assert.Equal(2, total);
         Assert.Equal(10, output[0].Width);
