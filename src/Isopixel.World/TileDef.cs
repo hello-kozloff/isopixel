@@ -20,6 +20,7 @@ public enum TileKind : byte
 /// <see cref="SpriteWest"/> on a west edge. <see cref="Post"/> marks the corner post of two walls (a wall on a north edge that only fills the corner square), cut by the
 /// cutaway's corner rule. <see cref="Transparent"/> walls (windows) block movement when solid but not sight. <see cref="Water"/> cells are floor-like but nobody can stand in them (light still passes). Stairs rise toward (<see cref="ClimbX"/>, <see cref="ClimbY"/>), a unit step along one axis; a flight
 /// of <see cref="StairSteps"/> cells climbs one level, this cell being cell <see cref="StairStep"/> of it (0 at the low end).
+/// A wall's <see cref="Opening"/> is the window or doorway the cutaway outlines on it.
 /// </summary>
 public sealed record TileDef(
     ushort Id,
@@ -36,5 +37,14 @@ public sealed record TileDef(
     bool Post = false,
     bool Transparent = false,
     int StairStep = 0,
-    int StairSteps = 1
+    int StairSteps = 1,
+    WallOpening? Opening = null
 );
+
+/// <summary>
+/// The opening of a wall tile (a window, a doorway) on its front face, for the wall cutaway: where a cut removes the wall, its
+/// renderer outlines the opening, so a window or a door still shows in a wall cut down to its stub. <see cref="Left"/> and
+/// <see cref="Right"/> run along the wall's edge, 0..1 from the end of lower x (north edges) or lower y (west edges);
+/// <see cref="Bottom"/> and <see cref="Top"/> are art pixels above the wall's base (0..255).
+/// </summary>
+public readonly record struct WallOpening(float Left, float Right, float Bottom, float Top);

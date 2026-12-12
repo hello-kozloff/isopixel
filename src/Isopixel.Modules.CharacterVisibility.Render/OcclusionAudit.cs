@@ -77,8 +77,10 @@ public static class OcclusionAudit
         if (!mask[tx, ty])
             return false;
 
-        // Wall cut to a stub: the shader discards what lies above the stub inside the cut window (rounded at its ends).
-        if (SpriteInstance.IsCutAway(s, px, py))
+        // Wall cut to a stub: the shader discards what lies above the stub inside the cut window (rounded at its ends), except the cap and
+        // the outline of an opening, which it leaves out over the player's body.
+        var cut = SpriteInstance.CutPixelAt(s, px, py);
+        if (cut == SpriteInstance.CutPixel.Removed || (cut == SpriteInstance.CutPixel.Outline && hole is { } body && body.InBody(px, py)))
             return false;
 
         var alpha = (s.Tint >> 24) / 255f;

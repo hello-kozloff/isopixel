@@ -34,9 +34,10 @@ public sealed class CutawayTests
     /// splits it into room A (10..13) and room B (14..17). South wall on the north edges of y = 14 with a door at x = 12, east wall on
     /// the west edges of x = 18, corner post on the north edge of (18, 14).
     /// </summary>
-    private static (WorldMap World, TileRegistry Tiles) House()
+    private static (WorldMap World, TileRegistry Tiles) House() => House(TileRegistry.Parse(TILES));
+
+    private static (WorldMap World, TileRegistry Tiles) House(TileRegistry tiles)
     {
-        var tiles = TileRegistry.Parse(TILES);
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         for (var y = -1; y <= 1; y++)
         {
@@ -270,6 +271,31 @@ public sealed class CutawayTests
         Assert.Equal(a.Left, b.Left);
         Assert.Equal(a.Right, b.Right);
         Assert.True(a.Right > 4 * Cutaway.HALF_TILE);
+    }
+
+    [Fact]
+    public void ACutDoorWithAnOpeningStaysCutToTheFloorForItsOutline()
+    {
+        var json = TILES.Replace(
+            "\"name\": \"wall_door\", \"kind\": \"wall\", \"sprite\": \"n\", \"spriteWest\": \"w\", \"offsetY\": -96, \"layer\": 2 }",
+            "\"name\": \"wall_door\", \"kind\": \"wall\", \"sprite\": \"n\", \"spriteWest\": \"w\", \"offsetY\": -96, \"layer\": 2, \"opening\": { \"left\": 0.08, \"right\": 0.92, \"bottom\": 0, \"top\": 82 } }",
+            StringComparison.Ordinal);
+        var tiles = TileRegistry.Parse(json);
+        Assert.Equal(new WallOpening(0.08f, 0.92f, 0f, 82f), tiles[tiles.IdOf("wall_door")].Opening);
+        var (world, _) = House(tiles);
+        var regions = new SpriteRegion[tiles.Count + 1];
+        for (var i = 1; i <= tiles.Count; i++)
+            regions[i] = new SpriteRegion(i, 0, 0, 1, 1, 64, 128);
+        var cache = new ChunkMeshCache(tiles, regions, regions);
+        var (_, cut) = At(world, tiles, 11, 11, -1, -1);
+        cut.Step();
+        var output = new SpriteInstance[10 * Chunk.AREA];
+        var count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, 7, new CutawayWalls(cut), out _);
+        // Room A's door at (12, 14) lies inside A's window: cut to the floor, no cap (rim), its opening packed for the outline.
+        var door = Assert.Single(output.AsSpan(0, count).ToArray(), s => s.Layer == tiles.IdOf("wall_door") && s.X + s.Width / 2f == (12 - 14) * Cutaway.HALF_TILE);
+        Assert.Equal(0u, door.Cut & 0xFF);
+        Assert.Equal(0u, door.Cut & (1u << 10));
+        Assert.Equal(SpriteInstance.PackOpening(new WallOpening(0.08f, 0.92f, 0f, 82f)), door.Opening);
     }
 
     [Fact]

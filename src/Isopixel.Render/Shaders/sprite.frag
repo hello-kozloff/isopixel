@@ -16,8 +16,16 @@ layout(location = 6) flat in uint vCut;    // bits 0..7 stub height (255 whole),
 layout(location = 7) in float vCursorOcc;  // 1 when the aim cursor's hole applies to this sprite
 layout(location = 8) in float vDesat;      // how much to grey out (cells out of sight)
 layout(location = 9) flat in vec2 vSpan;   // cut window, art pixel x
+layout(location = 10) flat in uint vOpening; // wall opening (SpriteInstance.Opening), outlined where the cut removes the wall
 
 layout(location = 0) out vec4 outColor;
+
+// Whether an art pixel point lies on the player's body box grown by a pixel (Isopixel.Render.SeeThroughHole.InBody); false with no hole.
+bool inBody(vec2 p) {
+    if (pc.holeOn < 0.5) return false;
+    float feet = pc.holeY + CHEST_HEIGHT;
+    return p.x >= pc.holeX - BODY_HALF_WIDTH - 1.0 && p.x <= pc.holeX + BODY_HALF_WIDTH + 1.0 && p.y >= feet - BODY_HEIGHT - 1.0 && p.y <= feet + 1.0;
+}
 
 void main() {
     vec4 texel = texture(uAtlas, vUv);
@@ -29,6 +37,7 @@ void main() {
     // cutCap) above the line with a dark back edge, and a dark 1 px front edge just under it. Measured at art pixel centres, like
     // Isopixel.Render.SpriteInstance.IsCutAway and the CPU audit.
     float shade = 1.0;
+    bool outline = false;
     uint stub = vCut & 255u;
     if (stub != CUT_UNCUT) {
         vec2 a = floor(vArt) + 0.5;
@@ -38,8 +47,15 @@ void main() {
         bool rim = (vCut & 0x400u) != 0u;
         if (d < 0.0) {
             // The cap: the slab's top (and its seen end face) laid open by the cut, lit like a top face, with a dark back edge.
-            if (!rim || !cutCap((vCut >> 8) & 3u, a.x, h, float(stub), radius, vSpan, d)) discard;
-            shade = d < 1.0 - CUT_BASE_OFFSET ? CUT_CAP_EDGE : CUT_CAP_LIGHT;
+            uint slot = (vCut >> 8) & 3u;
+            if (rim && cutCap(slot, a.x, h, float(stub), radius, vSpan, d)) {
+                shade = d < 1.0 - CUT_BASE_OFFSET ? CUT_CAP_EDGE : CUT_CAP_LIGHT;
+            } else if (openingOutline(vOpening, slot, vAnchor.x, a.x, h) && !inBody(vArt)) {
+                // A window or a doorway in the removed part keeps its frame as a thin pale outline, left out over the player's body.
+                outline = true;
+            } else {
+                discard;
+            }
         } else if (rim && d < 1.0) {
             shade = CUT_FRONT_EDGE;
         }
@@ -58,7 +74,7 @@ void main() {
     }
     // Alpha below 1 fades a sprite by ordered dithering, keeping hard edges.
     if (alpha < 0.999 && ditherDrops(alpha, vArt)) discard;
-    vec3 linear = texel.rgb * srgbToLinear(vTint.rgb) * vLight * shade;
+    vec3 linear = (outline ? CUT_OPENING_COLOR : texel.rgb * srgbToLinear(vTint.rgb)) * vLight * shade;
     linear = mix(linear, vec3(dot(linear, vec3(0.2126, 0.7152, 0.0722))), vDesat);
     // The swapchain is UNORM (ImGui draws gamma-space colors into it), so encode here. See ADR 0003.
     outColor = vec4(linearToSrgb(linear), 1.0);

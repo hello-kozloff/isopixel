@@ -264,8 +264,9 @@ public sealed class ChunkMeshCache
     /// Copies the visible rows of <paramref name="level"/>, patching instances on the way: while <paramref name="fading"/> the sprites of a
     /// building fading on this level (<see cref="ILevelCut.Alpha"/>, after a level change) get the fade as tint alpha (dithered by the
     /// shader); walls the <paramref name="walls"/> cut holds below full height get their current stub, cut window and corner radius (a cut
-    /// door whose slab lies inside the window keeps none: its two jambs alone stood up as slivers at the ends of the opening; one at the
-    /// window's end is cut to the floor and keeps only the rounded rise). Untouched runs go out as block copies.
+    /// door whose slab lies inside the window keeps none: its two jambs alone stood up as slivers at the ends of the opening, so it is cut to
+    /// the floor with no cap and shows only its doorway's outline, or goes whole without an opening; one at the window's end is cut to
+    /// the floor and keeps only the rounded rise). Untouched runs go out as block copies.
     /// </summary>
     private void CopyPatched<TLevel, TWall>(Chunk chunk, Mesh mesh, int level, bool fading, in TLevel levels, in TWall walls, Span<SpriteInstance> output, ref int written, ref int hidden)
         where TLevel : struct, ILevelCut
@@ -300,12 +301,21 @@ public sealed class ChunkMeshCache
                 var anchorX = s.X + s.Width / 2f;
                 // A cut door inside the window goes whole (its jambs alone stood up as slivers); one at the window's end, within a
                 // corner radius of it, is cut to the floor instead, so its jamb beside the standing wall carries the rounded rise.
+                // One with an opening stays, cut to the floor with no cap: only the outline of its doorway shows.
                 var doorAtEnd = false;
+                var doorInside = false;
                 if (height < WallCut.FULL && (meta & DOOR) != 0)
                 {
                     if (SlabInside(slot, anchorX, cut.Left + radius, cut.Right - radius))
-                        continue;
-                    doorAtEnd = true;
+                    {
+                        if (s.Opening == 0)
+                            continue;
+                        doorInside = true;
+                    }
+                    else
+                    {
+                        doorAtEnd = true;
+                    }
                 }
 
                 if (alpha <= 0f)
@@ -316,7 +326,7 @@ public sealed class ChunkMeshCache
 
                 if (height < WallCut.FULL)
                 {
-                    s.Cut = SpriteInstance.PackCut(doorAtEnd ? 0u : (uint)MathF.Round(height), slot, rim: true, radius);
+                    s.Cut = SpriteInstance.PackCut(doorAtEnd || doorInside ? 0u : (uint)MathF.Round(height), slot, rim: !doorInside, radius);
                     s.CutSpan = SpriteInstance.PackCutSpan(cut.Left, cut.Right, anchorX);
                 }
 
@@ -514,6 +524,7 @@ public sealed class ChunkMeshCache
             Y = sy + def.OffsetY,
             Width = region.Width,
             Height = region.Height,
+            Opening = SpriteInstance.PackOpening(def.Opening),
             U0 = region.U0,
             V0 = region.V0,
             U1 = region.U1,

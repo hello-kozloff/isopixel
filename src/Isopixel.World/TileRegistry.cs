@@ -7,7 +7,8 @@ namespace Isopixel.World;
 /// never renumber); without one it takes the previous entry's id plus one (the first gets 1). Ids may have gaps.
 /// Parses a JSON text (no I/O here): <c>{ "tiles": [ { "id"?, "name", "sprite", "offsetY"?, "layer"?, "solid"?, "water"?, "kind"?: "floor" | "wall" | "stairs",
 /// "spriteWest"? (walls), "post"? (walls), "transparent"? (walls that let sight through), "climb"?: "+x" | "-x" | "+y" | "-y" (stairs),
-/// "step"?, "steps"? (stairs: cell step of a flight of steps cells that climbs one level, default 0 of 1) } ] }</c>.
+/// "step"?, "steps"? (stairs: cell step of a flight of steps cells that climbs one level, default 0 of 1),
+/// "opening"?: { "left", "right", "bottom", "top" } (walls: the window or doorway the cutaway outlines, see <see cref="WallOpening"/>) } ] }</c>.
 /// </summary>
 public sealed class TileRegistry
 {
@@ -103,7 +104,19 @@ public sealed class TileRegistry
                     throw new FormatException($"Stairs '{name}': step {step} of {steps} (steps 1..8, step 0..steps-1)");
             }
 
-            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, kind, spriteWest, climbX, climbY, water, post, transparent, step, steps));
+            WallOpening? opening = null;
+            if (element.TryGetProperty("opening", out var openingElement))
+            {
+                if (kind != TileKind.Wall)
+                    throw new FormatException($"Tile '{name}': only walls have an opening");
+                var o = new WallOpening(Number(openingElement, "left", name), Number(openingElement, "right", name),
+                    Number(openingElement, "bottom", name), Number(openingElement, "top", name));
+                if (o.Left is < 0f or > 1f || o.Right is < 0f or > 1f || o.Left >= o.Right || o.Bottom < 0f || o.Top > 255f || o.Bottom >= o.Top)
+                    throw new FormatException($"Wall '{name}': opening needs 0 <= left < right <= 1 and 0 <= bottom < top <= 255");
+                opening = o;
+            }
+
+            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, kind, spriteWest, climbX, climbY, water, post, transparent, step, steps, opening));
             index++;
         }
 
@@ -120,6 +133,11 @@ public sealed class TileRegistry
 
         return new TileRegistry(defs);
     }
+
+    private static float Number(JsonElement element, string property, string name) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number
+            ? value.GetSingle()
+            : throw new FormatException($"Wall '{name}': opening needs a number '{property}'");
 
     private static string Required(JsonElement element, string property, int index) =>
         element.TryGetProperty(property, out var value) && value.GetString() is { Length: > 0 } text

@@ -41,7 +41,8 @@ public struct SpriteInstance
     /// <summary>Screen window of a cut wall, see <see cref="PackCutSpan"/>: its left and right ends as signed 16-bit art pixel offsets from the wall's anchor x.</summary>
     public uint CutSpan;
 
-    public uint Reserved1;
+    /// <summary>The opening of a wall (a window, a doorway), see <see cref="PackOpening"/> (0: none); outlined where the cutaway removes the wall.</summary>
+    public uint Opening;
 
     /// <summary><see cref="Cut"/> value of a sprite drawn whole.</summary>
     public const uint UNCUT = 0xFF;
@@ -105,21 +106,75 @@ public struct SpriteInstance
         return slot == WallSlot.North ? nearLeft : !nearLeft;
     }
 
-    /// <summary>Whether the cutaway removes the art pixel at (<paramref name="px"/>, <paramref name="py"/>) of a sprite (sprite.frag, same rule).</summary>
-    public static bool IsCutAway(in SpriteInstance s, float px, float py)
+    /// <summary>What the cutaway does with an art pixel of a sprite (sprite.frag, same rules), see <see cref="CutPixelAt"/>.</summary>
+    public enum CutPixel : byte
+    {
+        /// <summary>Drawn as the sprite's art: not cut, the stub, or the cap.</summary>
+        Kept,
+
+        /// <summary>Discarded.</summary>
+        Removed,
+
+        /// <summary>Removed wall drawn as the outline of its opening (unless it lies over the player's body, see sprite.frag).</summary>
+        Outline,
+    }
+
+    /// <summary>What the cutaway does with the art pixel at (<paramref name="px"/>, <paramref name="py"/>) of a sprite (sprite.frag, same rule).</summary>
+    public static CutPixel CutPixelAt(in SpriteInstance s, float px, float py)
     {
         var stub = s.Cut & 0xFF;
         if (stub == UNCUT)
-            return false;
+            return CutPixel.Kept;
         var cx = MathF.Floor(px) + 0.5f;
         var cy = MathF.Floor(py) + 0.5f;
         var anchorX = s.X + s.Width / 2f;
-        var height = CutBase(CutSlot(s.Cut), anchorX, s.Y + s.Height - Isopixel.Core.Iso.IsoProjection.TILE_HEIGHT, cx) - cy;
+        var slot = CutSlot(s.Cut);
+        var height = CutBase(slot, anchorX, s.Y + s.Height - Isopixel.Core.Iso.IsoProjection.TILE_HEIGHT, cx) - cy;
         var (left, right) = UnpackCutSpan(s.CutSpan, anchorX);
         var radius = CutRadius(s.Cut);
         var d = CutDistance(cx, height, stub, radius, left, right);
+        if (d >= 0f)
+            return CutPixel.Kept;
         var rim = (s.Cut & (1u << 10)) != 0;
-        return d < 0f && !(rim && CutCap(CutSlot(s.Cut), cx, height, stub, radius, left, right, d));
+        if (rim && CutCap(slot, cx, height, stub, radius, left, right, d))
+            return CutPixel.Kept;
+        return OpeningOutline(s.Opening, slot, anchorX, cx, height) ? CutPixel.Outline : CutPixel.Removed;
+    }
+
+    /// <summary>Whether the cutaway removes the art pixel at (<paramref name="px"/>, <paramref name="py"/>) of a sprite (an opening's outline counts as drawn).</summary>
+    public static bool IsCutAway(in SpriteInstance s, float px, float py) => CutPixelAt(s, px, py) == CutPixel.Removed;
+
+    /// <summary>
+    /// Packs a wall's opening (<see cref="WallOpening"/>) into <see cref="Opening"/>: bytes 0 and 1 its left and right ends along the edge in
+    /// 1/255 steps, bytes 2 and 3 its bottom and top in art pixels above the base. 0 when there is none.
+    /// </summary>
+    public static uint PackOpening(WallOpening? opening)
+    {
+        if (opening is not { } o)
+            return 0;
+        static uint Byte(float v) => (uint)Math.Clamp(MathF.Round(v), 0f, 255f);
+        return Byte(o.Left * 255f) | Byte(o.Right * 255f) << 8 | Byte(o.Bottom) << 16 | Byte(o.Top) << 24;
+    }
+
+    /// <summary>
+    /// Whether the art pixel centre (<paramref name="x"/>, <paramref name="height"/> above the wall's base there) of a wall in
+    /// <paramref name="slot"/> anchored at <paramref name="anchorX"/> lies on the 1 px outline just outside its packed
+    /// <paramref name="opening"/> (sprite.glsl openingOutline repeats this). Along the edge a front face runs <c>IsoProjection.TILE_HEIGHT</c>
+    /// art pixels of screen x per cell, shifted by the slab's depth: a north face from anchor x - CUT_BASE_OFFSET rightward, a west face
+    /// from anchor x + CUT_BASE_OFFSET leftward.
+    /// </summary>
+    public static bool OpeningOutline(uint opening, WallSlot slot, float anchorX, float x, float height)
+    {
+        if (opening == 0 || slot is not (WallSlot.North or WallSlot.West))
+            return false;
+        var tile = Isopixel.Core.Iso.IsoProjection.TILE_HEIGHT;
+        var along = slot == WallSlot.North ? x - anchorX + CUT_BASE_OFFSET : anchorX + CUT_BASE_OFFSET - x;
+        var left = (opening & 0xFF) / 255f * tile;
+        var right = ((opening >> 8) & 0xFF) / 255f * tile;
+        var bottom = (float)((opening >> 16) & 0xFF);
+        var top = (float)(opening >> 24);
+        var outside = MathF.Max(MathF.Max(left - along, along - right), MathF.Max(bottom - height, height - top));
+        return outside > 0f && outside <= 1f;
     }
 
     /// <summary>The wall slot a <see cref="Cut"/> value was packed with.</summary>

@@ -68,6 +68,7 @@ Where the engine used module types it owns a neutral contract and the module imp
 | --- | --- | --- |
 | `IVisibilityQuery` (`Enabled`, `Level`, `CanSee`) | World | `VisionField`; read by `Cutaway` and `ViewCut` |
 | `WallCut.FULL`, `WallCutState` (height + screen cut window) | World | `Cutaway.FULL`, `Cutaway.CutAt`, `IWallCut.CutAt` (`WallCutState.Uncut` when uncut) |
+| `WallOpening`, `TileDef.Opening` (a wall's window or doorway, from the tile file) | World | `ChunkMeshCache` packs it into `SpriteInstance.Opening` for the cut's opening outlines |
 | `IEntityBehaviour` (`BeforeMove`, `AfterMove`), `EntitySimulation.SetBehaviour` | Sim | the sample's `WandererBehaviour` |
 | `SeeThroughHole`, `SceneView.Hole` | Render | `PlayerOccluder.At` |
 | `SightMask`, `SpriteRenderer.SetSight`/`ClearSight` | Render | `SightWindow.Mask` |
@@ -86,7 +87,13 @@ wall goes on, so merged windows still round off at a room's far corner). `ChunkM
 11..17; `sprite.frag` discards by the signed distance `cutDistance` (`SpriteInstance.CutDistance` on the CPU), so the cut
 line rises from the stub through a rounded corner into a vertical edge at a room's left and right corners. The removed part
 keeps a band as deep as the wall slab above the cut line (`cutCap`, `SpriteInstance.CutCap`): the slab's lit top, and its end
-face along the vertical edge on the side the camera sees, so a cut wall reads as a solid slab. A collapsed
+face along the vertical edge on the side the camera sees, so a cut wall reads as a solid slab. Where the cut removes a wall
+with an opening (`TileDef.Opening`, packed into `SpriteInstance.Opening`: left and right along the edge in 1/255, bottom and
+top in art pixels), `sprite.frag` draws a 1 px pale outline just outside the opening (`openingOutline`,
+`SpriteInstance.OpeningOutline`), so windows and doors still show in a wall cut to its stub; the outline is left out over the
+player's body box (`SeeThroughHole.InBody`) so it never strikes through the player. A cut door inside a window is cut to the
+floor with no cap and keeps only its outline (one without an opening is dropped, as before). `SpriteInstance.CutPixelAt` gives
+the CPU audit the same three outcomes (kept, removed, outline). A collapsed
 building's window reaches one corner radius past its ends: every wall of it is down, so no rise stands there.
 
 ## Frame and tick
@@ -117,7 +124,7 @@ Steady state allocates 0 bytes per frame and per tick in Release (measured by sm
 
 | File | Parsed by | Shape | Notes |
 | --- | --- | --- | --- |
-| `samples/Sample.Character/assets/defs/tiles.json` | `TileRegistry` | `{tiles:[{id?, name, sprite, kind?: floor / wall / stairs, solid?, water?, transparent?, ...}]}` | Stable ids (missing id = previous + 1, 0 = empty). Closed `TileKind`. |
+| `samples/Sample.Character/assets/defs/tiles.json` | `TileRegistry` | `{tiles:[{id?, name, sprite, kind?: floor / wall / stairs, solid?, water?, transparent?, opening?: {left, right, bottom, top}, ...}]}` | Stable ids (missing id = previous + 1, 0 = empty). Closed `TileKind`. `opening` only on walls: the window or doorway the cutaway outlines. |
 | `samples/Sample.Character/assets/defs/items.json` | `ItemRegistry` | `{items:[{id?, name, sprite?, stack?}]}` | Same id rules. Items module. |
 | `samples/Sample.Character/assets/defs/animations.json` | `AnimationSet` | `{clips:[{name, fps, frames, modelClip?, refSpeed?}]}` | Clips by name; the sim hard-codes three names. |
 | `samples/Sample.Character/assets/test/*.png` | `TextureArray`, `SpriteAtlas` | sRGB PNGs packed into array layers | Every PNG in the folder becomes a sprite; no manifest. |

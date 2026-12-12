@@ -66,6 +66,22 @@ public sealed class WallCutShapeTests
     }
 
     [Fact]
+    public void AnOpeningIsOutlinedOnePixelOutsideItsRectangle()
+    {
+        var opening = SpriteInstance.PackOpening(new WallOpening(0.25f, 0.75f, 36f, 80f));
+        // A north face starts CUT_BASE_OFFSET left of its anchor: along 8..24 art px is anchor x + 4.16 .. 20.16.
+        var off = SpriteInstance.CUT_BASE_OFFSET;
+        Assert.True(SpriteInstance.OpeningOutline(opening, WallSlot.North, 0f, 8f - off - 0.5f, 50f), "left side");
+        Assert.True(SpriteInstance.OpeningOutline(opening, WallSlot.North, 0f, 16f - off, 80.5f), "top");
+        Assert.False(SpriteInstance.OpeningOutline(opening, WallSlot.North, 0f, 16f - off, 50f), "inside");
+        Assert.False(SpriteInstance.OpeningOutline(opening, WallSlot.North, 0f, 16f - off, 83f), "above the frame");
+        // A west face runs leftward from anchor x + CUT_BASE_OFFSET.
+        Assert.True(SpriteInstance.OpeningOutline(opening, WallSlot.West, 0f, off - 8f + 0.5f, 50f), "west, its left end along the edge");
+        Assert.False(SpriteInstance.OpeningOutline(0u, WallSlot.North, 0f, 8f - off - 0.5f, 50f), "no opening");
+        Assert.False(SpriteInstance.OpeningOutline(opening, WallSlot.Post, 0f, 8f - off - 0.5f, 50f), "posts have none");
+    }
+
+    [Fact]
     public void SpanAndRadiusPackRoundTrip()
     {
         var span = SpriteInstance.PackCutSpan(-150f, 300f, 1000f);

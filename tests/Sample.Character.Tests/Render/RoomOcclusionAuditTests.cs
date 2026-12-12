@@ -11,7 +11,8 @@ namespace Sample.Character.Tests.Render;
 
 /// <summary>
 /// Regression net for the cutaway and collapse rules (M7.7 test G): for every room cell of every demo town house, on every storey and
-/// for all 8 facings, the frame the mesh cache builds with the real view cut and cutaway must show the player (no occlusion hole) and
+/// for all 8 facings, the frame the mesh cache builds with the real view cut and cutaway must show the player (no occlusion hole: one
+/// with an opaque core, which only tells the cut walls' opening outlines where the body is) and
 /// must not cover any floor cell of the player's room with a wall drawn at full height.
 /// </summary>
 public sealed class RoomOcclusionAuditTests
@@ -53,7 +54,9 @@ public sealed class RoomOcclusionAuditTests
                                 break;
                             checkedViews++;
                             var target = Silhouette.At(x + 0.5f, y + 0.5f, level, level, person);
-                            var visible = OcclusionAudit.VisibleFraction(Near(sprites, target, level, near), atlas.Masks, target, null);
+                            // No x-ray (an opaque core), but the player's body is known, as in the game: opening outlines leave it out.
+                            var body = new SeeThroughHole(target.X + target.Mask.Width / 2f, target.Y + target.Mask.Height - SeeThroughHole.CHEST_HEIGHT, target.Depth, CoreAlpha: 1f);
+                            var visible = OcclusionAudit.VisibleFraction(Near(sprites, target, level, near), atlas.Masks, target, body);
                             if (visible < MIN_VISIBLE)
                                 failures.Add($"house {house} ({x},{y}) level {level} facing {facing}: player {visible:F3}");
                             if (CoveredRoomCell(sprites, atlas.Masks, structure, room, level) is { } covered)

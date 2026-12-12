@@ -34,6 +34,8 @@ const uint CUT_UNCUT = 255u;   // SpriteInstance.UNCUT
 const float CUT_CAP_LIGHT = 1.3;
 const float CUT_CAP_EDGE = 0.7;
 const float CUT_FRONT_EDGE = 0.75;
+// Colour of an opening's outline in a cut wall (linear, lit by the wall's light): a pale frame.
+const vec3 CUT_OPENING_COLOR = vec3(0.8, 0.8, 0.78);
 
 bool cellValid(uint cell) { return (cell >> 31) != 0u; }
 int cellX(uint cell) { return int(cell & 4095u); }
@@ -70,4 +72,18 @@ bool cutCap(uint slot, float x, float height, float stub, float radius, vec2 spa
     if (height <= stub + radius || slot == SLOT_POST) return true;
     bool left = x - span.x < span.y - x;
     return slot == SLOT_NORTH ? left : !left;
+}
+
+// Whether an art pixel centre at x, 'height' above a wall's base, lies on the 1 px outline just outside the wall's packed opening
+// (Isopixel.Render.SpriteInstance.OpeningOutline): a north face runs right from anchor x - CUT_BASE_OFFSET, a west face left from
+// anchor x + CUT_BASE_OFFSET, TILE_HEIGHT art px of screen x per cell.
+bool openingOutline(uint opening, uint slot, float anchorX, float x, float height) {
+    if (opening == 0u || (slot != SLOT_NORTH && slot != SLOT_WEST)) return false;
+    float along = slot == SLOT_NORTH ? x - anchorX + CUT_BASE_OFFSET : anchorX + CUT_BASE_OFFSET - x;
+    float left = float(opening & 255u) / 255.0 * TILE_HEIGHT;
+    float right = float((opening >> 8) & 255u) / 255.0 * TILE_HEIGHT;
+    float bottom = float((opening >> 16) & 255u);
+    float top = float(opening >> 24);
+    float outside = max(max(left - along, along - right), max(bottom - height, height - top));
+    return outside > 0.0 && outside <= 1.0;
 }

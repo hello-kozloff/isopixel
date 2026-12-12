@@ -47,6 +47,16 @@ public readonly record struct SeeThroughHole(float X, float Y, float Depth, int 
     /// <summary>Height of the player's body on screen, art pixels (1.83 m at 39.2 px per meter, plus a little hair).</summary>
     public const float BODY_HEIGHT = 74f;
 
+    /// <summary>
+    /// Whether an art pixel point lies on the player's body box, grown by a pixel: a cut wall's opening outline is not drawn there, so
+    /// it never strikes through the player standing behind it. sprite.frag repeats this.
+    /// </summary>
+    public bool InBody(float px, float py)
+    {
+        var feet = Y + CHEST_HEIGHT;
+        return px >= X - BODY_HALF_WIDTH - 1f && px <= X + BODY_HALF_WIDTH + 1f && py >= feet - BODY_HEIGHT - 1f && py <= feet + 1f;
+    }
+
     /// <summary>Art pixels of wall height above its base line (one storey).</summary>
     private const float WALL_HEIGHT = IsoProjection.LEVEL_HEIGHT;
 
