@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- App host: window, Vulkan, ImGui platform, BRUTAL splash, frame loop, pacing, streaming, frame statistics,
+       captures and the smoke report. A game is one IGame class run by GameHost.Run. -->
+  <ItemGroup>
+    <ProjectReference Include="../Isopixel.Core/Isopixel.Core.csproj" />
+    <ProjectReference Include="../Isopixel.World/Isopixel.World.csproj" />
+    <ProjectReference Include="../Isopixel.Sim/Isopixel.Sim.csproj" />
+    <ProjectReference Include="../Isopixel.Render/Isopixel.Render.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ahwoo.BRUTAL.Glfw" />
+    <PackageReference Include="Ahwoo.BRUTAL.ImGui" />
+    <PackageReference Include="Ahwoo.BRUTAL.ImGui.Backends" />
+    <PackageReference Include="Ahwoo.BRUTAL.Logging" />
+    <PackageReference Include="Ahwoo.BRUTAL.Numerics" />
+    <PackageReference Include="Ahwoo.BRUTAL.Vulkan" />
+  </ItemGroup>
+
+  <!-- BRUTAL licence 2.2: the official logo for the splash, copied next to every executable that uses the runtime. -->
+  <ItemGroup>
+    <Content Include="assets/brand/*.png" Link="assets/brand/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

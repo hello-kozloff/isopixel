@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Xml.Linq;
 
 namespace Isopixel.Tests;
@@ -5,7 +6,8 @@ namespace Isopixel.Tests;
 /// <summary>
 /// Enforces the layout of docs/adr/0008 from the project files themselves, so the rules hold even before an assembly uses anything
 /// from its references: every project under src/, samples/ and tests/ is classified (engine, module, sample, tests), its references
-/// stay within its row of the allowed table, the module graph is acyclic, and headless projects stay headless and deterministic.
+/// stay within its row of the allowed table, the module graph is acyclic, headless projects stay headless and deterministic, and the
+/// runtime owns the BRUTAL splash.
 /// </summary>
 public sealed class ArchitectureTests
 {
@@ -17,7 +19,7 @@ public sealed class ArchitectureTests
         Tests,
     }
 
-    private static readonly string[] _engine = ["Isopixel.Core", "Isopixel.World", "Isopixel.Sim", "Isopixel.Persistence", "Isopixel.Render"];
+    private static readonly string[] _engine = ["Isopixel.Core", "Isopixel.World", "Isopixel.Sim", "Isopixel.Persistence", "Isopixel.Render", "Isopixel.Runtime"];
 
     private static readonly string[] _modules =
     [
@@ -40,6 +42,7 @@ public sealed class ArchitectureTests
         ["Isopixel.Sim"] = ["Isopixel.Core", "Isopixel.World"],
         ["Isopixel.Persistence"] = ["Isopixel.Core", "Isopixel.World", "Isopixel.Sim"],
         ["Isopixel.Render"] = ["Isopixel.Core", "Isopixel.World", "Isopixel.Sim"],
+        ["Isopixel.Runtime"] = ["Isopixel.Core", "Isopixel.World", "Isopixel.Sim", "Isopixel.Persistence", "Isopixel.Render"],
 
         ["Isopixel.Modules.CharacterCamera"] = ["Isopixel.Core"],
         ["Isopixel.Modules.FogOfWar"] = ["Isopixel.Core", "Isopixel.World"],
@@ -74,7 +77,7 @@ public sealed class ArchitectureTests
     private static readonly string[] _notDeterministic = ["Isopixel.Persistence"];
 
     /// <summary>The only engine projects that may use presentation packages.</summary>
-    private static readonly string[] _presentationEngine = ["Isopixel.Render"];
+    private static readonly string[] _presentationEngine = ["Isopixel.Render", "Isopixel.Runtime"];
 
     private static readonly string[] _presentationPackagePrefixes =
     [
@@ -169,10 +172,26 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
-    public void OnlyRenderUsesPresentationPackagesAmongEngineProjects()
+    public void OnlyRenderAndRuntimeUsePresentationPackagesAmongEngineProjects()
     {
         foreach (var name in _engine.Except(_presentationEngine))
             Assert.Empty(PresentationPackages(name));
+    }
+
+    [Fact]
+    public void RuntimeOwnsTheSplashAndOnlyNoSplashSkipsIt()
+    {
+        // BRUTAL licence 2.2: the logo shows before gameplay. The asset ships with the runtime, and HostOptions.NoSplash
+        // (development and automation) is the only public way around it.
+        Assert.True(File.Exists(Path.Combine(RepoRoot.Path, "src", "Isopixel.Runtime", "assets", "brand", "LOGO_BRUTAL_WHT.png")));
+        const BindingFlags all = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var members = typeof(Runtime.GameHost).Assembly.GetExportedTypes()
+            .SelectMany(t => t.GetMembers(all).Select(m => (Type: t, Member: m)))
+            .Where(p => p.Member is not MethodInfo { IsSpecialName: true })
+            .Where(p => p.Member.Name.Contains("splash", StringComparison.OrdinalIgnoreCase) || p.Type.Name.Contains("splash", StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.Type.Name + "." + p.Member.Name)
+            .ToArray();
+        Assert.Equal(["HostOptions.NoSplash"], members);
     }
 
     private static string[] References(string project) =>

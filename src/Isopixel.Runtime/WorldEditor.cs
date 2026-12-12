@@ -3,14 +3,14 @@ using Brutal.ImGuiApi;
 using Isopixel.Core.Iso;
 using Isopixel.World;
 
-namespace Sample.Character;
+namespace Isopixel.Runtime;
 
 /// <summary>
 /// Debug editing: right mouse places the brush under the cursor, Shift + right mouse clears it. Keys 1..9 pick a tile,
 /// Q and E step through all tiles, [ and ] change the edit level (0..7). A wall brush goes on the cell edge nearest the
 /// cursor (north or west); any other brush fills the cell. L toggles a warm lamp on the cell under the cursor. Ignores the mouse while ImGui wants it.
 /// </summary>
-internal sealed class WorldEditor(GlfwWindow window, WorldMap world, TileRegistry tiles, WorldStats stats)
+public sealed class WorldEditor(GlfwWindow window, WorldMap world, TileRegistry tiles, WorldStats stats)
 {
     private ushort _selected = 1;
     private int _level;

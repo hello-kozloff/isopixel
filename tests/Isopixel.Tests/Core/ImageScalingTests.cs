@@ -39,7 +39,7 @@ public sealed class ImageScalingTests
     [Fact]
     public void BrandLogoIsRgba4096x896()
     {
-        var logo = PngReader.Decode(File.ReadAllBytes(Path.Combine(RepoRoot.Path, "assets", "brand", "LOGO_BRUTAL_WHT.png")));
+        var logo = PngReader.Decode(File.ReadAllBytes(Path.Combine(RepoRoot.Path, "src", "Isopixel.Runtime", "assets", "brand", "LOGO_BRUTAL_WHT.png")));
         Assert.Equal((4096, 896), (logo.Width, logo.Height));
     }
 }

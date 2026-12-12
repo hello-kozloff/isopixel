@@ -1,34 +1,11 @@
-using Brutal.GlfwApi;
-using Brutal.ImGuiApi;
-using Brutal.Logging;
-using Brutal.VulkanApi;
+using Isopixel.Runtime;
 using Sample.Character;
-using Microsoft.Extensions.Logging;
 
-var options = ClientOptions.Parse(args);
+var rest = new List<string>();
+var host = HostOptions.Parse(args, rest);
+var options = SampleOptions.Parse(rest);
+// Automation runs (--tour, --scenario) are hermetic and repeatable: no splash, fixed frame step, no live input.
+if (options.Automation)
+    host = host with { NoSplash = true, FixedStep = true, Automation = true };
 
-LogSystem.Initialize(builder =>
-{
-    builder.SetMinimumLevel(LogLevel.Information);
-    builder.AddConsole();
-});
-
-if (!Glfw.Init())
-{
-    var errorCode = Glfw.GetError(out var errorMessage);
-    throw new InvalidOperationException($"Failed to initialize GLFW: {errorCode}, {errorMessage}");
-}
-
-// GLFW can't find BRUTAL's Vulkan loader by itself; touching Vulkan first loads it (samples/Demo/DemoVulkan.cs).
-_ = Vulkan.GetInstanceProcAddr;
-
-var imguiContext = ImGui.CreateContext();
-try
-{
-    return ClientApp.Run(options);
-}
-finally
-{
-    ImGui.DestroyContext(imguiContext);
-    Glfw.Terminate();
-}
+return GameHost.Run(new CharacterGame(options), host);

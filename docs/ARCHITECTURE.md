@@ -25,7 +25,8 @@ Rules enforced by `tests/Isopixel.Tests/ArchitectureTests.cs`:
 
 ## Frame and tick
 
-One thread runs the frame loop in `Sample.Character/ClientApp.cs`:
+One thread runs the frame loop in `src/Isopixel.Runtime/GameHost.cs`, which calls the game (`IGame`, here
+`samples/Sample.Character/Sample.Character/CharacterGame.cs`) for update, scene and tools:
 
 1. Poll input. `FramePacer` snaps the measured frame period to whole refresh intervals so jitter does not reach the sim.
 2. `SimulationDriver` accumulates time and runs `EntitySimulation` at a fixed 60 Hz (`EntitySimulation.TICK_RATE`) on
@@ -65,7 +66,7 @@ play style, so a game opts in. **Sample**: the demo town and its glue.
 | World | `Chunk`, `ChunkCoord`, `WorldMap` (+ `ITerrainGenerator`), `TileDef`, `TileRegistry`, `LightField`, `LightSource` | `StructureMap`, `Cutaway`, `ViewCut` (BuildingInteriors); `VisionField`, `VisibilityTuning` (CharacterVisibility); `SeenMemory` (FogOfWar) | `DemoTown`, `TerrainGenerator`, `ViewScenarios` |
 | Sim | `EntityStore` (minus its closed `EntityKind`), the tick and movement core of `EntitySimulation`, `Facing8`, `AnimationSet`, `WaypointWalker` | `Inventory`, `ItemRegistry` (Items) | `ItemScatter`, the wanderer AI inside `EntitySimulation` |
 | Render | `VulkanContext`, `Swapchain`, `SurfaceSelection`, `FrameRenderer`, `DepthTarget`, `GpuBuffer`, `TextureArray`, `SpriteAtlas`, `SpriteMasks`, `SpriteInstance`, `SpriteRenderer`, `ModelRenderer`, `ModelInstance`, `ModelInstanceBuilder`, `EntitySpriteBuilder`, `EntityPose`, `EntityLight`, `ChunkMeshCache`, `ShaderLoader`, shaders | `VisibilitySystem`, `EntityFade`, `PlayerOccluder`, `OcclusionAudit` (CharacterVisibility); `SightWindow` (FogOfWar); `ItemSpriteBuilder` (Items) | |
-| Client | `WorldStreamer`, `CameraController`, `ImGuiPlatform`, `DebugOverlay`, `FrameStats`, `WorldStats`, `WorldEditor` (tools) | `VisibilityPanel` (CharacterVisibility tools) | `ClientApp`, `Program`, `ClientOptions`, `SimulationDriver` (player part), `PlayerInput`, `InventoryControls`, `DayClock`, `TestScene`, `MotionTrace` |
+| Runtime | `GameHost`, `IGame`, `HostOptions`, `GameContext`, `GameFrame`, `SceneOutput`, `HostSetup`, `WorldStreamer`, `CameraController`, `ImGuiPlatform`, `DebugOverlay`, `FrameStats`, `WorldStats`, `WorldEditor` (tools) | `VisibilityPanel` (CharacterVisibility tools) | `CharacterGame`, `Program`, `SampleOptions`, `SimulationDriver` (player part), `PlayerInput`, `InventoryControls`, `DayClock`, `TestScene`, `MotionTrace` |
 
 ## Coupling to fix
 
@@ -83,7 +84,7 @@ and hard-coded names, and E2 removes the single viewer.
 | `EntitySpriteBuilder`, `ModelInstanceBuilder`, `EntityPose`, `ItemSpriteBuilder` | check `EntityKind.Item` | E1 |
 | `src/Isopixel.Render/ChunkMeshCache.cs` | a door is inferred from tile flags | E1 (tile tags) |
 | `src/Isopixel.World/TerrainGenerator.cs` | demo tile names | E0 (moves to the sample) |
-| `samples/Sample.Character/Sample.Character/ClientApp.cs` | 571-line composition root: asset paths, one model, atlas = every PNG in `assets/test`, one player | E0 (app host) |
+| `samples/Sample.Character/Sample.Character/CharacterGame.cs` | the sample's composition root: one model, atlas = every PNG in `assets/test`, one player | sample (by design) |
 | `PlayerInput`, `CameraController`, `InventoryControls`, `WorldEditor`, `DayClock` | GLFW keys hard-coded | E1 (input actions) |
 
 ## Target layout

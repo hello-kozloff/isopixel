@@ -16,4 +16,7 @@
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="$(RepoRoot)eng/BannedSymbols.Deterministic.txt" />
   </ItemGroup>
+
+  <!-- BRUTAL licence 2.3 and 4.0: every executable (a game on Isopixel.Runtime) ships NOTICE.txt and the package licences. -->
+  <Import Project="$(RepoRoot)eng/ThirdPartyNotices.targets" Condition="'$(OutputType)' == 'Exe' and '$(IsTestProject)' != 'true'" />
 </Project>

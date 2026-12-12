@@ -210,17 +210,6 @@
         "type": "Project",
         "dependencies": {
           "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
-          "Isopixel.Core": "[1.0.0, )",
-          "Isopixel.World": "[1.0.0, )"
-        }
-      },
-      "isopixel.modules.buildinginteriors.render": {
-        "type": "Project",
-        "dependencies": {
-          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
-          "Isopixel.Core": "[1.0.0, )",
-          "Isopixel.Modules.BuildingInteriors": "[1.0.0, )",
-          "Isopixel.Render": "[1.0.0, )",
           "Isopixel.World": "[1.0.0, )"
         }
       },
@@ -228,7 +217,6 @@
         "type": "Project",
         "dependencies": {
           "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
-          "Isopixel.Core": "[1.0.0, )",
           "Isopixel.Modules.BuildingInteriors": "[1.0.0, )",
           "Isopixel.Modules.FogOfWar": "[1.0.0, )",
           "Isopixel.World": "[1.0.0, )"
@@ -238,7 +226,6 @@
         "type": "Project",
         "dependencies": {
           "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
-          "Isopixel.Core": "[1.0.0, )",
           "Isopixel.World": "[1.0.0, )"
         }
       },
@@ -246,12 +233,10 @@
         "type": "Project",
         "dependencies": {
           "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
-          "Isopixel.Core": "[1.0.0, )",
           "Isopixel.Modules.BuildingInteriors": "[1.0.0, )",
           "Isopixel.Modules.CharacterVisibility": "[1.0.0, )",
           "Isopixel.Modules.FogOfWar": "[1.0.0, )",
-          "Isopixel.Render": "[1.0.0, )",
-          "Isopixel.World": "[1.0.0, )"
+          "Isopixel.Render": "[1.0.0, )"
         }
       },
       "isopixel.render": {

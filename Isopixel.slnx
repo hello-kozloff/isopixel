@@ -12,6 +12,7 @@
     <Project Path="src/Isopixel.Modules.Items.Render/Isopixel.Modules.Items.Render.csproj" />
     <Project Path="src/Isopixel.Persistence/Isopixel.Persistence.csproj" />
     <Project Path="src/Isopixel.Render/Isopixel.Render.csproj" />
+    <Project Path="src/Isopixel.Runtime/Isopixel.Runtime.csproj" />
     <Project Path="src/Isopixel.Sim/Isopixel.Sim.csproj" />
     <Project Path="src/Isopixel.World/Isopixel.World.csproj" />
   </Folder>

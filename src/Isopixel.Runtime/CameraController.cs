@@ -2,13 +2,13 @@ using Brutal.GlfwApi;
 using Brutal.ImGuiApi;
 using Isopixel.Core.Iso;
 
-namespace Sample.Character;
+namespace Isopixel.Runtime;
 
 /// <summary>
 /// Pan with WASD or arrows (or drag with the left or middle mouse button), zoom with the scroll wheel in whole
 /// steps. Ignores the mouse while ImGui wants it. Works in device pixels so the camera snaps correctly.
 /// </summary>
-internal sealed class CameraController
+public sealed class CameraController
 {
     private const float KEY_PAN_DEVICE_PIXELS_PER_SECOND = 900f;
 

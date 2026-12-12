@@ -3,7 +3,7 @@ using Brutal.ImGuiApi;
 using Brutal.ImGuiApi.Backends;
 using Brutal.Numerics;
 
-namespace Sample.Character;
+namespace Isopixel.Runtime;
 
 /// <summary>
 /// ImGui platform glue. Input events, clipboard and key mapping come from Brutal's <see cref="GlfwBackend"/>

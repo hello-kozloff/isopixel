@@ -7,6 +7,7 @@ using Isopixel.World;
 using Isopixel.Modules.CharacterCamera;
 using Isopixel.Modules.BuildingInteriors;
 using Isopixel.Modules.CharacterVisibility;
+using Isopixel.Runtime;
 
 namespace Sample.Character;
 

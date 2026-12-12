@@ -1,10 +1,10 @@
 using Isopixel.Core.Diagnostics;
 using Isopixel.Render;
 
-namespace Sample.Character;
+namespace Isopixel.Runtime;
 
 /// <summary>Per-frame main-thread measurements for the debug overlay and the smoke report.</summary>
-internal sealed class FrameStats
+public sealed class FrameStats
 {
     public const int HISTORY = 240;
 

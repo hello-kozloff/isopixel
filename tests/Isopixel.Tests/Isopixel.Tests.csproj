@@ -14,6 +14,7 @@
     <ProjectReference Include="../../src/Isopixel.Sim/Isopixel.Sim.csproj" />
     <ProjectReference Include="../../src/Isopixel.Persistence/Isopixel.Persistence.csproj" />
     <ProjectReference Include="../../src/Isopixel.Render/Isopixel.Render.csproj" />
+    <ProjectReference Include="../../src/Isopixel.Runtime/Isopixel.Runtime.csproj" />
     <ProjectReference Include="../../src/Isopixel.Modules.CharacterCamera/Isopixel.Modules.CharacterCamera.csproj" />
     <ProjectReference Include="../../src/Isopixel.Modules.FogOfWar/Isopixel.Modules.FogOfWar.csproj" />
     <ProjectReference Include="../../src/Isopixel.Modules.BuildingInteriors/Isopixel.Modules.BuildingInteriors.csproj" />

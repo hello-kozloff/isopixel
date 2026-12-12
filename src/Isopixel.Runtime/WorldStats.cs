@@ -1,9 +1,9 @@
 using Isopixel.Core.Diagnostics;
 
-namespace Sample.Character;
+namespace Isopixel.Runtime;
 
 /// <summary>World and streaming numbers for the overlay and the smoke report.</summary>
-internal sealed class WorldStats
+public sealed class WorldStats
 {
     public RollingSamples GenerateMs { get; } = new(64);
 

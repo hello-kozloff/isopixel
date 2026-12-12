@@ -3,7 +3,7 @@ using Isopixel.Core.Iso;
 using Isopixel.Render;
 using Isopixel.World;
 
-namespace Sample.Character;
+namespace Isopixel.Runtime;
 
 /// <summary>
 /// Keeps the chunks around the viewport loaded: drops far, unmodified ones into the chunk pool first, then generates missing ones,

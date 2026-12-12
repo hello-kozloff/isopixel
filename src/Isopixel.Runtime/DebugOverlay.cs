@@ -4,7 +4,7 @@ using Brutal.VulkanApi;
 using Isopixel.Core.Iso;
 using Isopixel.Render;
 
-namespace Sample.Character;
+namespace Isopixel.Runtime;
 
 /// <summary>M0 debug window: GPU identity, frame timings, allocations, swapchain state. Draws without allocating.</summary>
 internal sealed class DebugOverlay(GpuInfo gpu, bool validation)

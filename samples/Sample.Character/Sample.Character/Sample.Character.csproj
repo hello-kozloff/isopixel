@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Executable: window, input, UI, glue. -->
+  <!-- Executable: the character sample game, run by Isopixel.Runtime's GameHost. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>Sample.Character</AssemblyName>
@@ -12,6 +12,7 @@
     <ProjectReference Include="../../../src/Isopixel.Sim/Isopixel.Sim.csproj" />
     <ProjectReference Include="../../../src/Isopixel.Persistence/Isopixel.Persistence.csproj" />
     <ProjectReference Include="../../../src/Isopixel.Render/Isopixel.Render.csproj" />
+    <ProjectReference Include="../../../src/Isopixel.Runtime/Isopixel.Runtime.csproj" />
     <ProjectReference Include="../../../src/Isopixel.Modules.CharacterCamera/Isopixel.Modules.CharacterCamera.csproj" />
     <ProjectReference Include="../../../src/Isopixel.Modules.FogOfWar/Isopixel.Modules.FogOfWar.csproj" />
     <ProjectReference Include="../../../src/Isopixel.Modules.BuildingInteriors/Isopixel.Modules.BuildingInteriors.csproj" />
@@ -27,18 +28,14 @@
   <ItemGroup>
     <PackageReference Include="Ahwoo.BRUTAL.Glfw" />
     <PackageReference Include="Ahwoo.BRUTAL.ImGui" />
-    <PackageReference Include="Ahwoo.BRUTAL.Logging" />
     <PackageReference Include="Ahwoo.BRUTAL.Numerics" />
   </ItemGroup>
 
-  <!-- Sample content (../assets: defs, test sprites from eng/gen-test-sprites.py, models) and the BRUTAL logo
-       (assets/brand at the repository root until the runtime owns it) next to the executable, under assets/. -->
+  <!-- Sample content (../assets: defs, test sprites from eng/gen-test-sprites.py, models) next to the executable, under
+       assets/. The BRUTAL logo comes from Isopixel.Runtime. -->
   <ItemGroup>
     <Content Include="../assets/**/*.glb" Link="assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../assets/**/*.json" Link="assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../assets/**/*.png" Link="assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../../assets/brand/*.png" Link="assets/brand/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-
-  <Import Project="$(RepoRoot)eng/ThirdPartyNotices.targets" />
 </Project>

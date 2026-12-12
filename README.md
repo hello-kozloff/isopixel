@@ -75,20 +75,20 @@ Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/ge
 | `src/Isopixel.Sim` | Entity store, fixed-tick simulation (movement, collision, stairs, animation), per-kind behaviour hook. |
 | `src/Isopixel.Persistence` | Placeholder (no code yet). |
 | `src/Isopixel.Render` | Vulkan renderer. Reads world and entity state, never mutates it. Contracts for cuts, holes, sight and fades. |
+| `src/Isopixel.Runtime` | App host: `GameHost.Run(IGame, HostOptions)` owns the window, Vulkan, ImGui platform, BRUTAL logo splash (`assets/brand/`), frame loop, world streaming, debug overlay, captures and the smoke report. |
 | `src/Isopixel.Modules.*` | Optional modules, one assembly each (a `.Render` twin for GPU or ImGui code): CharacterCamera, FogOfWar, BuildingInteriors, CharacterVisibility, Items. The engine never references them. |
-| `samples/Sample.Character/Sample.Character` | The sample executable: window, input, ImGui tools, and the demo's composition root. |
+| `samples/Sample.Character/Sample.Character` | The sample executable: `CharacterGame : IGame` (input, camera, simulation, scene) and its flags. |
 | `tests/Isopixel.Tests` | Headless engine tests (no GPU). |
 | `tests/Sample.Character.Tests` | Headless tests that need sample content (demo town, scenarios, terrain). Together with the engine tests: 245 at the start of E0. |
 | `samples/Sample.Character/Sample.Character.Sim` | The sample's deterministic rules and content generation: terrain, demo town, view scenarios, item scatter. |
 | `samples/Sample.Character/assets/` | Sample content: `defs/` (tiles, items, animations JSON), `test/` (placeholder PNGs), `models/` (glb). |
-| `assets/brand/` | The BRUTAL logo for the splash. |
 | `eng/` | Build, run, capture and asset generation scripts. |
 
-Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; modules use the engine and each other along an acyclic graph; the sample uses all.
+Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; Runtime hosts Render; modules use the engine and each other along an acyclic graph; the sample uses all.
 `tests/Isopixel.Tests/ArchitectureTests.cs` enforces it. Core, World and Sim ban wall-clock time, `System.Random`,
 `Parallel` and LINQ at compile time (`eng/BannedSymbols.Deterministic.txt`).
 
-In progress (E0): the `Isopixel.*` rename and `samples/` are done; next, the split into engine assemblies and optional modules. See
+In progress (E0): the rename, `samples/`, the module assemblies and the runtime host are done; next, the decisions and the report. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Conventions
@@ -109,5 +109,5 @@ Every game built with Isopixel is a "Product" under the BRUTAL licence and must:
 - 2.2: show the unaltered BRUTAL logo before gameplay starts (unless Ahwoo waives it in writing);
 - 2.3: ship BRUTAL's `NOTICE.txt` alongside the game.
 
-The build copies `NOTICE.txt` and every shipped package's licence files into the output (`licenses/`). The sample shows
-the BRUTAL logo splash at start.
+The build copies `NOTICE.txt` and every shipped package's licence files into every executable's output (`licenses/`).
+`Isopixel.Runtime` shows the BRUTAL logo splash at start; only `HostOptions.NoSplash` (development, automation) skips it.
