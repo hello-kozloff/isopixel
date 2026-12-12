@@ -1,5 +1,6 @@
 using Isopixel.Core;
 using Isopixel.Sim;
+using Isopixel.Modules.Items;
 
 namespace Sample.Character;
 

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Module: The building interior cuts as the chunk mesh cache takes them (ILevelCut, IWallCut adapters). -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Modules list every project they use: the references are the module graph (docs/adr/0008). -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <RootNamespace>Isopixel.Modules.BuildingInteriors</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Isopixel.World/Isopixel.World.csproj" />
+    <ProjectReference Include="../Isopixel.Render/Isopixel.Render.csproj" />
+    <ProjectReference Include="../Isopixel.Modules.BuildingInteriors/Isopixel.Modules.BuildingInteriors.csproj" />
+  </ItemGroup>
+</Project>

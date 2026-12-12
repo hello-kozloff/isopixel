@@ -20,7 +20,7 @@ struct Sprite {
 };
 
 layout(std430, set = 0, binding = 0) readonly buffer Sprites { Sprite sprites[]; };
-// Line of sight per cell (Isopixel.Render.SightWindow.ShadePacked): SIGHT_SIDE x SIGHT_SIDE bytes packed four to a uint (two halves), 255 in sight, 128 seen before,
+// Line of sight per cell (Isopixel.Render.SightMask.Packed): SIGHT_SIDE x SIGHT_SIDE bytes packed four to a uint (two halves), 255 in sight, 128 seen before,
 // 0 never seen, values in between while a cell fades.
 layout(std430, set = 0, binding = 2) readonly buffer Sight { uint sight[]; };
 
@@ -33,7 +33,7 @@ layout(location = 7) out float vCursorOcc;
 layout(location = 8) out float vDesat;
 
 // half 0: the cell's own shade; half 1: the shade of what stands above the player's level on it (a building's roof takes the
-// brightest shade around the building, see Isopixel.Render.SightWindow).
+// brightest shade around the building, see Isopixel.Render.SightMask).
 uint sightAt(int cx, int cy, int part) {
     int dx = (cx - int(pc.sightX)) & 4095;
     int dy = (cy - int(pc.sightY)) & 4095;

@@ -1,4 +1,5 @@
 using Isopixel.World;
+using Isopixel.Modules.BuildingInteriors;
 
 namespace Sample.Character.Tests.World;
 

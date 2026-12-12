@@ -3,6 +3,7 @@ using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using Isopixel.Core;
 using Isopixel.Sim;
+using Isopixel.Modules.Items;
 
 namespace Sample.Character;
 
@@ -29,7 +30,7 @@ internal sealed class InventoryControls(GlfwWindow window, EntitySimulation sim,
         var grab = IsDown(GlfwKey.G) && !wants;
         if (grab && !_grabDown)
         {
-            var item = sim.PickUp(player, inventory, REACH, out var taken);
+            var item = ItemActions.PickUp(sim, player, inventory, REACH, out var taken);
             Message = item == ItemRegistry.NONE ? "nothing in reach, or no room" : $"picked up {taken} {items[item].Name}";
         }
 
@@ -39,7 +40,7 @@ internal sealed class InventoryControls(GlfwWindow window, EntitySimulation sim,
         if (drop && !_dropDown && inventory.ItemAt(Selected) != ItemRegistry.NONE)
         {
             var name = items[inventory.ItemAt(Selected)].Name;
-            var dropped = sim.Drop(player, inventory, Selected, int.MaxValue);
+            var dropped = ItemActions.Drop(sim, player, inventory, Selected, int.MaxValue);
             Message = $"dropped {dropped} {name}";
         }
 

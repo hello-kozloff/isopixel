@@ -1,6 +1,7 @@
 using Isopixel.Render;
 using Isopixel.Sim;
 using Isopixel.World;
+using Isopixel.Modules.Items;
 
 namespace Sample.Character.Tests.Sim;
 
@@ -119,14 +120,14 @@ public sealed class ItemTests
         var near = sim.Store.CreateItem(2, 3, 11f, 10.5f, 0);
         var upstairs = sim.Store.CreateItem(1, 1, 10.5f, 10.5f, 1);
 
-        var item = sim.PickUp(player, inventory, 1.25f, out var taken);
+        var item = ItemActions.PickUp(sim, player, inventory, 1.25f, out var taken);
 
         Assert.Equal(2, item);
         Assert.Equal(3, taken);
         Assert.False(sim.Store.IsAlive(near));
         Assert.True(sim.Store.IsAlive(far));
         Assert.True(sim.Store.IsAlive(upstairs));
-        Assert.Equal(ItemRegistry.NONE, sim.PickUp(player, inventory, 1.25f, out _));
+        Assert.Equal(ItemRegistry.NONE, ItemActions.PickUp(sim, player, inventory, 1.25f, out _));
     }
 
     [Fact]
@@ -138,12 +139,12 @@ public sealed class ItemTests
         var player = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
         var stack = sim.Store.CreateItem(1, 5, 10.5f, 10.5f, 0);
 
-        Assert.Equal(1, sim.PickUp(player, inventory, 1.25f, out var taken));
+        Assert.Equal(1, ItemActions.PickUp(sim, player, inventory, 1.25f, out var taken));
         Assert.Equal(1, taken);
         Assert.Equal(4, inventory.AmountAt(0));
         Assert.True(sim.Store.IsAlive(stack));
         Assert.Equal(4, sim.Store.Amount[stack.Index]);
-        Assert.Equal(ItemRegistry.NONE, sim.PickUp(player, inventory, 1.25f, out taken));
+        Assert.Equal(ItemRegistry.NONE, ItemActions.PickUp(sim, player, inventory, 1.25f, out taken));
         Assert.Equal(0, taken);
     }
 
@@ -155,11 +156,11 @@ public sealed class ItemTests
         var player = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
         inventory.Add(2, 7);
 
-        Assert.Equal(7, sim.Drop(player, inventory, 0, int.MaxValue));
+        Assert.Equal(7, ItemActions.Drop(sim, player, inventory, 0, int.MaxValue));
         Assert.Equal(ItemRegistry.NONE, inventory.ItemAt(0));
-        Assert.Equal(0, sim.Drop(player, inventory, 0, 1));
+        Assert.Equal(0, ItemActions.Drop(sim, player, inventory, 0, 1));
 
-        Assert.Equal(2, sim.PickUp(player, inventory, 0.5f, out var taken));
+        Assert.Equal(2, ItemActions.PickUp(sim, player, inventory, 0.5f, out var taken));
         Assert.Equal(7, taken);
         Assert.Equal(7, inventory.CountOf(2));
     }

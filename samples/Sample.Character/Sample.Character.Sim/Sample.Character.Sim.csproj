@@ -11,5 +11,6 @@
     <ProjectReference Include="../../../src/Isopixel.Core/Isopixel.Core.csproj" />
     <ProjectReference Include="../../../src/Isopixel.World/Isopixel.World.csproj" />
     <ProjectReference Include="../../../src/Isopixel.Sim/Isopixel.Sim.csproj" />
+    <ProjectReference Include="../../../src/Isopixel.Modules.Items/Isopixel.Modules.Items.csproj" />
   </ItemGroup>
 </Project>

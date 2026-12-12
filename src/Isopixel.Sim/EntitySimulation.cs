@@ -220,57 +220,6 @@ public sealed class EntitySimulation
     }
 
     /// <summary>
-    /// Picks up the nearest item stack within <paramref name="radius"/> tiles of an entity on its level into an inventory. A stack that does not
-    /// fit entirely stays on the ground with what is left. Returns the item kind taken (0 when nothing was in reach or nothing fit).
-    /// </summary>
-    public ushort PickUp(EntityId actor, Inventory inventory, float radius, out int taken)
-    {
-        taken = 0;
-        if (!Store.IsAlive(actor))
-            return ItemRegistry.NONE;
-        var s = Store;
-        var a = actor.Index;
-        var best = -1;
-        var bestDistance = radius * radius;
-        for (var i = 0; i < s.HighWater; i++)
-        {
-            if (!s.IsAliveAt(i) || s.Kind[i] != EntityKind.Item || s.Level[i] != s.Level[a])
-                continue;
-            var dx = s.X[i] - s.X[a];
-            var dy = s.Y[i] - s.Y[a];
-            var distance = dx * dx + dy * dy;
-            if (distance <= bestDistance)
-            {
-                best = i;
-                bestDistance = distance;
-            }
-        }
-
-        if (best < 0)
-            return ItemRegistry.NONE;
-        var item = s.Item[best];
-        var left = inventory.Add(item, s.Amount[best]);
-        taken = s.Amount[best] - left;
-        if (left == 0)
-            Store.Destroy(new EntityId(best, s.GenerationAt(best)));
-        else
-            s.Amount[best] = left;
-        return taken > 0 ? item : ItemRegistry.NONE;
-    }
-
-    /// <summary>Drops up to <paramref name="amount"/> of a slot at the entity's feet. Returns how many were dropped.</summary>
-    public int Drop(EntityId actor, Inventory inventory, int slot, int amount)
-    {
-        if (!Store.IsAlive(actor) || inventory.ItemAt(slot) == ItemRegistry.NONE)
-            return 0;
-        var item = inventory.ItemAt(slot);
-        var dropped = inventory.Remove(slot, amount);
-        if (dropped > 0)
-            Store.CreateItem(item, dropped, Store.X[actor.Index], Store.Y[actor.Index], Store.Level[actor.Index]);
-        return dropped;
-    }
-
-    /// <summary>
     /// Sets the aim of an entity: while aiming it faces (<paramref name="x"/>, <paramref name="y"/>) in world axes (the cursor's
     /// direction) whether it walks or stands, and walks without turning. Ignored for stale ids.
     /// </summary>

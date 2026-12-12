@@ -4,7 +4,7 @@
 // Flat vertex colors with one fixed directional shade so capsule forms stay readable. No light system yet (M6).
 
 layout(location = 0) in vec3 vNormal;
-layout(location = 1) in vec4 vColor; // sRGB encoded, alpha from the instance tint (Isopixel.Render.EntityFade)
+layout(location = 1) in vec4 vColor; // sRGB encoded, alpha from the instance tint (entity opacities, see Isopixel.Render.ModelInstanceBuilder)
 layout(location = 2) in vec2 vArt;   // art pixel position
 
 layout(location = 0) out vec4 outColor;

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Module: The sight window the sprite shader shades with (seen, in sight, other buildings). -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Modules list every project they use: the references are the module graph (docs/adr/0008). -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <RootNamespace>Isopixel.Modules.FogOfWar</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Isopixel.Render/Isopixel.Render.csproj" />
+    <ProjectReference Include="../Isopixel.Modules.FogOfWar/Isopixel.Modules.FogOfWar.csproj" />
+    <ProjectReference Include="../Isopixel.Modules.BuildingInteriors/Isopixel.Modules.BuildingInteriors.csproj" />
+    <ProjectReference Include="../Isopixel.Modules.CharacterVisibility/Isopixel.Modules.CharacterVisibility.csproj" />
+  </ItemGroup>
+</Project>

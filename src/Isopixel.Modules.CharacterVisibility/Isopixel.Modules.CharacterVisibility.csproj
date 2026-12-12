@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Module: Line of sight of one character and the live tuning of the visibility features, deterministic. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Modules list every project they use: the references are the module graph (docs/adr/0008). -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <IsopixelDeterministic>true</IsopixelDeterministic>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Isopixel.World/Isopixel.World.csproj" />
+    <ProjectReference Include="../Isopixel.Modules.FogOfWar/Isopixel.Modules.FogOfWar.csproj" />
+    <ProjectReference Include="../Isopixel.Modules.BuildingInteriors/Isopixel.Modules.BuildingInteriors.csproj" />
+  </ItemGroup>
+</Project>

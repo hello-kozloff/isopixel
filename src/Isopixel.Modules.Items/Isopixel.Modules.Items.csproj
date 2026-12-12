@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Module: Item definitions, inventories and the pick up and drop rules, deterministic. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Modules list every project they use: the references are the module graph (docs/adr/0008). -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <IsopixelDeterministic>true</IsopixelDeterministic>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Isopixel.Core/Isopixel.Core.csproj" />
+    <ProjectReference Include="../Isopixel.Sim/Isopixel.Sim.csproj" />
+  </ItemGroup>
+</Project>

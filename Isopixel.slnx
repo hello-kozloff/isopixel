@@ -1,6 +1,15 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Isopixel.Core/Isopixel.Core.csproj" />
+    <Project Path="src/Isopixel.Modules.CharacterCamera/Isopixel.Modules.CharacterCamera.csproj" />
+    <Project Path="src/Isopixel.Modules.FogOfWar/Isopixel.Modules.FogOfWar.csproj" />
+    <Project Path="src/Isopixel.Modules.BuildingInteriors/Isopixel.Modules.BuildingInteriors.csproj" />
+    <Project Path="src/Isopixel.Modules.CharacterVisibility/Isopixel.Modules.CharacterVisibility.csproj" />
+    <Project Path="src/Isopixel.Modules.Items/Isopixel.Modules.Items.csproj" />
+    <Project Path="src/Isopixel.Modules.BuildingInteriors.Render/Isopixel.Modules.BuildingInteriors.Render.csproj" />
+    <Project Path="src/Isopixel.Modules.FogOfWar.Render/Isopixel.Modules.FogOfWar.Render.csproj" />
+    <Project Path="src/Isopixel.Modules.CharacterVisibility.Render/Isopixel.Modules.CharacterVisibility.Render.csproj" />
+    <Project Path="src/Isopixel.Modules.Items.Render/Isopixel.Modules.Items.Render.csproj" />
     <Project Path="src/Isopixel.Persistence/Isopixel.Persistence.csproj" />
     <Project Path="src/Isopixel.Render/Isopixel.Render.csproj" />
     <Project Path="src/Isopixel.Sim/Isopixel.Sim.csproj" />

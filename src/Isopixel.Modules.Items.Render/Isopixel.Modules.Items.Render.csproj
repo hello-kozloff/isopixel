@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Module: Item stacks on the ground as sprites. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Modules list every project they use: the references are the module graph (docs/adr/0008). -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <RootNamespace>Isopixel.Modules.Items</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Isopixel.Core/Isopixel.Core.csproj" />
+    <ProjectReference Include="../Isopixel.Sim/Isopixel.Sim.csproj" />
+    <ProjectReference Include="../Isopixel.Render/Isopixel.Render.csproj" />
+  </ItemGroup>
+</Project>

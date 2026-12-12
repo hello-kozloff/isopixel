@@ -41,7 +41,7 @@ public sealed class SpriteMask
 
 /// <summary>
 /// Alpha masks of the atlas sprites, found again from a <see cref="SpriteInstance"/> by its page and UV corner. Lets
-/// <see cref="OcclusionAudit"/> rasterise a frame on the CPU the way the sprite shader does.
+/// the occlusion audit (CharacterVisibility module) rasterise a frame on the CPU the way the sprite shader does.
 /// </summary>
 public sealed class SpriteMasks(int pageSize)
 {

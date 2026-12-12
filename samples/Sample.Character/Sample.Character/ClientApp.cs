@@ -12,6 +12,9 @@ using Isopixel.Core.Timing;
 using Isopixel.Render;
 using Isopixel.Sim;
 using Isopixel.World;
+using Isopixel.Modules.BuildingInteriors;
+using Isopixel.Modules.CharacterVisibility;
+using Isopixel.Modules.Items;
 
 namespace Sample.Character;
 

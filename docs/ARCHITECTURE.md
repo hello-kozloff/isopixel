@@ -76,10 +76,10 @@ and hard-coded names, and E2 removes the single viewer.
 | --- | --- | --- |
 | `src/Isopixel.Sim/EntityStore.cs` (`EntityKind`) | closed `{Player, Wanderer, Item}` enum, fixed per-entity columns | E1 |
 | `src/Isopixel.Sim/EntitySimulation.cs` | speeds chosen by kind, clip names `person_idle/walk/jog`, item rules inside `Tick` (wander AI moved to the sample's `WandererBehaviour` in E0) | E1 (definitions) |
-| `src/Isopixel.Render/VisibilitySystem.cs` | `Update(..., EntityId player, ...)`: one viewer | E2 |
+| `src/Isopixel.Modules.CharacterVisibility.Render/VisibilitySystem.cs` | `Update(..., EntityId player, ...)`: one viewer | E2 |
 | `src/Isopixel.Render/SpriteRenderer.cs` | `SceneView.Occluder` is a `PlayerOccluder` | E2 |
 | `src/Isopixel.Render/Shaders/sprite.glsl`, `sprite.vert`, `sprite.frag`, `constants.glsl` | push constants hold one see-through hole and one sight window; player body sizes | E2 |
-| `src/Isopixel.World/VisionField.cs`, `ViewCut.cs`, `Cutaway.cs`, `StructureMap.cs`, `SeenMemory.cs` | one viewer or point of interest, one memory, no factions | E2 |
+| `src/Isopixel.Modules.CharacterVisibility/VisionField.cs`; `ViewCut.cs`, `Cutaway.cs`, `StructureMap.cs` in `src/Isopixel.Modules.BuildingInteriors/`; `src/Isopixel.Modules.FogOfWar/SeenMemory.cs` | one viewer or point of interest, one memory, no factions | E2 |
 | `EntitySpriteBuilder`, `ModelInstanceBuilder`, `EntityPose`, `ItemSpriteBuilder` | check `EntityKind.Item` | E1 |
 | `src/Isopixel.Render/ChunkMeshCache.cs` | a door is inferred from tile flags | E1 (tile tags) |
 | `src/Isopixel.World/TerrainGenerator.cs` | demo tile names | E0 (moves to the sample) |

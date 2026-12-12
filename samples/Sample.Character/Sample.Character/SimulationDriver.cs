@@ -4,6 +4,9 @@ using Isopixel.Core.Iso;
 using Isopixel.Render;
 using Isopixel.Sim;
 using Isopixel.World;
+using Isopixel.Modules.CharacterCamera;
+using Isopixel.Modules.BuildingInteriors;
+using Isopixel.Modules.CharacterVisibility;
 
 namespace Sample.Character;
 

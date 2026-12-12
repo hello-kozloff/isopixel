@@ -71,10 +71,11 @@ Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/ge
 | Path | What |
 | --- | --- |
 | `src/Isopixel.Core` | Iso projection and cameras, frame pacing, PNG and glb readers, atlas packing, hashing. No rendering, no I/O policy. |
-| `src/Isopixel.World` | Chunked multi-level world, tile registry, lighting, and the character visibility and building interior rules. |
-| `src/Isopixel.Sim` | Entity store, fixed-tick simulation (movement, collision, stairs, animation), items and inventory. |
+| `src/Isopixel.World` | Chunked multi-level world, tile registry, lighting, the visibility query contract. |
+| `src/Isopixel.Sim` | Entity store, fixed-tick simulation (movement, collision, stairs, animation), per-kind behaviour hook. |
 | `src/Isopixel.Persistence` | Placeholder (no code yet). |
-| `src/Isopixel.Render` | Vulkan renderer. Reads world and entity state, never mutates it. |
+| `src/Isopixel.Render` | Vulkan renderer. Reads world and entity state, never mutates it. Contracts for cuts, holes, sight and fades. |
+| `src/Isopixel.Modules.*` | Optional modules, one assembly each (a `.Render` twin for GPU or ImGui code): CharacterCamera, FogOfWar, BuildingInteriors, CharacterVisibility, Items. The engine never references them. |
 | `samples/Sample.Character/Sample.Character` | The sample executable: window, input, ImGui tools, and the demo's composition root. |
 | `tests/Isopixel.Tests` | Headless engine tests (no GPU). |
 | `tests/Sample.Character.Tests` | Headless tests that need sample content (demo town, scenarios, terrain). Together with the engine tests: 245 at the start of E0. |
@@ -83,7 +84,7 @@ Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/ge
 | `assets/brand/` | The BRUTAL logo for the splash. |
 | `eng/` | Build, run, capture and asset generation scripts. |
 
-Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; the sample uses all.
+Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; modules use the engine and each other along an acyclic graph; the sample uses all.
 `tests/Isopixel.Tests/ArchitectureTests.cs` enforces it. Core, World and Sim ban wall-clock time, `System.Random`,
 `Parallel` and LINQ at compile time (`eng/BannedSymbols.Deterministic.txt`).
 

@@ -300,6 +300,98 @@
           "Ahwoo.BRUTAL.Core": "[2026.10.4, )"
         }
       },
+      "isopixel.modules.buildinginteriors": {
+        "type": "Project",
+        "dependencies": {
+          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
+          "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.World": "[1.0.0, )"
+        }
+      },
+      "isopixel.modules.buildinginteriors.render": {
+        "type": "Project",
+        "dependencies": {
+          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
+          "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.Modules.BuildingInteriors": "[1.0.0, )",
+          "Isopixel.Render": "[1.0.0, )",
+          "Isopixel.World": "[1.0.0, )"
+        }
+      },
+      "isopixel.modules.charactercamera": {
+        "type": "Project",
+        "dependencies": {
+          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
+          "Isopixel.Core": "[1.0.0, )"
+        }
+      },
+      "isopixel.modules.charactervisibility": {
+        "type": "Project",
+        "dependencies": {
+          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
+          "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.Modules.BuildingInteriors": "[1.0.0, )",
+          "Isopixel.Modules.FogOfWar": "[1.0.0, )",
+          "Isopixel.World": "[1.0.0, )"
+        }
+      },
+      "isopixel.modules.charactervisibility.render": {
+        "type": "Project",
+        "dependencies": {
+          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
+          "Ahwoo.BRUTAL.ImGui": "[2026.10.3, )",
+          "Ahwoo.BRUTAL.Numerics": "[2026.10.2, )",
+          "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.Modules.BuildingInteriors": "[1.0.0, )",
+          "Isopixel.Modules.BuildingInteriors.Render": "[1.0.0, )",
+          "Isopixel.Modules.CharacterVisibility": "[1.0.0, )",
+          "Isopixel.Modules.FogOfWar": "[1.0.0, )",
+          "Isopixel.Modules.FogOfWar.Render": "[1.0.0, )",
+          "Isopixel.Render": "[1.0.0, )",
+          "Isopixel.Sim": "[1.0.0, )",
+          "Isopixel.World": "[1.0.0, )"
+        }
+      },
+      "isopixel.modules.fogofwar": {
+        "type": "Project",
+        "dependencies": {
+          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
+          "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.World": "[1.0.0, )"
+        }
+      },
+      "isopixel.modules.fogofwar.render": {
+        "type": "Project",
+        "dependencies": {
+          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
+          "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.Modules.BuildingInteriors": "[1.0.0, )",
+          "Isopixel.Modules.CharacterVisibility": "[1.0.0, )",
+          "Isopixel.Modules.FogOfWar": "[1.0.0, )",
+          "Isopixel.Render": "[1.0.0, )",
+          "Isopixel.World": "[1.0.0, )"
+        }
+      },
+      "isopixel.modules.items": {
+        "type": "Project",
+        "dependencies": {
+          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
+          "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.Sim": "[1.0.0, )",
+          "Isopixel.World": "[1.0.0, )"
+        }
+      },
+      "isopixel.modules.items.render": {
+        "type": "Project",
+        "dependencies": {
+          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
+          "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.Modules.Items": "[1.0.0, )",
+          "Isopixel.Render": "[1.0.0, )",
+          "Isopixel.Sim": "[1.0.0, )",
+          "Isopixel.World": "[1.0.0, )"
+        }
+      },
       "isopixel.persistence": {
         "type": "Project",
         "dependencies": {
@@ -346,6 +438,7 @@
         "dependencies": {
           "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
           "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.Modules.Items": "[1.0.0, )",
           "Isopixel.Sim": "[1.0.0, )",
           "Isopixel.World": "[1.0.0, )"
         }

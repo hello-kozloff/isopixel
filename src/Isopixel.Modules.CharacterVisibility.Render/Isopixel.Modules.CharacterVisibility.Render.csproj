@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Module: The visibility pipeline around one character (structure, vision, cuts, sight, fades), its see-through hole, the occlusion audit and the ImGui tuning panel. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Modules list every project they use: the references are the module graph (docs/adr/0008). -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <RootNamespace>Isopixel.Modules.CharacterVisibility</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Isopixel.Core/Isopixel.Core.csproj" />
+    <ProjectReference Include="../Isopixel.World/Isopixel.World.csproj" />
+    <ProjectReference Include="../Isopixel.Sim/Isopixel.Sim.csproj" />
+    <ProjectReference Include="../Isopixel.Render/Isopixel.Render.csproj" />
+    <ProjectReference Include="../Isopixel.Modules.CharacterVisibility/Isopixel.Modules.CharacterVisibility.csproj" />
+    <ProjectReference Include="../Isopixel.Modules.BuildingInteriors/Isopixel.Modules.BuildingInteriors.csproj" />
+    <ProjectReference Include="../Isopixel.Modules.FogOfWar/Isopixel.Modules.FogOfWar.csproj" />
+    <ProjectReference Include="../Isopixel.Modules.FogOfWar.Render/Isopixel.Modules.FogOfWar.Render.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ahwoo.BRUTAL.ImGui" />
+    <PackageReference Include="Ahwoo.BRUTAL.Numerics" />
+  </ItemGroup>
+</Project>

@@ -1,6 +1,7 @@
 using Isopixel.Core.Imaging;
 using Isopixel.Render;
 using Isopixel.World;
+using Isopixel.Modules.CharacterVisibility;
 
 namespace Sample.Character.Tests.Render;
 
