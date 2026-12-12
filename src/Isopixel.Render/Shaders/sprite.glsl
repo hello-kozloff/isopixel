@@ -22,6 +22,7 @@ layout(push_constant) uniform Push {
     float sightX, sightY;         // cell of the sight window's top-left, wrapped to 12 bits
     float sightLevel;             // level the sight window is for
     float sightOn;                // 1 when line of sight shading is on
+    float wallThickness;          // wall top face depth on screen, art px (SceneView.WallThickness; the art's is CUT_BASE_OFFSET)
 } pc;
 
 // Wall slots (Isopixel.World.WallSlot) in Sprite.cell bits 28..29 and Sprite.cut bits 8..9.
@@ -64,11 +65,11 @@ float cutDistance(float x, float height, float stub, float radius, vec2 span) {
 }
 
 // Whether a removed point is part of the cut's cap, the top of the wall slab the cut lays open (Isopixel.Render.SpriteInstance.CutCap):
-// 'd' is cutDistance there (negative). A slab is CUT_BASE_OFFSET deep on screen at every height, so along the cut line its top shows as
-// a band that deep above the line. Where the cut rises into a vertical edge the band is the end face of the standing part, which the
+// 'd' is cutDistance there (negative). A slab is 'thickness' deep on screen at every height (the art's is CUT_BASE_OFFSET; the scene
+// can draw walls thicker or thinner, pc.wallThickness), so along the cut line its top shows as a band that deep above the line. Where the cut rises into a vertical edge the band is the end face of the standing part, which the
 // camera sees only on one side: a north slab's left end (its +x face), a west slab's right end (its +y face); a post shows both.
-bool cutCap(uint slot, float x, float height, float stub, float radius, vec2 span, float d) {
-    if (d <= -CUT_BASE_OFFSET) return false;
+bool cutCap(uint slot, float x, float height, float stub, float radius, vec2 span, float d, float thickness) {
+    if (d <= -thickness) return false;
     if (height <= stub + radius || slot == SLOT_POST) return true;
     bool left = x - span.x < span.y - x;
     return slot == SLOT_NORTH ? left : !left;

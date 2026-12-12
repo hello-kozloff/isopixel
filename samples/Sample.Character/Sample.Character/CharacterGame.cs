@@ -273,7 +273,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
             entityTotal += itemTotal;
             total += entityTotal;
             var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
-            view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = _dayClock.Light, Hole = _driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0, Cursor = _tuning.CursorHole ? AimCursor(_playerInput, camera, originX, originY, _host.Window.ContentScale) : null };
+            view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = _dayClock.Light, Hole = _driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0, Cursor = _tuning.CursorHole ? AimCursor(_playerInput, camera, originX, originY, _host.Window.ContentScale) : null, WallThickness = _tuning.WallThickness };
             _worldStats.LoadedChunks = _world.ChunkCount;
             _worldStats.MeshCount = _meshes.MeshCount;
             if (frame.Index % 30 == 0)

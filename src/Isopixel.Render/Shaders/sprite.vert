@@ -45,6 +45,7 @@ layout(location = 5) flat out vec2 vAnchor; // wall anchor (cell top corner), ar
 layout(location = 6) flat out uint vCut;    // SpriteInstance.Cut
 layout(location = 9) flat out vec2 vSpan;   // cut window, art pixel x (SpriteInstance.UnpackCutSpan)
 layout(location = 10) flat out uint vOpening; // SpriteInstance.Opening
+layout(location = 11) flat out uint vSlot;    // wall slot of the sprite's cell (SpriteInstance.CellSlot)
 
 void main() {
     Sprite s = sprites[gl_InstanceIndex];
@@ -60,6 +61,7 @@ void main() {
     vAnchor = vec2(s.pos.x + s.size.x * 0.5, s.pos.y + s.size.y - TILE_HEIGHT);
     vCut = s.cut;
     vOpening = s.opening;
+    vSlot = cellSlot(s.cell);
     vSpan = vAnchor.x + vec2(float(bitfieldExtract(int(s.cutSpan), 0, 16)), float(bitfieldExtract(int(s.cutSpan), 16, 16)));
     // Occlusion hole eligibility (see sprite.frag, Isopixel.Render.SeeThroughHole): nearer than the player (ramped over one diagonal, 16
     // depth units), able to cover a person (tall: walls, blocks, stairs; or on a higher level, half a level is 131072 depth units),

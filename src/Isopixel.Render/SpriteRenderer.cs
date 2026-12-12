@@ -7,8 +7,11 @@ namespace Isopixel.Render;
 
 /// <summary>Where the scene is looking, in iso art pixels. Built by the client from <see cref="IsoCamera"/>.</summary>
 /// <remarks><paramref name="DimBelow"/>: floor tiles whose cell is on a lower level are drawn at x0.85 light (the player is upstairs); 0 dims nothing.
-/// <paramref name="Cursor"/>: the aim cursor in art pixels while aiming (a second, depth-free hole), null otherwise.</remarks>
-public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, float DepthBias = 0f, SceneLight? Light = null, SeeThroughHole? Hole = null, int DimBelow = 0, (float X, float Y)? Cursor = null);
+/// <paramref name="Cursor"/>: the aim cursor in art pixels while aiming (a second, depth-free hole), null otherwise.
+/// <paramref name="WallThickness"/>: how thick walls show, art pixels of their top face on screen (the art's slab is
+/// <see cref="SpriteInstance.CUT_BASE_OFFSET"/>; sprite.frag redraws the top faces and the cut's cap that deep).</remarks>
+public readonly record struct SceneView(float OriginX, float OriginY, int Zoom, float DepthBias = 0f, SceneLight? Light = null, SeeThroughHole? Hole = null, int DimBelow = 0, (float X, float Y)? Cursor = null,
+    float WallThickness = SpriteInstance.CUT_BASE_OFFSET);
 
 /// <summary>Sun colour and ambient floor as linear multipliers, applied to lit sprites by the vertex shader.</summary>
 public readonly record struct SceneLight(float SunR, float SunG, float SunB, float AmbientR, float AmbientG, float AmbientB)
@@ -32,12 +35,12 @@ public readonly record struct SceneLight(float SunR, float SunG, float SunB, flo
 /// </summary>
 public sealed unsafe class SpriteRenderer : IDisposable
 {
-    private const int PUSH_SIZE = 120;
+    private const int PUSH_SIZE = 124;
 
     private readonly record struct PushData(float OriginX, float OriginY, float Width, float Height, float Zoom, float DepthScale, float DepthBias, float SunR, float SunG, float SunB, float AmbientR, float AmbientG, float AmbientB,
         float HoleX, float HoleY, float HoleDepth, float HoleOn, float HoleRadius, float HoleMinAlpha, float DimBelow,
         float HoleCellX, float HoleCellY, float HoleLevel, float CursorX, float CursorY, float CursorOn,
-        float SightX, float SightY, float SightLevel, float SightOn);
+        float SightX, float SightY, float SightLevel, float SightOn, float WallThickness);
 
     private readonly VulkanContext _context;
     private readonly DeviceEx _device;
@@ -221,7 +224,7 @@ public sealed unsafe class SpriteRenderer : IDisposable
             view.Hole?.HoleRadius ?? SeeThroughHole.RADIUS, view.Hole?.CoreAlpha ?? SeeThroughHole.MIN_ALPHA, view.DimBelow,
             (view.Hole?.CellX ?? 0) & 4095, (view.Hole?.CellY ?? 0) & 4095, view.Hole?.Level ?? 0,
             view.Cursor?.X ?? 0f, view.Cursor?.Y ?? 0f, view.Cursor is null ? 0f : 1f,
-            _sightX, _sightY, _sightLevel, _sightOn);
+            _sightX, _sightY, _sightLevel, _sightOn, view.WallThickness);
         commandBuffer.PushConstants(_pipelineLayout, VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit, (ByteSize)0, push);
         commandBuffer.Draw(6, _count, 0, 0);
     }

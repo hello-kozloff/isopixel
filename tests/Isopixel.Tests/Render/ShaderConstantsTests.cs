@@ -38,6 +38,10 @@ public sealed partial class ShaderConstantsTests
     }
 
     [Fact]
+    public void TheDefaultWallThicknessIsTheArtsSlab() =>
+        Assert.Equal(SpriteInstance.CUT_BASE_OFFSET, Isopixel.Modules.CharacterVisibility.VisibilityTuning.WALL_THICKNESS);
+
+    [Fact]
     public void EveryStageThatIncludesDeclaresTheExtension()
     {
         foreach (var path in Directory.GetFiles(Path.Combine(RepoRoot.Path, "src", "Isopixel.Render", "Shaders")))

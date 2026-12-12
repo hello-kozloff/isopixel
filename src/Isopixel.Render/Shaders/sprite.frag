@@ -17,6 +17,7 @@ layout(location = 7) in float vCursorOcc;  // 1 when the aim cursor's hole appli
 layout(location = 8) in float vDesat;      // how much to grey out (cells out of sight)
 layout(location = 9) flat in vec2 vSpan;   // cut window, art pixel x
 layout(location = 10) flat in uint vOpening; // wall opening (SpriteInstance.Opening), outlined where the cut removes the wall
+layout(location = 11) flat in uint vSlot;    // wall slot of the sprite's cell (SLOT_NONE for anything but a wall)
 
 layout(location = 0) out vec4 outColor;
 
@@ -27,8 +28,39 @@ bool inBody(vec2 p) {
     return p.x >= pc.holeX - BODY_HALF_WIDTH - 1.0 && p.x <= pc.holeX + BODY_HALF_WIDTH + 1.0 && p.y >= feet - BODY_HEIGHT - 1.0 && p.y <= feet + 1.0;
 }
 
+// The top face of a wall slab drawn pc.wallThickness deep instead of the art's CUT_BASE_OFFSET: for an art pixel 'h' above the base of
+// the front face, true when the pixel is above the front face's top edge, with 'texel' set to the top face there (or the pixel to be
+// discarded, 'keep' false). A point s px above the top edge lies on the top face over the front edge's column x - s (north: the slab
+// goes back up-right) or x + s (west: up-left); it exists where that column is on the front face, and takes the art's top at the same
+// share of its depth.
+bool wallTop(uint slot, vec2 a, float h, vec2 uvPerArt, inout vec4 texel, out bool keep) {
+    keep = false;
+    float s = h - LEVEL_HEIGHT;
+    if (s <= 0.0) return false;
+    if (s >= pc.wallThickness) return true;
+    bool north = slot == SLOT_NORTH;
+    float front = north ? a.x - s : a.x + s;
+    float lo = north ? vAnchor.x - CUT_BASE_OFFSET : vAnchor.x + CUT_BASE_OFFSET - TILE_HEIGHT;
+    if (front < lo || front > lo + TILE_HEIGHT) return true;
+    float art = clamp(s * CUT_BASE_OFFSET / pc.wallThickness, 0.5, CUT_BASE_OFFSET - 0.5);
+    vec2 p = vec2(north ? front + art : front - art, cutBase(slot, vAnchor, front) - LEVEL_HEIGHT - art * 0.5);
+    vec4 top = texture(uAtlas, vec3(vUv.xy + (p - vArt) * uvPerArt, vUv.z));
+    if (top.a < 0.5) return true;
+    texel = top;
+    keep = true;
+    return true;
+}
+
 void main() {
+    // Atlas uv per art pixel (the quad maps art to uv affinely; negative u for mirrored sprites), taken before any discard.
+    vec2 uvPerArt = vec2(dFdx(vUv.x) / dFdx(vArt.x), dFdy(vUv.y) / dFdy(vArt.y));
     vec4 texel = texture(uAtlas, vUv);
+    // Walls drawn thicker or thinner than their art: the top face is redrawn from the slab's geometry (the art as is at its own depth).
+    if ((vSlot == SLOT_NORTH || vSlot == SLOT_WEST) && abs(pc.wallThickness - CUT_BASE_OFFSET) > 0.01) {
+        vec2 c = floor(vArt) + 0.5;
+        bool keep;
+        if (wallTop(vSlot, c, cutBase(vSlot, vAnchor, c.x) - c.y, uvPerArt, texel, keep) && !keep) discard;
+    }
     // Hard-edged pixel art: alpha test with depth write. Translucent sprites get their own pass later.
     if (texel.a < 0.5) discard;
     // Wall cutaway: inside the cut window keep only the stub, the part of the wall up to 'stub' art pixels above the base of its front
@@ -48,8 +80,8 @@ void main() {
         if (d < 0.0) {
             // The cap: the slab's top (and its seen end face) laid open by the cut, lit like a top face, with a dark back edge.
             uint slot = (vCut >> 8) & 3u;
-            if (rim && cutCap(slot, a.x, h, float(stub), radius, vSpan, d)) {
-                shade = d < 1.0 - CUT_BASE_OFFSET ? CUT_CAP_EDGE : CUT_CAP_LIGHT;
+            if (rim && cutCap(slot, a.x, h, float(stub), radius, vSpan, d, pc.wallThickness)) {
+                shade = d < 1.0 - pc.wallThickness ? CUT_CAP_EDGE : CUT_CAP_LIGHT;
             } else if (openingOutline(vOpening, slot, vAnchor.x, a.x, h) && !inBody(vArt)) {
                 // A window or a doorway in the removed part keeps its frame as a thin pale outline, left out over the player's body.
                 outline = true;

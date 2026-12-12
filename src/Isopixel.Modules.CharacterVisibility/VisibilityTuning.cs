@@ -45,6 +45,12 @@ public sealed class VisibilityTuning
     /// <summary>Radius of the rounded corners where the cut ends at a room's left and right corners, art pixels (0: square).</summary>
     public float CutawayCornerRadius { get; set; } = Isopixel.Modules.BuildingInteriors.Cutaway.CORNER_RADIUS;
 
+    /// <summary>How thick walls show, art pixels of their top face on screen (the art's slab by default, <see cref="WALL_THICKNESS"/>); the cut's cap follows it.</summary>
+    public float WallThickness { get; set; } = WALL_THICKNESS;
+
+    /// <summary>The art's wall slab on screen, art pixels (the renderer's SpriteInstance.CUT_BASE_OFFSET).</summary>
+    public const float WALL_THICKNESS = 3.84f;
+
     /// <summary>Seconds a storey takes to fade in or out after a level change (a collapse is instant).</summary>
     public float LevelFadeSeconds { get; set; } = LEVEL_FADE;
 
@@ -113,6 +119,7 @@ public sealed class VisibilityTuning
         Cutaway = true;
         CutawayStub = Isopixel.Modules.BuildingInteriors.Cutaway.STUB;
         CutawayCornerRadius = Isopixel.Modules.BuildingInteriors.Cutaway.CORNER_RADIUS;
+        WallThickness = WALL_THICKNESS;
         LevelCut = true;
         LevelFadeSeconds = LEVEL_FADE;
         CollapseHoldSeconds = COLLAPSE_HOLD;
