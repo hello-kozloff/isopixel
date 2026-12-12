@@ -1,6 +1,6 @@
 using Isopixel.World;
 
-namespace Isopixel.Tests.World;
+namespace Sample.Character.Tests.World;
 
 public sealed class ViewScenarioTests
 {

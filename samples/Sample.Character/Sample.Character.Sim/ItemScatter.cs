@@ -1,6 +1,7 @@
 using Isopixel.Core;
+using Isopixel.Sim;
 
-namespace Isopixel.Sim;
+namespace Sample.Character;
 
 /// <summary>Seeded placement of loose items on free ground: a pure function of the seed, the item table and the world tiles.</summary>
 public static class ItemScatter

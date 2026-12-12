@@ -2,7 +2,7 @@ using Isopixel.Render;
 using Isopixel.Sim;
 using Isopixel.World;
 
-namespace Isopixel.Tests.World;
+namespace Sample.Character.Tests.World;
 
 public sealed class ViewCutTests
 {
@@ -197,7 +197,7 @@ public sealed class ViewCutTests
     [Fact]
     public void TwoBuildingsSharingABoundsCornerKeepTheirOwnStateAcrossARelabel()
     {
-        var tiles = TileRegistry.Parse(File.ReadAllText(Path.Combine(RepoRoot.Path, "assets", "defs", "tiles.json")));
+        var tiles = TileRegistry.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "tiles.json")));
         var world = new WorldMap(new Flat(tiles.IdOf("grass_a")));
         for (var cy = -1; cy <= 1; cy++)
         {

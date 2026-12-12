@@ -230,7 +230,7 @@ public sealed class CutawayTests
     [InlineData("wall_post.png", WallSlot.Post, 29, 35)]
     public void TheCutBaseMatchesTheWallSprite(string file, WallSlot slot, int fromX, int toX)
     {
-        var image = PngReader.Decode(File.ReadAllBytes(Path.Combine(RepoRoot.Path, "assets", "test", file)));
+        var image = PngReader.Decode(File.ReadAllBytes(Path.Combine(RepoRoot.SampleAssets, "test", file)));
         for (var x = fromX; x < toX; x++)
         {
             var bottom = -1;

@@ -8,8 +8,10 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Sample.Character/Sample.Character/Sample.Character.csproj" />
+    <Project Path="samples/Sample.Character/Sample.Character.Sim/Sample.Character.Sim.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Isopixel.Tests/Isopixel.Tests.csproj" />
+    <Project Path="tests/Sample.Character.Tests/Sample.Character.Tests.csproj" />
   </Folder>
 </Solution>

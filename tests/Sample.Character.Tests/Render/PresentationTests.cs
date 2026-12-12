@@ -1,9 +1,9 @@
 using Isopixel.Render;
 using Isopixel.Sim;
-using Isopixel.Tests.World;
+using Sample.Character.Tests.World;
 using Isopixel.World;
 
-namespace Isopixel.Tests.Render;
+namespace Sample.Character.Tests.Render;
 
 /// <summary>Smoothing that only the renderer sees: turning, clip cross-fades and line-of-sight shades.</summary>
 public sealed class PresentationTests

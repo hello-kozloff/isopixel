@@ -1,7 +1,8 @@
+using Isopixel.World;
 using System.Runtime.CompilerServices;
 using Isopixel.Core;
 
-namespace Isopixel.World;
+namespace Sample.Character;
 
 /// <summary>
 /// Placeholder terrain: a ground layer at level 0 from hashed variants and smooth value noise (dirt and stone patches),

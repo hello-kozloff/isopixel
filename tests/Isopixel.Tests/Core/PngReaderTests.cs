@@ -4,7 +4,7 @@ namespace Isopixel.Tests.Core;
 
 public sealed class PngReaderTests
 {
-    private static string Asset(string name) => Path.Combine(RepoRoot.Path, "assets", "test", name);
+    private static string Asset(string name) => Path.Combine(RepoRoot.SampleAssets, "test", name);
 
     [Fact]
     public void DecodesGeneratedTileWithTransparentCorners()

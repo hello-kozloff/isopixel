@@ -8,7 +8,7 @@ namespace Isopixel.Tests.Models;
 
 public sealed class ModelTests
 {
-    private static ModelData Person() => GlbReader.Parse(File.ReadAllBytes(Path.Combine(RepoRoot.Path, "assets", "models", "person.glb")));
+    private static ModelData Person() => GlbReader.Parse(File.ReadAllBytes(Path.Combine(RepoRoot.SampleAssets, "models", "person.glb")));
 
     [Fact]
     public void ShippedModelParsesWithSkeletonAndClips()
@@ -74,7 +74,7 @@ public sealed class ModelTests
     public void ReaderRejectsGarbage()
     {
         Assert.Throws<FormatException>(() => GlbReader.Parse(new byte[64]));
-        var truncated = File.ReadAllBytes(Path.Combine(RepoRoot.Path, "assets", "models", "person.glb")).AsSpan(0, 400).ToArray();
+        var truncated = File.ReadAllBytes(Path.Combine(RepoRoot.SampleAssets, "models", "person.glb")).AsSpan(0, 400).ToArray();
         Assert.Throws<FormatException>(() => GlbReader.Parse(truncated));
     }
 
@@ -216,7 +216,7 @@ public sealed class ModelTests
     [Fact]
     public void ShippedAnimationFileMapsToShippedModelClips()
     {
-        var anims = AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.Path, "assets", "defs", "animations.json")), EntitySimulation.TICK_RATE);
+        var anims = AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), EntitySimulation.TICK_RATE);
         var model = Person();
         var palette = AnimationPalette.Build(model, 30f);
         _ = new ModelInstanceBuilder(new EntityStore(1), anims, model, palette);

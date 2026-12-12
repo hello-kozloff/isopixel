@@ -10,7 +10,7 @@ namespace Sample.Character;
 /// --entities N (wandering NPCs, default 24), --start-tile X,Y (where the player and camera start, default 16,16), --spread T (wanderers spawn within T tiles of the start, default grows with the count; small values make a dense crowd), --entity-sprites (draw entities as 2D sprites instead of 3D models), --town (demo town of houses 1 to 4 storeys high, starts south of it), --keep-chunks (never evict chunks: keeps far entities simulating, for load tests),
 /// --hour H (start time of day, default 9), --day-seconds S (real seconds per day, default 600, 0 freezes time; hold T to run time fast),
 /// --edits N (N random tile edits per frame near the camera, to exercise chunk mesh rebuilds), --seed S (terrain seed), --zoom Z, --no-splash, --stock-imgui-platform (use Brutal's GlfwBackend.NewFrame, for comparison),
-/// --scenario NAME (a fixed viewpoint of Isopixel.World.ViewScenarios in the demo town: no NPCs, no splash, zoom 2, frozen hour, fixed 1/120 s frame step),
+/// --scenario NAME (a fixed viewpoint of ViewScenarios in the demo town: no NPCs, no splash, zoom 2, frozen hour, fixed 1/120 s frame step),
 /// --capture PATH (write the scene of frame --capture-frame N, default 120, as PNG without the UI, print occlusion metrics, then quit),
 /// --walk (the player walks a scripted loop: up, right, down, left on screen, 1.5 s each, for smoke runs of the visibility and camera features),
 /// --tour (the scripted walk-through of the demo town, see DemoTown.Tour: fixed 1/120 s frame step, zoom 2, no NPCs, quits at the end and prints
@@ -163,7 +163,7 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
 
         if (scenario is not null)
         {
-            var view = Isopixel.World.ViewScenarios.Get(scenario);
+            var view = ViewScenarios.Get(scenario);
             (town, entities, splash, startX, startY, hour, daySeconds) = (true, 0, false, view.X, view.Y, view.Hour, 0f);
             if (zoom == 0)
                 zoom = 2;
@@ -171,7 +171,7 @@ internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresen
 
         if (tour)
         {
-            (town, entities, splash, startX, startY, hour, daySeconds) = (true, 0, false, Isopixel.World.DemoTown.TOUR_START_X, Isopixel.World.DemoTown.TOUR_START_Y, 12f, 0f);
+            (town, entities, splash, startX, startY, hour, daySeconds) = (true, 0, false, DemoTown.TOUR_START_X, DemoTown.TOUR_START_Y, 12f, 0f);
             if (zoom == 0)
                 zoom = 2;
         }

@@ -2,7 +2,7 @@ using Isopixel.Core.Imaging;
 using Isopixel.Render;
 using Isopixel.World;
 
-namespace Isopixel.Tests.Render;
+namespace Sample.Character.Tests.Render;
 
 /// <summary>
 /// The shipped test sprites (assets/test) as CPU-only atlas regions, one image per page, with their masks: lets
@@ -18,7 +18,7 @@ internal sealed class TestAtlas
     {
         Masks = new SpriteMasks(PAGE);
         var page = 0;
-        foreach (var path in Directory.GetFiles(Path.Combine(RepoRoot.Path, "assets", "test"), "*.png").Order(StringComparer.Ordinal))
+        foreach (var path in Directory.GetFiles(Path.Combine(RepoRoot.SampleAssets, "test"), "*.png").Order(StringComparer.Ordinal))
         {
             var image = PngReader.Decode(File.ReadAllBytes(path));
             var region = new SpriteRegion(page++, 0f, 0f, image.Width / (float)PAGE, image.Height / (float)PAGE, image.Width, image.Height);

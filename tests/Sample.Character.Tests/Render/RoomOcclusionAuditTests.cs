@@ -2,10 +2,10 @@ using Isopixel.Core;
 using Isopixel.Core.Iso;
 using Isopixel.Render;
 using Isopixel.Sim;
-using Isopixel.Tests.World;
+using Sample.Character.Tests.World;
 using Isopixel.World;
 
-namespace Isopixel.Tests.Render;
+namespace Sample.Character.Tests.Render;
 
 /// <summary>
 /// Regression net for the cutaway and collapse rules (M7.7 test G): for every room cell of every demo town house, on every storey and

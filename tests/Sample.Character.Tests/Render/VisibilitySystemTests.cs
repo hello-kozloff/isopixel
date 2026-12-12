@@ -1,10 +1,10 @@
 using Isopixel.Core;
 using Isopixel.Render;
 using Isopixel.Sim;
-using Isopixel.Tests.World;
+using Sample.Character.Tests.World;
 using Isopixel.World;
 
-namespace Isopixel.Tests.Render;
+namespace Sample.Character.Tests.Render;
 
 public sealed class VisibilitySystemTests
 {

@@ -2,7 +2,7 @@ using Isopixel.Render;
 using Isopixel.Sim;
 using Isopixel.World;
 
-namespace Isopixel.Tests.Sim;
+namespace Sample.Character.Tests.Sim;
 
 public sealed class ItemTests
 {
@@ -71,12 +71,12 @@ public sealed class ItemTests
     [Fact]
     public void ShippedItemFileParsesAndItsSpritesExist()
     {
-        var items = ItemRegistry.Parse(File.ReadAllText(Path.Combine(RepoRoot.Path, "assets", "defs", "items.json")));
+        var items = ItemRegistry.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "items.json")));
         Assert.True(items.Count >= 3);
         for (ushort id = 1; id <= items.Count; id++)
         {
             if (items.IsDefined(id))
-                Assert.True(File.Exists(Path.Combine(RepoRoot.Path, "assets", "test", items[id].Sprite + ".png")), items[id].Sprite);
+                Assert.True(File.Exists(Path.Combine(RepoRoot.SampleAssets, "test", items[id].Sprite + ".png")), items[id].Sprite);
         }
     }
 

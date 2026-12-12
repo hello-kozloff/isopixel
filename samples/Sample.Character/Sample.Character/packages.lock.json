@@ -265,6 +265,15 @@
           "Isopixel.Core": "[1.0.0, )"
         }
       },
+      "sample.character.sim": {
+        "type": "Project",
+        "dependencies": {
+          "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
+          "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.Sim": "[1.0.0, )",
+          "Isopixel.World": "[1.0.0, )"
+        }
+      },
       "Ahwoo.BRUTAL.Glfw.Native": {
         "type": "CentralTransitive",
         "requested": "[2026.10.5, )",

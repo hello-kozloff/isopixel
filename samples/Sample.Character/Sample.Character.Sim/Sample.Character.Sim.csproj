@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The character sample's deterministic rules and content generation: terrain, demo town, view scenarios, item
+       scatter. Headless-testable (tests/Sample.Character.Tests). -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsopixelDeterministic>true</IsopixelDeterministic>
+    <RootNamespace>Sample.Character</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Isopixel.Core/Isopixel.Core.csproj" />
+    <ProjectReference Include="../../../src/Isopixel.World/Isopixel.World.csproj" />
+    <ProjectReference Include="../../../src/Isopixel.Sim/Isopixel.Sim.csproj" />
+  </ItemGroup>
+</Project>

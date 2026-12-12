@@ -1,4 +1,4 @@
-namespace Isopixel.World;
+namespace Sample.Character;
 
 /// <summary>
 /// A fixed viewpoint in the demo town for captures and visibility metrics: the player's cell, level and facing (an index of

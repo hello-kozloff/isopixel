@@ -1,9 +1,8 @@
 using Isopixel.Core;
 using Isopixel.Sim;
-using Isopixel.Tests.World;
-using Isopixel.World;
+using Sample.Character.Tests.World;
 
-namespace Isopixel.Tests.Sim;
+namespace Sample.Character.Tests.Sim;
 
 /// <summary>How the player moves through the demo town: stairs, doors, facing and animation timing.</summary>
 public sealed class LocomotionTests
@@ -199,5 +198,5 @@ public sealed class LocomotionTests
     }
 
     private static AnimationSet Animations() =>
-        AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.Path, "assets", "defs", "animations.json")), EntitySimulation.TICK_RATE);
+        AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), EntitySimulation.TICK_RATE);
 }

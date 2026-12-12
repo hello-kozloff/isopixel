@@ -76,8 +76,11 @@ Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/ge
 | `src/Isopixel.Persistence` | Placeholder (no code yet). |
 | `src/Isopixel.Render` | Vulkan renderer. Reads world and entity state, never mutates it. |
 | `samples/Sample.Character/Sample.Character` | The sample executable: window, input, ImGui tools, and the demo's composition root. |
-| `tests/Isopixel.Tests` | Headless tests (no GPU), 245 at the start of E0. |
-| `assets/` | Sample content: `defs/` (tiles, items, animations JSON), `test/` (placeholder PNGs), `models/` (glb), `brand/`. |
+| `tests/Isopixel.Tests` | Headless engine tests (no GPU). |
+| `tests/Sample.Character.Tests` | Headless tests that need sample content (demo town, scenarios, terrain). Together with the engine tests: 245 at the start of E0. |
+| `samples/Sample.Character/Sample.Character.Sim` | The sample's deterministic rules and content generation: terrain, demo town, view scenarios, item scatter. |
+| `samples/Sample.Character/assets/` | Sample content: `defs/` (tiles, items, animations JSON), `test/` (placeholder PNGs), `models/` (glb). |
+| `assets/brand/` | The BRUTAL logo for the splash. |
 | `eng/` | Build, run, capture and asset generation scripts. |
 
 Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; the sample uses all.

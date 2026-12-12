@@ -3,7 +3,7 @@ using Isopixel.Render;
 using Isopixel.Sim;
 using Isopixel.World;
 
-namespace Isopixel.Tests.World;
+namespace Sample.Character.Tests.World;
 
 public sealed class BuildingTests
 {

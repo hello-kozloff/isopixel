@@ -234,7 +234,7 @@ public sealed class EntityTests
     [Fact]
     public void ShippedAnimationFileHasTheClipsTheSimulationNeeds()
     {
-        var anims = AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.Path, "assets", "defs", "animations.json")), EntitySimulation.TICK_RATE);
+        var anims = AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), EntitySimulation.TICK_RATE);
         _ = anims.IndexOf("person_idle");
         _ = anims.IndexOf("person_walk");
     }

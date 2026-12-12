@@ -1,4 +1,5 @@
-namespace Isopixel.World;
+using Isopixel.World;
+namespace Sample.Character;
 
 /// <summary>One house of the demo town: cells X..X+Width-1, Y..Y+Depth-1, <see cref="Floors"/> storeys, door in the south wall at <see cref="DoorX"/>.</summary>
 public readonly record struct DemoHouse(int X, int Y, int Width, int Depth, int Floors, int DoorX);

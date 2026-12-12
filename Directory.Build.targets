@@ -7,6 +7,7 @@
 
   <ItemGroup Condition="'$(IsTestProject)' != 'true'">
     <InternalsVisibleTo Include="Isopixel.Tests" />
+    <InternalsVisibleTo Include="Sample.Character.Tests" />
   </ItemGroup>
 
   <!-- Deterministic assemblies (World, Sim): compile-time ban on wall clock, unseeded randomness,

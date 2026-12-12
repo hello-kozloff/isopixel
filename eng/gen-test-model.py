@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the placeholder character assets/models/person.glb (glTF 2.0 binary, stdlib only).
+"""Generates the placeholder character samples/Sample.Character/assets/models/person.glb (glTF 2.0 binary, stdlib only).
 
 Run: python3 eng/gen-test-model.py
 A rigged humanoid made of capsules: 7 joints (hips, torso, head, two arms, two legs), every part rigidly weighted to
@@ -12,7 +12,7 @@ import math
 import os
 import struct
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "models", "person.glb")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "samples", "Sample.Character", "assets", "models", "person.glb")
 
 JOINT_NAMES = ["hips", "torso", "head", "arm_l", "arm_r", "leg_l", "leg_r"]
 PARENTS = [-1, 0, 1, 1, 1, 0, 0]

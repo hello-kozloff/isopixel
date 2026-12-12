@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the original placeholder sprites in assets/test (RGBA8, non-interlaced PNG, stdlib only).
+"""Generates the original placeholder sprites in samples/Sample.Character/assets/test (RGBA8, non-interlaced PNG, stdlib only).
 
 Run: python3 eng/gen-test-sprites.py
 The art is procedural and deliberately plain: it exists to exercise the renderer (tile diamond fit, depth order,
@@ -9,7 +9,7 @@ import os
 import struct
 import zlib
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "test")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "samples", "Sample.Character", "assets", "test")
 
 
 def write_png(name, width, height, pixels):

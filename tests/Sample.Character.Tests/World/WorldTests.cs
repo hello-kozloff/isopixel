@@ -1,6 +1,6 @@
 using Isopixel.World;
 
-namespace Isopixel.Tests.World;
+namespace Sample.Character.Tests.World;
 
 public sealed class WorldTests
 {
@@ -226,7 +226,7 @@ public sealed class WorldTests
     [Fact]
     public void ShippedTileFileParses()
     {
-        var json = File.ReadAllText(Path.Combine(RepoRoot.Path, "assets", "defs", "tiles.json"));
+        var json = File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "tiles.json"));
         var tiles = TileRegistry.Parse(json);
         _ = new TerrainGenerator(1, tiles); // resolves every name the generator needs
         Assert.True(tiles.Count >= 11);
