@@ -271,7 +271,7 @@ internal static class ClientApp
                 worldStats.ViewLevel = viewCut.Enabled ? viewCut.Level : Chunk.LEVELS - 1;
                 worldStats.Collapsed = viewCut.Enabled ? viewCut.CollapsedCount : 0;
                 var collectStart = Stopwatch.GetTimestamp();
-                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, viewCut, visibility.Cutaway, out total);
+                written = meshes.Collect(world, instances, originX, originY, visibleWidth, visibleHeight, new ViewCutLevels(viewCut), new CutawayWalls(visibility.Cutaway), out total);
                 worldStats.CollectMs.Add((float)Stopwatch.GetElapsedTime(collectStart).TotalMilliseconds);
                 int entityTotal;
                 if (options.EntitySprites)

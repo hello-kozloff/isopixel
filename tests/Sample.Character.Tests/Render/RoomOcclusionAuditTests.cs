@@ -83,7 +83,7 @@ public sealed class RoomOcclusionAuditTests
         var (right, _) = IsoProjection.ToScreen(maxX + 1, minY, level);
         var (_, top) = IsoProjection.ToScreen(minX, minY, level);
         var (_, bottom) = IsoProjection.ToScreen(maxX + 1, maxY + 1, level);
-        var count = cache.Collect(world, output, left - 64f, top - 160f, right - left + 128f, bottom - top + 224f, view, cut, out _);
+        var count = cache.Collect(world, output, left - 64f, top - 160f, right - left + 128f, bottom - top + 224f, new ViewCutLevels(view), new CutawayWalls(cut), out _);
         return output.AsSpan(0, count);
     }
 

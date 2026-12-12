@@ -23,7 +23,7 @@ public sealed class Cutaway
     public const float STUB = 10f;
 
     /// <summary>Height of a whole wall, art pixels: at or above this an edge is drawn uncut.</summary>
-    public const float FULL = 100f;
+    public const float FULL = WallCut.FULL;
 
     /// <summary>How many diagonals behind a wall a cut-room cell makes it cut (k = 0..DEPTH-1).</summary>
     public const int DEPTH = 3;

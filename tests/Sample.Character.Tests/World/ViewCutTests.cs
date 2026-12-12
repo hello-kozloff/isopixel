@@ -129,7 +129,7 @@ public sealed class ViewCutTests
 
         var cache = new ChunkMeshCache(tiles, regions, west);
         var output = new SpriteInstance[200_000];
-        var count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, view, null, out _);
+        var count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, new ViewCutLevels(view), default(NoWallCut), out _);
         var h = DemoTown.House(7);
         var own = view.Own;
         var upperOwn = 0;

@@ -211,7 +211,7 @@ public sealed class CutawayTests
         cut.Step(1f, 0.2f);
         var output = new SpriteInstance[10 * Chunk.AREA];
 
-        var count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, 7, cut, out _);
+        var count = cache.Collect(world, output, -1e5f, -1e5f, 2e5f, 2e5f, 7, new CutawayWalls(cut), out _);
         var cutSprites = output.AsSpan(0, count).ToArray().Where(i => i.Cut != SpriteInstance.UNCUT).ToArray();
         // Room B: south wall 14..17 (4), east wall 10..13 (4), the post, and the partition is behind B (not cut).
         Assert.Equal(9, cutSprites.Length);
