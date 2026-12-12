@@ -18,6 +18,9 @@ prototype's game roadmap (M8 NPCs, M9 persistence, M10 multiplayer). The order f
 
 ### E0: engine and sample split
 
+Done 2026-12-12: [report](milestones/E0.md), [ADR 0008](adr/0008-engine-modules-samples-layout.md),
+[ADR 0009](adr/0009-app-host-and-splash.md). Every gate stayed byte-identical.
+
 - Rename `Game.*` to `Isopixel.*` (assemblies, namespaces, tests, CI, scripts, README).
 - Move the demo to `samples/Sample.Character`: `DemoTown`, `TerrainGenerator`, `ViewScenarios`, `ItemScatter`, the
   wanderer AI, `ClientApp` glue, `PlayerInput`, `InventoryControls`, `DayClock`, `TestScene`, `MotionTrace`.
@@ -102,11 +105,16 @@ Each sample proves that the engine carries one genre without genre code in the c
 | `Sample.Tactics` | grid paths, turns, action points, line of sight per unit | E3 to E5 |
 | `Sample.Colony` | building, many agents, saves, large maps | E6 and E9 |
 
-## Open questions for E0
+## E0 questions, answered
 
-Ask before E0 starts:
+The owner delegated them on 2026-12-11 ("the way an engine architect at a large studio would"):
 
-- Namespace root: `Isopixel` (proposed).
-- Modules as separate assemblies (clean dependencies, more projects) or folders inside engine assemblies.
-- Samples in this repository (proposed) or in their own repositories.
-- Whether the BRUTAL logo splash belongs to `Isopixel.Runtime` (every game must show it under licence 2.2) or to each game.
+- Namespace root: `Isopixel`.
+- Modules are separate assemblies (`Isopixel.Modules.X`, plus `Isopixel.Modules.X.Render` for GPU or ImGui code), in an
+  acyclic graph pinned by the architecture tests ([ADR 0008](adr/0008-engine-modules-samples-layout.md)).
+- Samples live in this repository under `samples/`, so the engine API and the sample change in one commit and the gates run
+  on the sample.
+- The BRUTAL logo splash belongs to `Isopixel.Runtime` and shows in every game; only `HostOptions.NoSplash` (development,
+  automation) skips it ([ADR 0009](adr/0009-app-host-and-splash.md)).
+
+Questions for E1 are in the [E0 report](milestones/E0.md).

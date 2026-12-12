@@ -1,123 +1,151 @@
 # Architecture
 
-Status 2026-12-11: the code is still laid out as the prototype left it (assemblies `Game.*`, one sample wired into the
-client). This document describes that state accurately, marks every part as engine, module or sample, lists the places
-where the engine still assumes one player, and sets the target layout that milestone E0 moves to.
+Status 2026-12-12, after milestone E0: the engine, its optional modules and the character sample are separate assemblies,
+and a game is one `IGame` class run by `Isopixel.Runtime`. Decisions: [ADR 0008](adr/0008-engine-modules-samples-layout.md)
+(layout, module graph, contracts, tests) and [ADR 0009](adr/0009-app-host-and-splash.md) (app host, splash).
 
-## Assemblies today
+## Assemblies
 
-| Assembly | Role | References |
+| Assembly | Kind | Role | References |
+| --- | --- | --- | --- |
+| `Isopixel.Core` | engine | Iso projection, cameras, frame pacing, PNG and glb readers, atlas packing, hashing, rolling statistics | BRUTAL Core/Numerics |
+| `Isopixel.World` | engine | Chunks and the world map, tile registry, lighting, `IVisibilityQuery`, `WallCut` | Core |
+| `Isopixel.Sim` | engine | Entity store, fixed-tick simulation, `IEntityBehaviour`, animation sets, waypoint walker | Core, World |
+| `Isopixel.Persistence` | engine | Empty placeholder (E6) | Core, World, Sim |
+| `Isopixel.Render` | engine | Vulkan context, swapchain, sprite and model renderers, chunk mesh cache, cut, hole and sight contracts | Core, World, Sim, BRUTAL Vulkan/ImGui/GLFW |
+| `Isopixel.Runtime` | engine | App host: window, splash, frame loop, streaming, overlay, statistics, captures, smoke report | Core, World, Sim, Render |
+| `Isopixel.Modules.CharacterCamera` | module | `CameraRig` (follow camera) | Core |
+| `Isopixel.Modules.FogOfWar` | module | `SeenMemory` | World |
+| `Isopixel.Modules.BuildingInteriors` | module | `StructureMap`, `Cutaway`, `ViewCut` | World |
+| `Isopixel.Modules.CharacterVisibility` | module | `VisionField`, `VisibilityTuning` | World, FogOfWar, BuildingInteriors |
+| `Isopixel.Modules.Items` | module | `Inventory`, `ItemRegistry`, `ItemActions` | Core, Sim |
+| `Isopixel.Modules.BuildingInteriors.Render` | module | `ViewCutLevels`, `CutawayWalls` (cut adapters for `ChunkMeshCache`) | World, Render, BuildingInteriors |
+| `Isopixel.Modules.FogOfWar.Render` | module | `SightWindow` (the sight mask) | Render, FogOfWar, BuildingInteriors, CharacterVisibility |
+| `Isopixel.Modules.CharacterVisibility.Render` | module | `VisibilitySystem`, `EntityFade`, `PlayerOccluder`, `OcclusionAudit`, `Tools/VisibilityPanel` | Core, World, Sim, Render, CharacterVisibility, BuildingInteriors, FogOfWar, FogOfWar.Render |
+| `Isopixel.Modules.Items.Render` | module | `ItemSpriteBuilder` | Core, Sim, Render |
+| `Sample.Character.Sim` | sample | Deterministic sample rules and content: `TerrainGenerator`, `DemoTown`, `ViewScenarios`, `ItemScatter`, `WandererBehaviour` | Core, World, Sim, Items |
+| `Sample.Character` | sample | The executable: `CharacterGame : IGame`, `SampleOptions`, input, day clock, scripted walks | engine, modules, Sample.Character.Sim |
+| `Isopixel.Tests` | tests | Headless engine and module tests (155, no GPU) | engine, modules |
+| `Sample.Character.Tests` | tests | Headless tests that need sample content (97) | engine, modules, Sample.Character.Sim |
+
+The "References" column is each project's real list (the minimum it compiles with); the upper bound per project is the
+table in `tests/Isopixel.Tests/ArchitectureTests.cs`. Modules set `DisableTransitiveProjectReferences`, so a module only
+sees what it names. A `.Render` module shares its module's namespace (`Isopixel.Modules.<Name>`).
+
+### Module graph
+
+The allowed edges (upper bound). Two are unused today: `CharacterVisibility.Render` needs no `BuildingInteriors.Render`,
+and `Items.Render` needs no `Items` (it reads the item columns of `EntityStore`).
+
+    CharacterCamera            -> (engine)
+    FogOfWar                   -> (engine)
+    BuildingInteriors          -> (engine)                  uses IVisibilityQuery, not VisionField
+    CharacterVisibility        -> FogOfWar, BuildingInteriors
+    Items                      -> (engine)
+    BuildingInteriors.Render   -> BuildingInteriors
+    FogOfWar.Render            -> FogOfWar, BuildingInteriors, CharacterVisibility
+    CharacterVisibility.Render -> CharacterVisibility, BuildingInteriors, BuildingInteriors.Render, FogOfWar, FogOfWar.Render
+    Items.Render               -> Items
+
+### Rules (enforced by `tests/Isopixel.Tests/ArchitectureTests.cs`)
+
+1. Every project under `src/`, `samples/` and `tests/` is classified (engine, module, sample, tests) and has a reference rule.
+2. Engine projects reference only engine projects.
+3. No engine project references a module or a sample; no module references a sample.
+4. Module references follow the graph above, and the graph is acyclic.
+5. Headless projects (Core, World, Sim, Persistence, headless modules, `Sample.Character.Sim`) reference no Vulkan, GLFW
+   or ImGui package and are deterministic: `eng/BannedSymbols.Deterministic.txt` bans wall-clock time, `Stopwatch`,
+   `System.Random`, `Guid`, `Parallel` and LINQ at compile time (Persistence keeps its exemption until E6).
+6. `Isopixel.Tests` references no sample.
+7. Among engine projects only Render and Runtime use presentation packages.
+8. The BRUTAL logo ships with the runtime, and `HostOptions.NoSplash` is the only public member that skips the splash.
+
+## Engine contracts
+
+Where the engine used module types it owns a neutral contract and the module implements it, with the same maths:
+
+| Contract | Assembly | Implemented or used by |
 | --- | --- | --- |
-| `Isopixel.Core` | Iso projection, cameras, frame pacing, PNG and glb readers, atlas packing, hashing, rolling statistics | BRUTAL Core/Numerics |
-| `Isopixel.World` | Chunks and the world map, tile registry, lighting, structure (buildings, rooms), visibility rules, terrain generator | Core |
-| `Isopixel.Sim` | Entity store, fixed-tick simulation, animation sets, items and inventory, waypoint walker | Core, World |
-| `Isopixel.Persistence` | Empty placeholder | Core, World, Sim |
-| `Isopixel.Render` | Vulkan context, swapchain, frame loop, sprite and model renderers, chunk mesh cache, visibility driver | Core, World, Sim, BRUTAL Vulkan/ImGui |
-| `Sample.Character` | The executable: GLFW window, input, ImGui tools, streaming, the sample's composition root | all |
-| `Isopixel.Tests` | 245 headless tests (no GPU) | all but the sample |
+| `IVisibilityQuery` (`Enabled`, `Level`, `CanSee`) | World | `VisionField`; read by `Cutaway` and `ViewCut` |
+| `WallCut.FULL` | World | `Cutaway.FULL`, `IWallCut.HeightAt` when uncut |
+| `IEntityBehaviour` (`BeforeMove`, `AfterMove`), `EntitySimulation.SetBehaviour` | Sim | the sample's `WandererBehaviour` |
+| `SeeThroughHole`, `SceneView.Hole` | Render | `PlayerOccluder.At` |
+| `SightMask`, `SpriteRenderer.SetSight`/`ClearSight` | Render | `SightWindow.Mask` |
+| `ReadOnlySpan<float> opacities` in the entity, model and item builders | Render | `EntityFade.Values` |
+| `ILevelCut`, `IWallCut`, `NoLevelCut`, `NoWallCut`, `ChunkMeshCache.Collect<TLevel, TWall>` | Render | `ViewCutLevels`, `CutawayWalls` (struct adapters, specialised by the JIT) |
+| `IGame`, `GameHost`, `HostOptions`, `GameContext`, `GameFrame`, `SceneOutput`, `HostSetup` | Runtime | `CharacterGame` |
 
-Rules enforced by `tests/Isopixel.Tests/ArchitectureTests.cs`:
-
-- references only point down the table;
-- headless assemblies (Core, World, Sim, Persistence) reference no Vulkan, GLFW or ImGui;
-- Core, World and Sim are deterministic: `eng/BannedSymbols.Deterministic.txt` bans wall-clock time, `Stopwatch`,
-  `System.Random`, `Guid`, `Parallel` and LINQ at compile time.
+The hole is still one character's body box in the shader (`constants.glsl`), and the shader holds one hole and one sight
+window: E2 turns them into data.
 
 ## Frame and tick
 
 One thread runs the frame loop in `src/Isopixel.Runtime/GameHost.cs`, which calls the game (`IGame`, here
-`samples/Sample.Character/Sample.Character/CharacterGame.cs`) for update, scene and tools:
+`samples/Sample.Character/Sample.Character/CharacterGame.cs`):
 
-1. Poll input. `FramePacer` snaps the measured frame period to whole refresh intervals so jitter does not reach the sim.
-2. `SimulationDriver` accumulates time and runs `EntitySimulation` at a fixed 60 Hz (`EntitySimulation.TICK_RATE`) on
-   intent (move, aim, run). Rendering interpolates between the last two ticks with `Alpha`.
-3. The camera (`IsoCamera`, `CameraRig` when following) updates and snaps its origin to whole device pixels.
-4. `WorldStreamer` loads and unloads chunks around the view: pooled chunks and meshes, nearest first, at most
-   `GENERATE_BUDGET_MS` (1 ms) of generation per frame.
-5. `VisibilitySystem` updates structure, vision, cutaway, view cut, sight buffer and entity fades.
-6. `ChunkMeshCache.Collect` copies cached per-chunk sprite instances (64-byte `SpriteInstance`, light baked per cell)
-   into the frame's storage buffer; entity, model and item builders append theirs.
-7. `FrameRenderer` records the scene pass (dynamic rendering, reverse-Z D32 depth, one instanced draw for sprites, one
-   for skinned models) and the ImGui overlay pass (a classic render pass, [ADR 0001](adr/0001-imgui-overlay-render-pass.md)),
-   with two frames in flight.
+1. Host: poll input, `BeginFrame`, the BRUTAL splash for the first 2.5 s. `FramePacer` snaps the measured frame period to
+   whole refresh intervals so jitter does not reach the sim (a fixed 1/120 s with `HostOptions.FixedStep`).
+2. `IGame.Update`: in the sample, the day clock, camera input, scripted walks, then `SimulationDriver`, which runs
+   `EntitySimulation` at a fixed 60 Hz (`EntitySimulation.TICK_RATE`) on intent (move, aim, run); rendering interpolates
+   between the last two ticks with `Alpha`. The camera (`IsoCamera`, `CameraRig` when following) snaps its origin to
+   whole device pixels. Editor and scripted edits come last.
+3. Host: `WorldStreamer` loads and unloads chunks of the world the game registered (`GameContext.UseWorld`): pooled
+   chunks and meshes, nearest first, at most `GENERATE_BUDGET_MS` (1 ms) of generation per frame, unbounded in automation
+   runs. Then it starts the frame's sprite batch.
+4. `IGame.BuildScene`: in the sample, `VisibilitySystem` updates structure, vision, cutaway, view cut, sight mask and
+   entity fades; `ChunkMeshCache.Collect` copies cached per-chunk sprite instances (64-byte `SpriteInstance`, light baked
+   per cell) into the frame's storage buffer; entity, model and item builders append theirs.
+5. Host: ImGui (debug overlay, then `IGame.DrawTools`), then `FrameRenderer` records the scene pass (dynamic rendering,
+   reverse-Z D32 depth, one instanced draw for sprites, one for skinned models) and the ImGui overlay pass (a classic
+   render pass, [ADR 0001](adr/0001-imgui-overlay-render-pass.md)), with two frames in flight. Statistics, captures and
+   the smoke driver close the frame.
 
-Steady state allocates 0 bytes per frame and per tick (measured by smoke runs and allocation tests).
+Steady state allocates 0 bytes per frame and per tick in Release (measured by smoke runs and allocation tests).
 
-## Content formats today
+## Content formats today (sample)
 
 | File | Parsed by | Shape | Notes |
 | --- | --- | --- | --- |
-| `assets/defs/tiles.json` | `TileRegistry` | `{tiles:[{id?, name, sprite, kind?: floor / wall / stairs, solid?, water?, transparent?, ...}]}` | Stable ids (missing id = previous + 1, 0 = empty). Closed `TileKind`. |
-| `assets/defs/items.json` | `ItemRegistry` | `{items:[{id?, name, sprite?, stack?}]}` | Same id rules. Items module. |
-| `assets/defs/animations.json` | `AnimationSet` | `{clips:[{name, fps, frames, modelClip?, refSpeed?}]}` | Clips by name; the sim hard-codes three names. |
-| `assets/test/*.png` | `TextureArray`, `SpriteAtlas` | sRGB PNGs packed into array layers | Every PNG in the folder becomes a sprite; no manifest. |
-| `assets/models/*.glb` | `GlbReader` | one skinned mesh, vertex colours, clips | One model for all entities. |
+| `samples/Sample.Character/assets/defs/tiles.json` | `TileRegistry` | `{tiles:[{id?, name, sprite, kind?: floor / wall / stairs, solid?, water?, transparent?, ...}]}` | Stable ids (missing id = previous + 1, 0 = empty). Closed `TileKind`. |
+| `samples/Sample.Character/assets/defs/items.json` | `ItemRegistry` | `{items:[{id?, name, sprite?, stack?}]}` | Same id rules. Items module. |
+| `samples/Sample.Character/assets/defs/animations.json` | `AnimationSet` | `{clips:[{name, fps, frames, modelClip?, refSpeed?}]}` | Clips by name; the sim hard-codes three names. |
+| `samples/Sample.Character/assets/test/*.png` | `TextureArray`, `SpriteAtlas` | sRGB PNGs packed into array layers | Every PNG in the folder becomes a sprite; no manifest. |
+| `samples/Sample.Character/assets/models/*.glb` | `GlbReader` | one skinned mesh, vertex colours, clips | One model for all entities. |
 
-None of the JSON files carries a schema version yet (E1).
-
-## Engine, module or sample
-
-Classification of today's code. **Engine**: any isometric game needs it. **Module**: reusable, but tied to a genre or
-play style, so a game opts in. **Sample**: the demo town and its glue.
-
-| Area | Engine | Module | Sample |
-| --- | --- | --- | --- |
-| Core | `IsoProjection`, `IsoCamera`, `FramePacer`, `PngReader`/`PngWriter`, `ImageScaling`, `ShelfPacker`, `GlbReader`, `ModelData`, `AnimationPalette`, `Hashing`, `RollingSamples`, `EntityId` | `CameraRig` (CharacterCamera) | |
-| World | `Chunk`, `ChunkCoord`, `WorldMap` (+ `ITerrainGenerator`), `TileDef`, `TileRegistry`, `LightField`, `LightSource` | `StructureMap`, `Cutaway`, `ViewCut` (BuildingInteriors); `VisionField`, `VisibilityTuning` (CharacterVisibility); `SeenMemory` (FogOfWar) | `DemoTown`, `TerrainGenerator`, `ViewScenarios` |
-| Sim | `EntityStore` (minus its closed `EntityKind`), the tick and movement core of `EntitySimulation`, `Facing8`, `AnimationSet`, `WaypointWalker` | `Inventory`, `ItemRegistry` (Items) | `ItemScatter`, the wanderer AI inside `EntitySimulation` |
-| Render | `VulkanContext`, `Swapchain`, `SurfaceSelection`, `FrameRenderer`, `DepthTarget`, `GpuBuffer`, `TextureArray`, `SpriteAtlas`, `SpriteMasks`, `SpriteInstance`, `SpriteRenderer`, `ModelRenderer`, `ModelInstance`, `ModelInstanceBuilder`, `EntitySpriteBuilder`, `EntityPose`, `EntityLight`, `ChunkMeshCache`, `ShaderLoader`, shaders | `VisibilitySystem`, `EntityFade`, `PlayerOccluder`, `OcclusionAudit` (CharacterVisibility); `SightWindow` (FogOfWar); `ItemSpriteBuilder` (Items) | |
-| Runtime | `GameHost`, `IGame`, `HostOptions`, `GameContext`, `GameFrame`, `SceneOutput`, `HostSetup`, `WorldStreamer`, `CameraController`, `ImGuiPlatform`, `DebugOverlay`, `FrameStats`, `WorldStats`, `WorldEditor` (tools) | `VisibilityPanel` (CharacterVisibility tools) | `CharacterGame`, `Program`, `SampleOptions`, `SimulationDriver` (player part), `PlayerInput`, `InventoryControls`, `DayClock`, `TestScene`, `MotionTrace` |
+Paths are relative to the sample; the build copies them to `<bin>/assets/` and games read them through
+`GameContext.ContentPath`. None of the JSON files carries a schema version yet (E1).
 
 ## Coupling to fix
 
-Places where engine code still assumes the sample or a single player. E0 moves the sample out. E1 removes closed kinds
-and hard-coded names, and E2 removes the single viewer.
+Places where engine or module code still assumes one player or closed kinds. E1 removes closed kinds and hard-coded
+names, and E2 removes the single viewer.
 
 | Where | Assumption | Fixed in |
 | --- | --- | --- |
-| `src/Isopixel.Sim/EntityStore.cs` (`EntityKind`) | closed `{Player, Wanderer, Item}` enum, fixed per-entity columns | E1 |
-| `src/Isopixel.Sim/EntitySimulation.cs` | speeds chosen by kind, clip names `person_idle/walk/jog`, item rules inside `Tick` (wander AI moved to the sample's `WandererBehaviour` in E0) | E1 (definitions) |
+| `src/Isopixel.Sim/EntityStore.cs` (`EntityKind`) | closed `{Player, Wanderer, Item}` enum, fixed per-entity columns (item columns included) | E1 |
+| `src/Isopixel.Sim/EntitySimulation.cs` | speeds chosen by kind, clip names `person_idle/walk/jog`, item rules inside `Tick` | E1 (definitions) |
 | `src/Isopixel.Modules.CharacterVisibility.Render/VisibilitySystem.cs` | `Update(..., EntityId player, ...)`: one viewer | E2 |
-| `src/Isopixel.Render/SpriteRenderer.cs` | `SceneView.Occluder` is a `PlayerOccluder` | E2 |
+| `src/Isopixel.Render/SpriteRenderer.cs`, `SeeThroughHole.cs` | `SceneView.Hole` is one hole with one body box | E2 |
 | `src/Isopixel.Render/Shaders/sprite.glsl`, `sprite.vert`, `sprite.frag`, `constants.glsl` | push constants hold one see-through hole and one sight window; player body sizes | E2 |
 | `src/Isopixel.Modules.CharacterVisibility/VisionField.cs`; `ViewCut.cs`, `Cutaway.cs`, `StructureMap.cs` in `src/Isopixel.Modules.BuildingInteriors/`; `src/Isopixel.Modules.FogOfWar/SeenMemory.cs` | one viewer or point of interest, one memory, no factions | E2 |
+| `src/Isopixel.Modules.CharacterVisibility/VisibilityTuning.cs` | carries camera settings next to visibility ones | E2 (camera modes) |
 | `EntitySpriteBuilder`, `ModelInstanceBuilder`, `EntityPose`, `ItemSpriteBuilder` | check `EntityKind.Item` | E1 |
 | `src/Isopixel.Render/ChunkMeshCache.cs` | a door is inferred from tile flags | E1 (tile tags) |
-| `src/Isopixel.World/TerrainGenerator.cs` | demo tile names | E0 (moves to the sample) |
-| `samples/Sample.Character/Sample.Character/CharacterGame.cs` | the sample's composition root: one model, atlas = every PNG in `assets/test`, one player | sample (by design) |
-| `PlayerInput`, `CameraController`, `InventoryControls`, `WorldEditor`, `DayClock` | GLFW keys hard-coded | E1 (input actions) |
+| `src/Isopixel.Runtime/WorldStats.cs`, `DebugOverlay.cs` | visibility fields and the sample's key help in the host's overlay | E8 (tools registration) |
+| `PlayerInput`, `InventoryControls`, `DayClock` (sample); `CameraController`, `WorldEditor` (runtime) | GLFW keys hard-coded | E1 (input actions) |
 
-## Target layout
+Done in E0: the demo tile names and the terrain generator left the engine (`Sample.Character.Sim`), the wander AI left
+`EntitySimulation` (`IEntityBehaviour`), the renderer no longer names `PlayerOccluder`, `SightWindow`, `EntityFade`,
+`ViewCut` or `Cutaway` (contracts above), and the 571-line `ClientApp` became the runtime host plus `CharacterGame`.
 
-```
-src/
-  Isopixel.Core          math, projection, cameras, ids, imaging, timing (deterministic)
-  Isopixel.World         chunks, tiles, edge walls, levels, lighting, generators interface (deterministic)
-  Isopixel.Sim           entities and components, tick, movement, navigation, commands, schedulers (deterministic)
-  Isopixel.Persistence   saves, versioning, migrations
-  Isopixel.Render        Vulkan renderer, views with N viewers and points of interest
-  Isopixel.Runtime       window, input actions, frame loop, app host, ImGui tools host
-  Isopixel.Modules.*     optional: CharacterVisibility, BuildingInteriors, FogOfWar, Items, CharacterCamera, ...
-samples/
-  Sample.Character       today's town: one walking character, cutaway, line of sight, items
-  Sample.Tactics, Sample.RTS, Sample.Colony   (later, one per genre)
-tests/
-  Isopixel.Tests         headless engine and module tests
-vendor/brutal/           selective BRUTAL forks, only when needed (ADR 0007)
-```
+## Next layout steps
 
-Game-facing API (shape, to be designed in E0 and E1):
-
-- **App host**: a game supplies a class that registers its content roots, simulation systems, render views, input actions
-  and tools; `Isopixel.Runtime` owns the window, frame loop, streaming, pacing and the renderer.
-- **Entities**: data definitions plus components replace `EntityKind`; systems run in a declared order inside the
+- **Entities** (E1): data definitions plus components replace `EntityKind`; systems run in a declared order inside the
   deterministic tick.
-- **Views**: a render view takes any number of viewers, factions and points of interest (holes, cutaway centres),
-  instead of one player.
-- **Modules** depend on the engine, never the reverse; games pick the modules they need.
-
-Architecture tests grow with the split: engine assemblies may not reference modules or samples, modules may not reference
-samples, and the deterministic bans cover every simulation-side engine and module assembly.
+- **Input** (E1): games bind named actions; no GLFW key codes outside `Isopixel.Runtime`.
+- **Views** (E2): a render view takes any number of viewers, factions and points of interest (holes, cutaway centres).
+- More samples (`Sample.Tactics`, `Sample.RTS`, `Sample.Colony`) under `samples/`, each an `IGame`.
+- `vendor/brutal/` for selective BRUTAL forks, only when needed (ADR 0007).
 
 ## Related decisions
 
@@ -125,3 +153,5 @@ samples, and the deterministic bans cover every simulation-side engine and modul
   platform decisions from the prototype, still in force.
 - [ADR 0006](adr/0006-engine-not-game.md): the product is an engine.
 - [ADR 0007](adr/0007-brutal-distribution-and-selective-forks.md): BRUTAL from NuGet, selective forks.
+- [ADR 0008](adr/0008-engine-modules-samples-layout.md): engine, modules and samples as separate assemblies.
+- [ADR 0009](adr/0009-app-host-and-splash.md): the app host and the splash.

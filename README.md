@@ -18,15 +18,17 @@ The prototype phase (2026-12-10..11, milestones M0 to M7.7) built the engine's f
 - character visibility: room cutaway, per-building levels, line of sight, view cone and seen memory;
 - items and an inventory (as a module).
 
-The code still carries the prototype's names (`Game.*`) and some of its single-player assumptions. Splitting the engine
-from the sample is the next milestone, E0. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Milestone E0 (2026-12-12) split the engine from the sample: engine assemblies `Isopixel.*`, optional modules
+`Isopixel.Modules.*`, an app host (`Isopixel.Runtime`, a game is one `IGame` class) and the character sample under
+`samples/`. The engine still has single-player assumptions (one viewer, closed entity kinds): E1 and E2 remove them. See
+[docs/milestones/E0.md](docs/milestones/E0.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
 | Document | What |
 | --- | --- |
 | [docs/VISION.md](docs/VISION.md) | What the engine is for, the target genres, the principles. |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The assemblies today, what is engine, module or sample, and the target layout. |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The assemblies, the module graph, the engine contracts, the frame loop, what still couples to one player. |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Engine milestones E0 onward and their gates. |
 | [docs/adr/](docs/adr/) | Architecture decisions. |
 | [docs/history/prototype/](docs/history/prototype/) | Reports and plans of the prototype phase (measurements stay valid). |
@@ -55,7 +57,11 @@ eng/run.sh --smoke-frames 600 --smoke-resize --validation   # prints a timing an
 CONFIG=Release eng/run.sh --smoke-frames 900 --stress 100000 --stack 32 --zoom 1   # 100k sprites on screen
 eng/run.sh --tour                  # scripted walk-through with motion metrics
 eng/capture-scenarios.sh           # frame captures and occlusion audit of the named viewpoints
+eng/regression.sh [--quick]        # E0 regression gate against docs/milestones/E0-baseline: PASS or the first difference
 ```
+
+Host flags (`--smoke-frames`, `--validation`, `--no-splash`, `--capture`, ...) are parsed by `HostOptions` in
+`Isopixel.Runtime`; the rest (`--town`, `--tour`, `--scenario`, `--walk`, ...) by the sample's `SampleOptions`.
 
 Sample controls: WASD/arrows move the character, F toggles camera follow, mouse drag pans, the wheel zooms in whole steps,
 right click edits tiles. Smoke runs skip the BRUTAL logo splash.
@@ -66,7 +72,7 @@ without a path, so dyld must search `/opt/homebrew/lib`. Without it the client s
 `glslangValidator` (Homebrew `glslang`, apt `glslang-tools`) compiles `src/Isopixel.Render/Shaders/*` to SPIR-V during the build.
 Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/gen-test-model.py` (stdlib only).
 
-## Layout (today)
+## Layout
 
 | Path | What |
 | --- | --- |
@@ -78,18 +84,19 @@ Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/ge
 | `src/Isopixel.Runtime` | App host: `GameHost.Run(IGame, HostOptions)` owns the window, Vulkan, ImGui platform, BRUTAL logo splash (`assets/brand/`), frame loop, world streaming, debug overlay, captures and the smoke report. |
 | `src/Isopixel.Modules.*` | Optional modules, one assembly each (a `.Render` twin for GPU or ImGui code): CharacterCamera, FogOfWar, BuildingInteriors, CharacterVisibility, Items. The engine never references them. |
 | `samples/Sample.Character/Sample.Character` | The sample executable: `CharacterGame : IGame` (input, camera, simulation, scene) and its flags. |
-| `tests/Isopixel.Tests` | Headless engine tests (no GPU). |
-| `tests/Sample.Character.Tests` | Headless tests that need sample content (demo town, scenarios, terrain). Together with the engine tests: 245 at the start of E0. |
+| `tests/Isopixel.Tests` | Headless engine and module tests (no GPU), architecture rules. |
+| `tests/Sample.Character.Tests` | Headless tests that need sample content (demo town, scenarios, terrain). Together with the engine tests: 252 (245 at the start of E0). |
 | `samples/Sample.Character/Sample.Character.Sim` | The sample's deterministic rules and content generation: terrain, demo town, view scenarios, item scatter. |
 | `samples/Sample.Character/assets/` | Sample content: `defs/` (tiles, items, animations JSON), `test/` (placeholder PNGs), `models/` (glb). |
 | `eng/` | Build, run, capture and asset generation scripts. |
 
 Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; Runtime hosts Render; modules use the engine and each other along an acyclic graph; the sample uses all.
-`tests/Isopixel.Tests/ArchitectureTests.cs` enforces it. Core, World and Sim ban wall-clock time, `System.Random`,
-`Parallel` and LINQ at compile time (`eng/BannedSymbols.Deterministic.txt`).
+`tests/Isopixel.Tests/ArchitectureTests.cs` enforces it. Headless projects (Core, World, Sim, the headless modules,
+`Sample.Character.Sim`) ban wall-clock time, `System.Random`, `Parallel` and LINQ at compile time
+(`eng/BannedSymbols.Deterministic.txt`).
 
-In progress (E0): the rename, `samples/`, the module assemblies and the runtime host are done; next, the decisions and the report. See
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [ADR 0008](docs/adr/0008-engine-modules-samples-layout.md),
+[ADR 0009](docs/adr/0009-app-host-and-splash.md).
 
 ## Conventions
 
