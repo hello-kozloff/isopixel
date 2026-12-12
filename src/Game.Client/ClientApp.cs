@@ -92,7 +92,7 @@ internal static class ClientApp
 
         var meshes = new ChunkMeshCache(tiles, tileRegions, westRegions);
         var worldStats = new WorldStats();
-        var streamer = new WorldStreamer(world, meshes, worldStats, !options.KeepChunks);
+        var streamer = new WorldStreamer(world, meshes, worldStats, !options.KeepChunks, options.Automation);
         // Pools for streaming, filled up front so walking into new ground does not allocate.
         world.Reserve(24);
         meshes.Reserve(24, 2048);
@@ -119,7 +119,7 @@ internal static class ClientApp
         var pose = new EntityPose(store.Capacity);
         modelBuilder.Pose = pose;
         // --fly moves the camera itself, so it must not follow the player.
-        var playerInput = new PlayerInput(window) { Follow = !options.Fly };
+        var playerInput = new PlayerInput(window, options.Automation) { Follow = !options.Fly };
         var player = EntityId.None;
         if (!stress)
         {
@@ -135,7 +135,7 @@ internal static class ClientApp
 
         var inventoryControls = new InventoryControls(window, sim, player, inventory, items);
 
-        var dayClock = new DayClock(window, options.Hour, options.DaySeconds);
+        var dayClock = new DayClock(window, options.Hour, options.DaySeconds, options.Automation);
         var entityLight = new EntityLight(world);
         var driver = new SimulationDriver(sim, player, playerInput, worldStats, tuning, tiles);
         var camera = new IsoCamera();
@@ -213,7 +213,9 @@ internal static class ClientApp
             worldStats.Hour = dayClock.Hour;
             controller.KeyPan = !playerInput.Follow || stress;
             controller.ZoomAtCentre = playerInput.Follow && !stress;
-            controller.Update(camera, deltaSeconds);
+            // Automation runs read no live input: no camera keys or mouse, no editor, no inventory keys, no mouse aim.
+            if (!options.Automation)
+                controller.Update(camera, deltaSeconds);
             if (options.Walk)
                 playerInput.Scripted = WalkStep(Stopwatch.GetElapsedTime(runStart).TotalSeconds);
             if (tour is not null && store.IsAlive(player))
@@ -226,7 +228,7 @@ internal static class ClientApp
             }
             if (!stress)
             {
-                var mouse = ImGui.GetIO().MousePos;
+                var mouse = options.Automation ? new float2(float.NaN, float.NaN) : ImGui.GetIO().MousePos;
                 driver.Advance(deltaSeconds, camera, mouse.X * window.ContentScale.X - framebuffer.X * 0.5f, mouse.Y * window.ContentScale.Y - framebuffer.Y * 0.5f, framebuffer.X, framebuffer.Y);
             }
             if (options.Fly)
@@ -254,7 +256,8 @@ internal static class ClientApp
             {
                 var visibleWidth = framebuffer.X / (float)camera.Zoom;
                 var visibleHeight = framebuffer.Y / (float)camera.Zoom;
-                editor.Update(camera);
+                if (!options.Automation)
+                    editor.Update(camera);
                 DriveEdits(options, world, worldStats, frames, camera);
                 streamer.Update(originX, originY, visibleWidth, visibleHeight);
                 meshes.ResetFrameStats();
@@ -285,7 +288,8 @@ internal static class ClientApp
                     renderer.Models.SetCount(modelCount);
                 }
 
-                inventoryControls.Update();
+                if (!options.Automation)
+                    inventoryControls.Update();
                 written += itemSprites.Build(instances[written..], originX, originY, visibleWidth, visibleHeight, viewLevel, visibility.Fade, entityLight, out var itemTotal);
                 entityTotal += itemTotal;
                 total += entityTotal;

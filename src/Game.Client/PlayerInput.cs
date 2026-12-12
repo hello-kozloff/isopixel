@@ -5,9 +5,11 @@ namespace Game.Client;
 
 /// <summary>
 /// WASD or arrows move the player in screen directions (W is up on screen, which is -x, -y in the world). F toggles
-/// camera follow; with follow off the same keys pan the camera instead and the player stands still.
+/// camera follow; with follow off the same keys pan the camera instead and the player stands still. With
+/// <paramref name="automation"/> no key is read: Follow and Occlusion keep their values, Aim and Run stay off and the intent
+/// comes only from <see cref="Scripted"/>.
 /// </summary>
-internal sealed class PlayerInput(GlfwWindow window)
+internal sealed class PlayerInput(GlfwWindow window, bool automation = false)
 {
     private bool _followKeyDown;
 
@@ -31,6 +33,15 @@ internal sealed class PlayerInput(GlfwWindow window)
 
     public void Update()
     {
+        if (automation)
+        {
+            Aim = false;
+            Run = false;
+            var (r, d) = Follow ? Scripted ?? default : default;
+            Intent = (r + d, d - r);
+            return;
+        }
+
         var f = IsDown(GlfwKey.F);
         if (f && !_followKeyDown && !ImGui.GetIO().WantCaptureKeyboard)
             Follow = !Follow;

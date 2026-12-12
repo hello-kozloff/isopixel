@@ -19,6 +19,12 @@ namespace Game.Client;
 internal sealed record ClientOptions(int SmokeFrames, bool SmokeResize, VkPresentModeKHR PresentMode, bool Validation, int StressSprites, int Stack, int Zoom, bool StockImGuiPlatform, bool Splash, bool Fly, int EditsPerFrame, uint Seed, int Entities, bool KeepChunks, bool Town, bool EntitySprites, int Spread, int StartX, int StartY, float Hour, float DaySeconds,
     string? Scenario = null, string? CapturePath = null, int CaptureFrame = 120, bool Walk = false, bool Tour = false, string? CaptureDir = null, int CaptureEvery = 0)
 {
+    /// <summary>
+    /// Automation runs (--tour, --scenario) are hermetic: they read no live keyboard or mouse and stream chunks without a
+    /// wall-clock budget, so their output does not depend on what happens on the desktop or how fast the machine is.
+    /// </summary>
+    public bool Automation => Tour || Scenario is not null;
+
     public static ClientOptions Parse(ReadOnlySpan<string> args)
     {
         var smokeFrames = 0;

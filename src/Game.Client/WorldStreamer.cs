@@ -9,8 +9,10 @@ namespace Game.Client;
 /// Keeps the chunks around the viewport loaded: drops far, unmodified ones into the chunk pool first, then generates missing ones,
 /// nearest to the view centre first and at most <see cref="GENERATE_BUDGET_MS"/> of work per frame (always at least one chunk), so a
 /// fast camera spreads generation over frames instead of stalling one. A still camera with everything loaded costs nothing.
+/// With <paramref name="unbounded"/> (automation runs) every missing chunk is generated in the frame that needs it, so the
+/// result does not depend on the machine's speed.
 /// </summary>
-internal sealed class WorldStreamer(WorldMap world, ChunkMeshCache cache, WorldStats stats, bool evict = true)
+internal sealed class WorldStreamer(WorldMap world, ChunkMeshCache cache, WorldStats stats, bool evict = true, bool unbounded = false)
 {
     /// <summary>Chunks loaded beyond the visible rectangle. Tall content (M4) will need more: 8 levels shift up to 48 tiles.</summary>
     private const int LOAD_MARGIN = 1;
@@ -84,7 +86,7 @@ internal sealed class WorldStreamer(WorldMap world, ChunkMeshCache cache, WorldS
 
         var start = Stopwatch.GetTimestamp();
         var generated = 0;
-        while (generated < _missing.Count && (generated == 0 || Stopwatch.GetElapsedTime(start).TotalMilliseconds < GENERATE_BUDGET_MS))
+        while (generated < _missing.Count && (generated == 0 || unbounded || Stopwatch.GetElapsedTime(start).TotalMilliseconds < GENERATE_BUDGET_MS))
         {
             world.GetOrCreate(_missing[generated], out _);
             generated++;
