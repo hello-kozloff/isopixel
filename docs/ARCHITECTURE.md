@@ -75,7 +75,7 @@ and hard-coded names, and E2 removes the single viewer.
 | Where | Assumption | Fixed in |
 | --- | --- | --- |
 | `src/Isopixel.Sim/EntityStore.cs` (`EntityKind`) | closed `{Player, Wanderer, Item}` enum, fixed per-entity columns | E1 |
-| `src/Isopixel.Sim/EntitySimulation.cs` | speeds chosen by kind, clip names `person_idle/walk/jog`, wanderer AI and item rules inside `Tick` | E0 (AI to sample), E1 (definitions) |
+| `src/Isopixel.Sim/EntitySimulation.cs` | speeds chosen by kind, clip names `person_idle/walk/jog`, item rules inside `Tick` (wander AI moved to the sample's `WandererBehaviour` in E0) | E1 (definitions) |
 | `src/Isopixel.Render/VisibilitySystem.cs` | `Update(..., EntityId player, ...)`: one viewer | E2 |
 | `src/Isopixel.Render/SpriteRenderer.cs` | `SceneView.Occluder` is a `PlayerOccluder` | E2 |
 | `src/Isopixel.Render/Shaders/sprite.glsl`, `sprite.vert`, `sprite.frag`, `constants.glsl` | push constants hold one see-through hole and one sight window; player body sizes | E2 |

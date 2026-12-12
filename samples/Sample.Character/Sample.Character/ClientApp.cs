@@ -107,7 +107,7 @@ internal static class ClientApp
         }
 
         var store = new EntityStore(Math.Max(1024, options.Entities + 16));
-        var sim = new EntitySimulation(world, tiles, animations, store, options.Seed);
+        var sim = SampleSim.Create(world, tiles, animations, store, options.Seed);
         var entitySprites = new EntitySpriteBuilder(store, animations, animationFrames);
         var itemSprites = new ItemSpriteBuilder(store, itemRegions);
         var inventory = new Inventory(items, 12);

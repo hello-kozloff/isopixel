@@ -153,41 +153,6 @@ public sealed class EntityTests
     }
 
     [Fact]
-    public void WanderersAreDeterministicForASeedAndDifferAcrossSeeds()
-    {
-        static float[] Run(uint seed)
-        {
-            var (_, sim, _, _) = Setup(seed: seed);
-            for (var i = 0; i < 10; i++)
-                sim.SpawnNear(EntityKind.Wanderer, 10 + i, 10, 0);
-            for (var t = 0; t < 400; t++)
-                sim.Tick();
-            return [.. sim.Store.X.AsSpan(0, 10), .. sim.Store.Y.AsSpan(0, 10)];
-        }
-
-        Assert.Equal(Run(5), Run(5));
-        Assert.NotEqual(Run(5), Run(6));
-    }
-
-    [Fact]
-    public void WanderersStayInsideLoadedAreaAndOutOfWalls()
-    {
-        var (world, sim, tiles, _) = Setup(256);
-        var wall = tiles.IdOf("block_brick");
-        for (var i = 0; i < 40; i++)
-            world.SetTile(10 + i % 8, 10 + i / 8, 0, wall);
-        for (var i = 0; i < 100; i++)
-            sim.SpawnNear(EntityKind.Wanderer, Chunk.SIZE / 2f + i % 10, Chunk.SIZE / 2f + i / 10, 0);
-
-        for (var t = 0; t < 1000; t++)
-        {
-            sim.Tick();
-            for (var e = 0; e < sim.Store.HighWater; e++)
-                Assert.False(sim.IsBlocked(sim.Store.X[e], sim.Store.Y[e], 0), $"entity {e} inside a solid tile at tick {t}");
-        }
-    }
-
-    [Fact]
     public void AnimationSwitchesBetweenIdleAndWalkAndCycles()
     {
         var (_, sim, _, anims) = Setup();
@@ -279,20 +244,6 @@ public sealed class EntityTests
         var blockBehind = Isopixel.Core.Iso.IsoProjection.DepthKey(10, 9, 0, 4);
         Assert.True(output[0].Depth < blockInFront);
         Assert.True(output[0].Depth > blockBehind);
-    }
-
-    [Fact]
-    public void CreatingAndTickingTenThousandEntitiesDoesNotAllocatePerTick()
-    {
-        var (_, sim, _, _) = Setup(10_000);
-        for (var i = 0; i < 10_000; i++)
-            sim.SpawnNear(EntityKind.Wanderer, 10 + i % 90, 10 + i / 90, 0, 1);
-        sim.Tick(); // warm up
-        Assert.Equal(0, Allocations.Fewest(() =>
-        {
-            for (var t = 0; t < 20; t++)
-                sim.Tick();
-        }, 3));
     }
 
     [Fact]

@@ -4,8 +4,9 @@ using Isopixel.World;
 namespace Isopixel.Sim;
 
 /// <summary>
-/// The fixed-step entity simulation: wander AI, tile collision, animation state. Deterministic: the only inputs are
-/// the seed, the tick number, the world tiles and the player intent set before each tick. Allocation-free per tick.
+/// The fixed-step entity simulation: tile collision, stairs, animation state, and the per-kind rules a game plugs in
+/// (<see cref="IEntityBehaviour"/>). Deterministic: the only inputs are the seed, the tick number, the world tiles, the
+/// behaviours and the intents set before each tick. Allocation-free per tick.
 /// </summary>
 public sealed class EntitySimulation
 {
@@ -37,10 +38,6 @@ public sealed class EntitySimulation
 
     private const int NUDGE_PROBES = 7;
 
-    private const uint THINK_SALT = 0x6a09e667;
-    private const int MIN_THINK_TICKS = TICK_RATE / 2;
-    private const int THINK_SPREAD = TICK_RATE * 5 / 2;
-
     /// <summary>
     /// A 45 degree change of facing counts only after it is asked for this many ticks in a row (83 ms): letting go of the two keys of a
     /// diagonal a few milliseconds apart does not leave the walker (and the view cone) turned toward the key released last. Larger turns
@@ -51,7 +48,7 @@ public sealed class EntitySimulation
     /// <summary>Wanted speed (tiles per second) from which a mover plays the jog clip (when the animation set has one) instead of the walk.</summary>
     public const float JOG_SPEED = 2.6f;
 
-    private static readonly (float X, float Y)[] _directions = BuildDirections();
+    private const int KIND_COUNT = (int)EntityKind.Item + 1;
 
     private readonly WorldMap _world;
     private readonly bool[] _solid;
@@ -66,6 +63,7 @@ public sealed class EntitySimulation
     private readonly int _walkClip;
     private readonly int _jogClip;
     private readonly AnimationSet _animations;
+    private readonly IEntityBehaviour?[] _behaviours = new IEntityBehaviour?[KIND_COUNT];
 
     public EntitySimulation(WorldMap world, TileRegistry tiles, AnimationSet animations, EntityStore store, uint seed)
     {
@@ -103,6 +101,20 @@ public sealed class EntitySimulation
 
     /// <summary>Ticks simulated so far.</summary>
     public long TickNumber { get; private set; }
+
+    /// <summary>The seed the simulation was created with, for behaviours that hash it.</summary>
+    public uint Seed => _seed;
+
+    /// <summary>
+    /// Plugs per-kind rules into <see cref="Tick"/> (null removes them). Register before spawning so the first tick already runs
+    /// them. Items never move, so they take no behaviour.
+    /// </summary>
+    public void SetBehaviour(EntityKind kind, IEntityBehaviour? behaviour)
+    {
+        if (kind == EntityKind.Item || (uint)kind >= KIND_COUNT)
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Items and unknown kinds take no behaviour");
+        _behaviours[(int)kind] = behaviour;
+    }
 
     /// <summary>
     /// True when a body of the entity radius centered here cannot be on <paramref name="level"/>: it overlaps a solid tile,
@@ -307,38 +319,18 @@ public sealed class EntitySimulation
             s.PrevHeight[i] = s.Level[i] + s.Lift[i];
             if (s.Kind[i] == EntityKind.Item)
                 continue;
-            if (s.Kind[i] == EntityKind.Wanderer && TickNumber >= s.ThinkAt[i])
-                Think(i);
+            var behaviour = _behaviours[(int)s.Kind[i]];
+            behaviour?.BeforeMove(this, i);
 
             var moved = Move(i);
             if (s.Aiming[i])
                 Aim(i);
-            if (s.Kind[i] == EntityKind.Wanderer && !moved && (s.MoveX[i] != 0 || s.MoveY[i] != 0))
-                s.ThinkAt[i] = TickNumber; // bumped into something: choose again next tick
+            behaviour?.AfterMove(this, i, moved);
 
             Animate(i);
         }
 
         TickNumber++;
-    }
-
-    private void Think(int i)
-    {
-        var s = Store;
-        var h = Hashing.Hash2(i, (int)TickNumber, _seed ^ THINK_SALT);
-        var choice = (int)(h % 12);
-        if (choice >= _directions.Length)
-        {
-            s.MoveX[i] = 0;
-            s.MoveY[i] = 0;
-        }
-        else
-        {
-            s.MoveX[i] = _directions[choice].X;
-            s.MoveY[i] = _directions[choice].Y;
-        }
-
-        s.ThinkAt[i] = TickNumber + MIN_THINK_TICKS + (h >> 8) % THINK_SPREAD;
     }
 
     /// <summary>Moves along each axis separately so entities slide along walls. Returns whether any movement happened.</summary>
@@ -600,12 +592,5 @@ public sealed class EntitySimulation
         var rate = refSpeed > 0f ? moved / TICK_SECONDS / refSpeed : 1f;
         s.PrevAnimTime[i] = s.AnimTime[i];
         s.AnimTime[i] += TICK_SECONDS * rate;
-    }
-
-    /// <summary>The eight compass directions in world axes, normalized.</summary>
-    private static (float X, float Y)[] BuildDirections()
-    {
-        const float d = 0.70710678f;
-        return [(1, 0), (-1, 0), (0, 1), (0, -1), (d, d), (-d, d), (d, -d), (-d, -d)];
     }
 }
