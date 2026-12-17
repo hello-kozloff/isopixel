@@ -15,12 +15,15 @@ public sealed class ItemSpriteBuilder
 
     private readonly EntityStore _store;
     private readonly SpriteRegion[] _regions;
+    private readonly ushort _stackDef;
 
-    /// <param name="store">Entities to draw; only <see cref="EntityKind.Item"/> ones are used.</param>
+    /// <param name="store">Entities to draw; only those of <paramref name="stackDef"/> are used.</param>
+    /// <param name="stackDef">The item stack entity definition.</param>
     /// <param name="regions">Atlas region per item id (index 0 unused).</param>
-    public ItemSpriteBuilder(EntityStore store, SpriteRegion[] regions)
+    public ItemSpriteBuilder(EntityStore store, ushort stackDef, SpriteRegion[] regions)
     {
         _store = store;
+        _stackDef = stackDef;
         _regions = regions;
     }
 
@@ -32,7 +35,7 @@ public sealed class ItemSpriteBuilder
         total = 0;
         for (var i = 0; i < s.HighWater; i++)
         {
-            if (!s.IsAliveAt(i) || s.Kind[i] != EntityKind.Item)
+            if (!s.IsAliveAt(i) || s.Def[i] != _stackDef)
                 continue;
 
             var x = s.X[i];

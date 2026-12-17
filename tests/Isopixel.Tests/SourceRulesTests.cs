@@ -22,6 +22,21 @@ public sealed class SourceRulesTests
     }
 
     [Fact]
+    public void ClosedKindEnumsStayRemoved()
+    {
+        var offenders = new List<string>();
+        foreach (var (path, text) in Sources("src", "samples", "tests"))
+        {
+            if (path.EndsWith("SourceRulesTests.cs", StringComparison.Ordinal))
+                continue;
+            if (text.Contains("EntityKind", StringComparison.Ordinal) || text.Contains("TileKind", StringComparison.Ordinal))
+                offenders.Add(path);
+        }
+
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
     public void ContentIsNotFoundByScanningFolders()
     {
         var offenders = new List<string>();

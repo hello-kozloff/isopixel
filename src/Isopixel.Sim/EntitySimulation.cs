@@ -1,4 +1,5 @@
 using Isopixel.Core;
+using Isopixel.Core.Content;
 using Isopixel.World;
 
 namespace Isopixel.Sim;
@@ -20,13 +21,6 @@ public sealed class EntitySimulation
     /// <summary>Half the thickness of a wall edge for collision, in tiles.</summary>
     public const float WALL_HALF_THICKNESS = 0.06f;
 
-    /// <summary>Walking speed of the player, tiles (meters) per second: a calm walk, the speed the walk clip is made for.</summary>
-    public const float PLAYER_SPEED = 1.5f;
-
-    /// <summary>Running speed (Shift), tiles per second.</summary>
-    public const float RUN_SPEED = 3.5f;
-    public const float WANDERER_SPEED = 1.5f;
-
     /// <summary>Corner assist: how far to the side (tiles) a blocked step looks for a free lane.</summary>
     public const float NUDGE_REACH = 0.35f;
 
@@ -45,11 +39,6 @@ public sealed class EntitySimulation
     /// </summary>
     public const int FACING_COMMIT_TICKS = 5;
 
-    /// <summary>Wanted speed (tiles per second) from which a mover plays the jog clip (when the animation set has one) instead of the walk.</summary>
-    public const float JOG_SPEED = 2.6f;
-
-    private const int KIND_COUNT = (int)EntityKind.Item + 1;
-
     private readonly WorldMap _world;
     private readonly bool[] _solid;
     private readonly bool[] _standable;
@@ -59,22 +48,51 @@ public sealed class EntitySimulation
     private readonly byte[] _stairStep;
     private readonly byte[] _stairSteps;
     private readonly uint _seed;
-    private readonly int _idleClip;
-    private readonly int _walkClip;
-    private readonly int _jogClip;
     private readonly AnimationSet _animations;
-    private readonly IEntityBehaviour?[] _behaviours = new IEntityBehaviour?[KIND_COUNT];
 
-    public EntitySimulation(WorldMap world, TileRegistry tiles, AnimationSet animations, EntityStore store, uint seed)
+    // Per entity definition (index = definition id, 0 is none): resolved once, so the tick reads arrays only.
+    private readonly bool[] _mobile;
+    private readonly float[] _spawnSpeed;
+    private readonly float[] _runSpeed;
+    private readonly float[] _jogFrom;
+    private readonly ushort[] _idleClip;
+    private readonly ushort[] _walkClip;
+    private readonly ushort[] _jogClip;
+    private readonly IEntityBehaviour?[] _behaviours;
+
+    /// <summary>
+    /// Builds the simulation for these definitions: clip names of every mobile definition are resolved against
+    /// <paramref name="animations"/> here (an unknown clip is a <see cref="ContentException"/> naming the definition).
+    /// </summary>
+    public EntitySimulation(WorldMap world, TileRegistry tiles, EntityDefRegistry defs, AnimationSet animations, EntityStore store, uint seed)
     {
         _world = world;
         Store = store;
+        Defs = defs;
         _seed = seed;
-        _idleClip = animations.IndexOf("person_idle");
-        _walkClip = animations.IndexOf("person_walk");
-        var jog = animations.Find("person_jog");
-        _jogClip = jog < 0 ? _walkClip : jog;
         _animations = animations;
+        _mobile = new bool[defs.Count + 1];
+        _spawnSpeed = new float[defs.Count + 1];
+        _runSpeed = new float[defs.Count + 1];
+        _jogFrom = new float[defs.Count + 1];
+        _idleClip = new ushort[defs.Count + 1];
+        _walkClip = new ushort[defs.Count + 1];
+        _jogClip = new ushort[defs.Count + 1];
+        _behaviours = new IEntityBehaviour?[defs.Count + 1];
+        for (ushort id = 1; id <= defs.Count; id++)
+        {
+            if (!defs.IsDefined(id) || !defs[id].Mobile)
+                continue;
+            var def = defs[id];
+            _mobile[id] = true;
+            _spawnSpeed[id] = def.Speed;
+            _runSpeed[id] = def.RunSpeed;
+            _jogFrom[id] = def.JogFrom;
+            _idleClip[id] = Clip(animations, defs, id, def.Idle!);
+            _walkClip[id] = Clip(animations, defs, id, def.Walk!);
+            _jogClip[id] = Clip(animations, defs, id, def.Jog!);
+        }
+
         _solid = new bool[tiles.Count + 1];
         _standable = new bool[tiles.Count + 1];
         _isStairs = new bool[tiles.Count + 1];
@@ -99,6 +117,9 @@ public sealed class EntitySimulation
 
     public EntityStore Store { get; }
 
+    /// <summary>The entity definitions this simulation was built for.</summary>
+    public EntityDefRegistry Defs { get; }
+
     /// <summary>Ticks simulated so far.</summary>
     public long TickNumber { get; private set; }
 
@@ -106,14 +127,14 @@ public sealed class EntitySimulation
     public uint Seed => _seed;
 
     /// <summary>
-    /// Plugs per-kind rules into <see cref="Tick"/> (null removes them). Register before spawning so the first tick already runs
-    /// them. Items never move, so they take no behaviour.
+    /// Plugs per-definition rules into <see cref="Tick"/> (null removes them). Register before spawning so the first tick already runs
+    /// them. Immobile definitions (item stacks) never move, so they take no behaviour.
     /// </summary>
-    public void SetBehaviour(EntityKind kind, IEntityBehaviour? behaviour)
+    public void SetBehaviour(ushort def, IEntityBehaviour? behaviour)
     {
-        if (kind == EntityKind.Item || (uint)kind >= KIND_COUNT)
-            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Items and unknown kinds take no behaviour");
-        _behaviours[(int)kind] = behaviour;
+        if (def >= _mobile.Length || !_mobile[def])
+            throw new ArgumentOutOfRangeException(nameof(def), def, "Immobile and unknown definitions take no behaviour");
+        _behaviours[def] = behaviour;
     }
 
     /// <summary>
@@ -191,7 +212,7 @@ public sealed class EntitySimulation
     }
 
     /// <summary>Spawns at the tile center nearest to the wanted position (square rings, step 1 tile); <see cref="EntityId.None"/> when no free spot is within the search radius.</summary>
-    public EntityId SpawnNear(EntityKind kind, float x, float y, int level, int searchRadius = 8)
+    public EntityId SpawnNear(ushort def, float x, float y, int level, int searchRadius = 8)
     {
         var baseX = (int)MathF.Floor(x);
         var baseY = (int)MathF.Floor(y);
@@ -207,7 +228,8 @@ public sealed class EntitySimulation
                     var cy = baseY + dy + 0.5f;
                     if (!IsBlocked(cx, cy, level))
                     {
-                        var id = Store.Create(kind, cx, cy, level, kind == EntityKind.Player ? PLAYER_SPEED : WANDERER_SPEED);
+                        var id = Store.Create(def, cx, cy, level);
+                        Store.Speed[id.Index] = def < _spawnSpeed.Length ? _spawnSpeed[def] : 0f;
                         Place(id.Index, cx, cy, level); // standing on stairs: lifted from the start
                         Store.PrevHeight[id.Index] = level + Store.Lift[id.Index];
                         return id;
@@ -232,7 +254,7 @@ public sealed class EntitySimulation
         Store.AimY[id.Index] = y;
     }
 
-    /// <summary>Sets whether an entity runs (<see cref="RUN_SPEED"/>) or walks at its own speed. Ignored for stale ids.</summary>
+    /// <summary>Sets whether an entity runs (its definition's run speed) or walks at its own speed. Ignored for stale ids.</summary>
     public void SetRunning(EntityId id, bool running)
     {
         if (Store.IsAlive(id))
@@ -266,9 +288,10 @@ public sealed class EntitySimulation
             s.PrevX[i] = s.X[i];
             s.PrevY[i] = s.Y[i];
             s.PrevHeight[i] = s.Level[i] + s.Lift[i];
-            if (s.Kind[i] == EntityKind.Item)
+            var def = s.Def[i];
+            if (!_mobile[def])
                 continue;
-            var behaviour = _behaviours[(int)s.Kind[i]];
+            var behaviour = _behaviours[def];
             behaviour?.BeforeMove(this, i);
 
             var moved = Move(i);
@@ -473,7 +496,13 @@ public sealed class EntitySimulation
         s.Lift[i] = (step + along) / steps;
     }
 
-    private float SpeedOf(int i) => Store.Running[i] ? RUN_SPEED : Store.Speed[i];
+    private float SpeedOf(int i) => Store.Running[i] ? _runSpeed[Store.Def[i]] : Store.Speed[i];
+
+    private static ushort Clip(AnimationSet animations, EntityDefRegistry defs, ushort id, string name)
+    {
+        var clip = animations.Find(name);
+        return clip >= 0 ? (ushort)clip : throw new ContentException(defs.Source, defs.EntryOf(id), $"no clip named '{name}' in the animation set");
+    }
 
     /// <summary>Faces the aim direction (8-way for the view cone and the cutaway; the renderer turns the model to the exact angle).</summary>
     private void Aim(int i)
@@ -528,7 +557,8 @@ public sealed class EntitySimulation
         var moved = MathF.Sqrt(dx * dx + dy * dy);
         // The gait follows the wanted speed, so a slower tick (corner assist, a slide) does not flip between walk and jog.
         var wanted = SpeedOf(i) * MathF.Sqrt(s.MoveX[i] * s.MoveX[i] + s.MoveY[i] * s.MoveY[i]);
-        var clip = (ushort)(!walking ? _idleClip : wanted >= JOG_SPEED ? _jogClip : _walkClip);
+        var def = s.Def[i];
+        var clip = !walking ? _idleClip[def] : wanted >= _jogFrom[def] ? _jogClip[def] : _walkClip[def];
         if (s.Clip[i] != clip)
         {
             s.Clip[i] = clip;

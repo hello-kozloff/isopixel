@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entities": [
+    { "id": 1, "name": "person", "body": "model", "speed": 1.5, "runSpeed": 3.5, "jogFrom": 2.6,
+      "clips": { "idle": "person_idle", "walk": "person_walk", "jog": "person_jog" } },
+    { "id": 2, "name": "wanderer", "body": "model", "speed": 1.5, "runSpeed": 3.5, "jogFrom": 2.6,
+      "clips": { "idle": "person_idle", "walk": "person_walk", "jog": "person_jog" }, "behaviour": "wanderer" },
+    { "id": 3, "name": "item_stack", "body": "none", "mobile": false }
+  ]
+}

@@ -42,7 +42,7 @@ public sealed class EntityBehaviourTests
     {
         var world = new WorldMap(new Flat());
         world.GetOrCreate(new ChunkCoord(0, 0), out _);
-        return new EntitySimulation(world, TileRegistry.Parse(TILES, "tiles.json"), AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(capacity), 7);
+        return new EntitySimulation(world, TileRegistry.Parse(TILES, "tiles.json"), TestDefs.Registry, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(capacity), 7);
     }
 
     [Fact]
@@ -50,13 +50,13 @@ public sealed class EntityBehaviourTests
     {
         var sim = Setup(16);
         var recorder = new Recorder(64);
-        sim.SetBehaviour(EntityKind.Player, recorder);
-        sim.SetBehaviour(EntityKind.Wanderer, recorder);
+        sim.SetBehaviour(TestDefs.Person, recorder);
+        sim.SetBehaviour(TestDefs.Wanderer, recorder);
         Assert.Equal(7u, sim.Seed);
-        var player = sim.SpawnNear(EntityKind.Player, 4.5f, 4.5f, 0);
-        sim.Store.CreateItem(1, 1, 5.5f, 5.5f, 0);
-        var gone = sim.SpawnNear(EntityKind.Wanderer, 6.5f, 6.5f, 0);
-        var wanderer = sim.SpawnNear(EntityKind.Wanderer, 8.5f, 8.5f, 0);
+        var player = sim.SpawnNear(TestDefs.Person, 4.5f, 4.5f, 0);
+        sim.Store.CreateItem(TestDefs.ItemStack, 1, 1, 5.5f, 5.5f, 0);
+        var gone = sim.SpawnNear(TestDefs.Wanderer, 6.5f, 6.5f, 0);
+        var wanderer = sim.SpawnNear(TestDefs.Wanderer, 8.5f, 8.5f, 0);
         sim.Store.Destroy(gone);
 
         sim.Tick();
@@ -72,7 +72,7 @@ public sealed class EntityBehaviourTests
     public void ItemsTakeNoBehaviour()
     {
         var sim = Setup(4);
-        Assert.Throws<ArgumentOutOfRangeException>(() => sim.SetBehaviour(EntityKind.Item, new Recorder(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => sim.SetBehaviour(TestDefs.ItemStack, new Recorder(1)));
     }
 
     [Fact]
@@ -80,9 +80,9 @@ public sealed class EntityBehaviourTests
     {
         var sim = Setup(1024);
         var recorder = new Recorder(16);
-        sim.SetBehaviour(EntityKind.Wanderer, recorder);
+        sim.SetBehaviour(TestDefs.Wanderer, recorder);
         for (var i = 0; i < 1000; i++)
-            sim.SpawnNear(EntityKind.Wanderer, 1 + i % 30, 1 + i / 30, 0, 1);
+            sim.SpawnNear(TestDefs.Wanderer, 1 + i % 30, 1 + i / 30, 0, 1);
         sim.Tick(); // warm up
         Assert.Equal(0, Allocations.Fewest(() =>
         {

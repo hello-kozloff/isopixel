@@ -28,7 +28,7 @@ public sealed class RoomOcclusionAuditTests
         var person = atlas.Masks.Get(atlas["person"])!;
         var visibility = new VisibilitySystem(tiles, 4);
         var store = new EntityStore(4);
-        var player = store.Create(EntityKind.Player, 0.5f, 0.5f, 0, 1f);
+        var player = TestDefs.Create(store, TestDefs.Person, 0.5f, 0.5f, 0, 1f);
         var tuning = new VisibilityTuning();
         var structure = visibility.Structure;
         var output = new SpriteInstance[65536];

@@ -32,7 +32,7 @@ public sealed class HouseExitTests
                         {
                             var store = new EntityStore(8);
                             var sys = new VisibilitySystem(tiles, store.Capacity);
-                            var p = store.Create(EntityKind.Player, ix + 0.5f, iy + 0.5f, 0, 1f);
+                            var p = TestDefs.Create(store, TestDefs.Person, ix + 0.5f, iy + 0.5f, 0, 1f);
                             store.Facing[p.Index] = (byte)facing;
                             var tuning = new VisibilityTuning();
                             for (var f = 0; f < 30; f++) sys.Update(world, store, p, tuning, 1f / 60f);

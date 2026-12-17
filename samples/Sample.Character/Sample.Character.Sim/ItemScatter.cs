@@ -11,9 +11,10 @@ public static class ItemScatter
 
     /// <summary>
     /// Tries one item per cell of the square of <paramref name="radius"/> tiles around the centre with chance <paramref name="percent"/>,
-    /// on cells a person can stand in (level 0 and, for roofed floors, level 1 and up are tried too). Returns how many stacks were created.
+    /// on cells a person can stand in (level 0 and, for roofed floors, level 1 and up are tried too), as entities of <paramref name="stackDef"/>.
+    /// Returns how many stacks were created.
     /// </summary>
-    public static int Around(EntitySimulation sim, ItemRegistry items, int centerX, int centerY, int radius, int percent, uint seed)
+    public static int Around(EntitySimulation sim, ushort stackDef, ItemRegistry items, int centerX, int centerY, int radius, int percent, uint seed)
     {
         var created = 0;
         for (var y = centerY - radius; y <= centerY + radius; y++)
@@ -31,7 +32,7 @@ public static class ItemScatter
                     if (!items.IsDefined(item))
                         break;
                     var amount = 1 + (int)((h >> 16) % (uint)Math.Min(3, items[item].StackMax));
-                    sim.Store.CreateItem(item, amount, x + 0.5f, y + 0.5f, level);
+                    sim.Store.CreateItem(stackDef, item, amount, x + 0.5f, y + 0.5f, level);
                     created++;
                     break;
                 }

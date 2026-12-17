@@ -9,7 +9,7 @@ public sealed class LocomotionTests
 {
     private static EntityId Spawn(EntitySimulation sim, float x, float y, int level = 0)
     {
-        var id = sim.SpawnNear(EntityKind.Player, x, y, level, 0);
+        var id = sim.SpawnNear(TestDefs.Person, x, y, level, 0);
         Assert.False(id.IsNone);
         sim.SetRunning(id, true); // the distances below are for the running speed
         return id;
@@ -33,7 +33,7 @@ public sealed class LocomotionTests
         var maxClimb = 0f;
         for (var tick = 0; tick < 60 * EntitySimulation.TICK_RATE && !walker.Done; tick++)
         {
-            var (x, y) = walker.Steer(s.X[id.Index], s.Y[id.Index], EntitySimulation.TICK_SECONDS);
+            var (x, y) = walker.Steer(s.X[id.Index], s.Y[id.Index], EntitySimulation.TICK_SECONDS, s.Speed[id.Index]);
             sim.SetIntent(id, x, y);
             sim.Tick();
             top = Math.Max(top, s.Level[id.Index]);
@@ -45,7 +45,7 @@ public sealed class LocomotionTests
         Assert.Equal(1, top);
         Assert.Equal(0, s.Level[id.Index]);
         // The height never jumps: at most one tick of walking up a one-cell flight (one level per tile).
-        Assert.True(maxClimb <= EntitySimulation.RUN_SPEED * EntitySimulation.TICK_SECONDS + 1e-4f, $"height step {maxClimb}");
+        Assert.True(maxClimb <= TestDefs.RunSpeed * EntitySimulation.TICK_SECONDS + 1e-4f, $"height step {maxClimb}");
     }
 
     [Fact]
@@ -150,9 +150,9 @@ public sealed class LocomotionTests
         sim.SetRunning(id, false);
         Walk(sim, id, 1f, 0f, EntitySimulation.TICK_RATE);
         var jog = sim.Store.Clip[id.Index];
-        Assert.Equal(EntitySimulation.PLAYER_SPEED >= EntitySimulation.JOG_SPEED ? "person_jog" : "person_walk", Animations()[jog].Name);
+        Assert.Equal(TestDefs.WalkSpeed >= TestDefs.JogFrom ? "person_jog" : "person_walk", Animations()[jog].Name);
         // Walking free: the clip runs at the walking speed over the clip's reference speed.
-        Assert.Equal(EntitySimulation.PLAYER_SPEED / Animations()[jog].RefSpeed, s.AnimTime[id.Index], 1);
+        Assert.Equal(TestDefs.WalkSpeed / Animations()[jog].RefSpeed, s.AnimTime[id.Index], 1);
 
         // Diagonal into the long west wall of house 7: only the y part moves, so the same gait plays slower, at the slide's speed.
         var slider = Spawn(sim, 13.5f, 28.5f);
@@ -162,7 +162,7 @@ public sealed class LocomotionTests
         Walk(sim, slider, 1f, 1f, EntitySimulation.TICK_RATE / 2);
         Assert.Equal(gait, s.Clip[slider.Index]);
         var clip = Animations()[s.Clip[slider.Index]];
-        var slide = EntitySimulation.RUN_SPEED * 0.70710678f;
+        var slide = TestDefs.RunSpeed * 0.70710678f;
         Assert.Equal(0.5f * slide / clip.RefSpeed, s.AnimTime[slider.Index] - before, 2);
     }
 

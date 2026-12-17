@@ -15,17 +15,20 @@ public sealed class EntitySpriteBuilder
     private readonly EntityStore _store;
     private readonly AnimationSet _animations;
     private readonly SpriteRegion[][] _frames;
+    private readonly bool[] _drawn;
 
     /// <param name="store">Entities to draw.</param>
+    /// <param name="defs">Entity definitions: those without a body (<see cref="EntityBody.None"/>) are skipped.</param>
     /// <param name="animations">Clip definitions.</param>
     /// <param name="frames">Atlas region for every frame of every clip: <c>frames[clip][frame]</c>.</param>
-    public EntitySpriteBuilder(EntityStore store, AnimationSet animations, SpriteRegion[][] frames)
+    public EntitySpriteBuilder(EntityStore store, EntityDefRegistry defs, AnimationSet animations, SpriteRegion[][] frames)
     {
         if (frames.Length != animations.Count)
             throw new ArgumentException("Need frame regions for every clip", nameof(frames));
         _store = store;
         _animations = animations;
         _frames = frames;
+        _drawn = EntityBodies.Drawn(defs);
     }
 
     /// <summary>Writes visible entities; returns how many. <paramref name="total"/> counts the visible ones that wanted a slot.</summary>
@@ -47,7 +50,7 @@ public sealed class EntitySpriteBuilder
         total = 0;
         for (var i = 0; i < s.HighWater; i++)
         {
-            if (!s.IsAliveAt(i) || s.Kind[i] == EntityKind.Item)
+            if (!s.IsAliveAt(i) || !_drawn[s.Def[i]])
                 continue;
 
             var x = s.RenderX(i, alpha);

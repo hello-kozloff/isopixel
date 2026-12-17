@@ -2,15 +2,6 @@ using Isopixel.Core;
 
 namespace Isopixel.Sim;
 
-public enum EntityKind : byte
-{
-    Player,
-    Wanderer,
-
-    /// <summary>A stack of items lying on the ground: does not move or think. <see cref="EntityStore.Item"/> and <see cref="EntityStore.Amount"/> say what.</summary>
-    Item,
-}
-
 /// <summary>
 /// Fixed-capacity entity pool, struct-of-arrays with stable generational ids. Create and destroy never allocate;
 /// freed slots are reused (most recently freed first). Positions are in tile units, continuous: the tile holding an
@@ -53,7 +44,7 @@ public sealed class EntityStore
         PrevAnimTime = new float[capacity];
         FacingPending = new byte[capacity];
         FacingHeld = new byte[capacity];
-        Kind = new EntityKind[capacity];
+        Def = new ushort[capacity];
         ThinkAt = new long[capacity];
         Item = new ushort[capacity];
         Amount = new int[capacity];
@@ -96,7 +87,7 @@ public sealed class EntityStore
 
     public float[] MoveY { get; }
 
-    /// <summary>Set by input: moves at EntitySimulation.RUN_SPEED instead of <see cref="Speed"/>.</summary>
+    /// <summary>Set by input: moves at the definition's run speed instead of <see cref="Speed"/>.</summary>
     public bool[] Running { get; }
 
     /// <summary>Set by input: faces <see cref="AimX"/>, <see cref="AimY"/> (world axes) instead of the walking direction.</summary>
@@ -106,7 +97,7 @@ public sealed class EntityStore
 
     public float[] AimY { get; }
 
-    /// <summary>Tiles per second.</summary>
+    /// <summary>Walk speed in tiles per second; EntitySimulation.SpawnNear sets it from the definition, games may change it per entity.</summary>
     public float[] Speed { get; }
 
     /// <summary>Screen-facing: 1 right, -1 left (sprites are drawn mirrored when -1).</summary>
@@ -134,15 +125,16 @@ public sealed class EntityStore
     /// <summary>Ticks <see cref="FacingPending"/> has been asked for in a row.</summary>
     public byte[] FacingHeld { get; }
 
-    public EntityKind[] Kind { get; }
+    /// <summary>The entity definition of each slot (an id of the <see cref="EntityDefRegistry"/> the simulation uses).</summary>
+    public ushort[] Def { get; }
 
     /// <summary>Tick at which a wanderer picks its next direction.</summary>
     public long[] ThinkAt { get; }
 
-    /// <summary>For <see cref="EntityKind.Item"/>: the item kind (an id of the item registry); 0 for everything else.</summary>
+    /// <summary>For item stacks: the item kind (an id of the item registry); 0 for everything else.</summary>
     public ushort[] Item { get; }
 
-    /// <summary>For <see cref="EntityKind.Item"/>: how many are in the stack.</summary>
+    /// <summary>For item stacks: how many are in the stack.</summary>
     public int[] Amount { get; }
 
     /// <summary>The generation of a slot (for building an id from a slot index).</summary>
@@ -152,7 +144,8 @@ public sealed class EntityStore
 
     public bool IsAlive(EntityId id) => (uint)id.Index < (uint)Capacity && _alive[id.Index] && _generation[id.Index] == id.Generation;
 
-    public EntityId Create(EntityKind kind, float x, float y, int level, float speed)
+    /// <summary>Creates an entity of definition <paramref name="def"/> with every column reset (walk speed 0: see EntitySimulation.SpawnNear).</summary>
+    public EntityId Create(ushort def, float x, float y, int level)
     {
         int index;
         if (_freeCount > 0)
@@ -180,7 +173,7 @@ public sealed class EntityStore
         AimY[index] = 0f;
         MoveX[index] = 0;
         MoveY[index] = 0;
-        Speed[index] = speed;
+        Speed[index] = 0f;
         FaceX[index] = 1;
         Facing[index] = Facing8.DEFAULT;
         Clip[index] = 0;
@@ -189,7 +182,7 @@ public sealed class EntityStore
         PrevAnimTime[index] = 0f;
         FacingPending[index] = Facing8.DEFAULT;
         FacingHeld[index] = 0;
-        Kind[index] = kind;
+        Def[index] = def;
         ThinkAt[index] = 0;
         Item[index] = 0;
         Amount[index] = 0;
@@ -197,10 +190,10 @@ public sealed class EntityStore
         return new EntityId(index, _generation[index]);
     }
 
-    /// <summary>Drops a stack of items at a position (items never collide, so any position is fine).</summary>
-    public EntityId CreateItem(ushort item, int amount, float x, float y, int level)
+    /// <summary>Drops a stack of items (an entity of the immobile definition <paramref name="def"/>) at a position (items never collide, so any position is fine).</summary>
+    public EntityId CreateItem(ushort def, ushort item, int amount, float x, float y, int level)
     {
-        var id = Create(EntityKind.Item, x, y, level, 0f);
+        var id = Create(def, x, y, level);
         Item[id.Index] = item;
         Amount[id.Index] = amount;
         return id;

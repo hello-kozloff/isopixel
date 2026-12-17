@@ -23,8 +23,13 @@ public sealed class EntityPose
     private readonly float[] _fade;
     private readonly int[] _lastFrame;
 
-    public EntityPose(int capacity)
+    private readonly bool[] _drawn;
+
+    /// <param name="defs">Entity definitions: only those with a body are posed.</param>
+    /// <param name="capacity">Slots of the entity store.</param>
+    public EntityPose(EntityDefRegistry defs, int capacity)
     {
+        _drawn = EntityBodies.Drawn(defs);
         _generation = new int[capacity];
         _known = new bool[capacity];
         _yaw = new float[capacity];
@@ -40,7 +45,7 @@ public sealed class EntityPose
         var turn = TURN_RATE * deltaSeconds;
         for (var i = 0; i < store.HighWater; i++)
         {
-            if (!store.IsAliveAt(i) || store.Kind[i] == EntityKind.Item)
+            if (!store.IsAliveAt(i) || !_drawn[store.Def[i]])
             {
                 _known[i] = false;
                 continue;

@@ -122,33 +122,37 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
                 animationFrames[clip][frame] = atlas.Get(names[frame]);
         }
 
+        var defs = EntityDefRegistry.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "entities.json"))), "defs/entities.json");
+        var person = defs.IdOf("person");
+        var wanderer = defs.IdOf("wanderer");
+        var stack = defs.IdOf("item_stack");
         _store = new EntityStore(Math.Max(1024, _options.Entities + 16));
-        _sim = SampleSim.Create(_world, tiles, animations, _store, _options.Seed);
-        _entitySprites = new EntitySpriteBuilder(_store, animations, animationFrames);
-        _itemSprites = new ItemSpriteBuilder(_store, itemRegions);
+        _sim = SampleSim.Create(_world, tiles, defs, animations, _store, _options.Seed);
+        _entitySprites = new EntitySpriteBuilder(_store, defs, animations, animationFrames);
+        _itemSprites = new ItemSpriteBuilder(_store, stack, itemRegions);
         var inventory = new Inventory(items, 12);
         var model = GlbReader.Parse(File.ReadAllBytes(ContentLoader.ModelPath(manifest, "person")));
         var palette = AnimationPalette.Build(model, MODEL_PALETTE_FPS);
         _modelRenderer = new ModelRenderer(context.Vulkan, model, palette, renderer.Swapchain.Format, FrameRenderer.FRAMES_IN_FLIGHT, MODEL_CAPACITY);
         renderer.Models = _modelRenderer;
-        _modelBuilder = new ModelInstanceBuilder(_store, animations, model, palette);
-        _pose = new EntityPose(_store.Capacity);
+        _modelBuilder = new ModelInstanceBuilder(_store, defs, animations, model, palette);
+        _pose = new EntityPose(defs, _store.Capacity);
         _modelBuilder.Pose = _pose;
         // --fly moves the camera itself, so it must not follow the player.
         _playerInput = new PlayerInput(window, _options.Automation) { Follow = !_options.Fly };
         if (!_stress)
         {
-            _player = SpawnEntities(_world, _sim, _options.Entities, _options.Seed, _options.Spread, _options.StartX, _options.StartY, _scenario?.Level ?? 0);
+            _player = SpawnEntities(_world, _sim, person, wanderer, _options.Entities, _options.Seed, _options.Spread, _options.StartX, _options.StartY, _scenario?.Level ?? 0);
             if (_scenario is not null && _store.IsAlive(_player))
             {
                 _store.Facing[_player.Index] = (byte)_scenario.Facing;
                 _store.FaceX[_player.Index] = (sbyte)(Facing8.Dx(_scenario.Facing) - Facing8.Dy(_scenario.Facing) >= 0 ? 1 : -1);
             }
 
-            ItemScatter.Around(_sim, items, _options.StartX, _options.StartY, 30, 3, _options.Seed);
+            ItemScatter.Around(_sim, stack, items, _options.StartX, _options.StartY, 30, 3, _options.Seed);
         }
 
-        _inventoryControls = new InventoryControls(window, _sim, _player, inventory, items);
+        _inventoryControls = new InventoryControls(window, _sim, stack, _player, inventory, items);
 
         _dayClock = new DayClock(window, _options.Hour, _options.DaySeconds, _options.Automation);
         _entityLight = new EntityLight(_world);
@@ -189,7 +193,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
             _playerInput.Scripted = WalkStep(frame.SecondsSinceWorldStart);
         if (_tour is not null && _store.IsAlive(_player))
         {
-            var (towardX, towardY) = _tour.Steer(_store.X[_player.Index], _store.Y[_player.Index], deltaSeconds);
+            var (towardX, towardY) = _tour.Steer(_store.X[_player.Index], _store.Y[_player.Index], deltaSeconds, _store.Speed[_player.Index]);
             // World (x, y) = (right + down, down - right).
             _playerInput.Scripted = ((towardX - towardY) * 0.5f, (towardX + towardY) * 0.5f);
             if (_tour.Done)
@@ -383,7 +387,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
     }
 
     /// <summary>Preloads chunks around the spawn point, then spawns the player and the wanderers on free tiles.</summary>
-    private static EntityId SpawnEntities(WorldMap world, EntitySimulation sim, int wanderers, uint seed, int spreadOverride, int startX, int startY, int startLevel)
+    private static EntityId SpawnEntities(WorldMap world, EntitySimulation sim, ushort person, ushort wanderer, int wanderers, uint seed, int spreadOverride, int startX, int startY, int startLevel)
     {
         var spread = spreadOverride > 0 ? spreadOverride : Math.Max(24, (int)(Math.Sqrt(wanderers) * 2));
         var chunkRadius = spread / Chunk.SIZE + 2;
@@ -394,12 +398,12 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
                 world.GetOrCreate(new ChunkCoord(cx, cy), out _);
         }
 
-        var player = sim.SpawnNear(EntityKind.Player, startX + 0.5f, startY + 0.5f, startLevel);
+        var player = sim.SpawnNear(person, startX + 0.5f, startY + 0.5f, startLevel);
         for (var i = 0; i < wanderers; i++)
         {
             var x = startX + (int)(Hashing.Hash2(i, 1, seed) % (uint)(2 * spread)) - spread;
             var y = startY + (int)(Hashing.Hash2(i, 2, seed) % (uint)(2 * spread)) - spread;
-            sim.SpawnNear(EntityKind.Wanderer, x, y, 0, spreadOverride > 0 ? 6 : 2);
+            sim.SpawnNear(wanderer, x, y, 0, spreadOverride > 0 ? 6 : 2);
         }
 
         return player;

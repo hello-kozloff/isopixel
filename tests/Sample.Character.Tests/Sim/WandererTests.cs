@@ -46,7 +46,7 @@ public sealed class WandererTests
         }
 
         var anims = AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE);
-        return (world, SampleSim.Create(world, tiles, anims, new EntityStore(capacity), seed), tiles, anims);
+        return (world, SampleSim.Create(world, tiles, TestDefs.Registry, anims, new EntityStore(capacity), seed), tiles, anims);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class WandererTests
         {
             var (_, sim, _, _) = Setup(seed: seed);
             for (var i = 0; i < 10; i++)
-                sim.SpawnNear(EntityKind.Wanderer, 10 + i, 10, 0);
+                sim.SpawnNear(TestDefs.Wanderer, 10 + i, 10, 0);
             for (var t = 0; t < 400; t++)
                 sim.Tick();
             return [.. sim.Store.X.AsSpan(0, 10), .. sim.Store.Y.AsSpan(0, 10)];
@@ -74,7 +74,7 @@ public sealed class WandererTests
         for (var i = 0; i < 40; i++)
             world.SetTile(10 + i % 8, 10 + i / 8, 0, wall);
         for (var i = 0; i < 100; i++)
-            sim.SpawnNear(EntityKind.Wanderer, Chunk.SIZE / 2f + i % 10, Chunk.SIZE / 2f + i / 10, 0);
+            sim.SpawnNear(TestDefs.Wanderer, Chunk.SIZE / 2f + i % 10, Chunk.SIZE / 2f + i / 10, 0);
 
         for (var t = 0; t < 1000; t++)
         {
@@ -89,7 +89,7 @@ public sealed class WandererTests
     {
         var (_, sim, _, _) = Setup(10_000);
         for (var i = 0; i < 10_000; i++)
-            sim.SpawnNear(EntityKind.Wanderer, 10 + i % 90, 10 + i / 90, 0, 1);
+            sim.SpawnNear(TestDefs.Wanderer, 10 + i % 90, 10 + i / 90, 0, 1);
         sim.Tick(); // warm up
         Assert.Equal(0, Allocations.Fewest(() =>
         {

@@ -207,7 +207,7 @@ public sealed class VisibilitySystem
         world.GetOrCreate(new ChunkCoord(0, 0), out _);
         var store = new EntityStore(1);
         var system = new VisibilitySystem(tiles, store);
-        var player = store.Create(EntityKind.Player, 4.5f, 4.5f, 0, 1f);
+        var player = store.Create(EntityDefRegistry.NONE, 4.5f, 4.5f, 0); // any definition: only its position is read
         var tuning = new VisibilityTuning();
         system.Update(world, store, player, tuning, 1f / 60f);
         store.X[player.Index] = 40.5f;

@@ -21,14 +21,17 @@ public sealed class ModelInstanceBuilder
     private readonly AnimationSet _animations;
     private readonly AnimationPalette _palette;
     private readonly int[] _modelClip;
+    private readonly bool[] _drawn;
 
     /// <param name="store">Entities to draw.</param>
+    /// <param name="defs">Entity definitions: those without a body (<see cref="EntityBody.None"/>) are skipped.</param>
     /// <param name="animations">Sim clips; each names the model clip it plays.</param>
     /// <param name="model">The model, to resolve clip names.</param>
     /// <param name="palette">Pre-sampled poses of <paramref name="model"/>.</param>
-    public ModelInstanceBuilder(EntityStore store, AnimationSet animations, ModelData model, AnimationPalette palette)
+    public ModelInstanceBuilder(EntityStore store, EntityDefRegistry defs, AnimationSet animations, ModelData model, AnimationPalette palette)
     {
         _store = store;
+        _drawn = EntityBodies.Drawn(defs);
         _animations = animations;
         _palette = palette;
         _modelClip = new int[animations.Count];
@@ -66,7 +69,7 @@ public sealed class ModelInstanceBuilder
         total = 0;
         for (var i = 0; i < s.HighWater; i++)
         {
-            if (!s.IsAliveAt(i) || s.Kind[i] == EntityKind.Item)
+            if (!s.IsAliveAt(i) || !_drawn[s.Def[i]])
                 continue;
 
             var x = s.RenderX(i, alpha);

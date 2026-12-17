@@ -16,9 +16,9 @@ public sealed class PresentationTests
     public void AReversalTurnsTheModelOverAQuarterSecond()
     {
         var store = new EntityStore(4);
-        var id = store.Create(EntityKind.Player, 5.5f, 5.5f, 0, 1f);
+        var id = TestDefs.Create(store, TestDefs.Person, 5.5f, 5.5f, 0, 1f);
         store.Facing[id.Index] = 0;
-        var pose = new EntityPose(store.Capacity);
+        var pose = new EntityPose(TestDefs.Registry, store.Capacity);
         pose.Step(store, FRAME);
         Assert.Equal(0f, pose.Yaw(id.Index));
 
@@ -39,8 +39,8 @@ public sealed class PresentationTests
     public void AClipChangeCrossFadesFromTheLastDrawnPose()
     {
         var store = new EntityStore(4);
-        var id = store.Create(EntityKind.Player, 5.5f, 5.5f, 0, 1f);
-        var pose = new EntityPose(store.Capacity);
+        var id = TestDefs.Create(store, TestDefs.Person, 5.5f, 5.5f, 0, 1f);
+        var pose = new EntityPose(TestDefs.Registry, store.Capacity);
         pose.Step(store, FRAME);
         pose.Drew(id.Index, 42);
         Assert.False(pose.Fading(id.Index, out _, out _));
@@ -56,7 +56,7 @@ public sealed class PresentationTests
 
         // A reused slot starts settled.
         store.Destroy(id);
-        var other = store.Create(EntityKind.Player, 1.5f, 1.5f, 0, 1f);
+        var other = TestDefs.Create(store, TestDefs.Person, 1.5f, 1.5f, 0, 1f);
         store.Facing[other.Index] = 6;
         pose.Step(store, FRAME);
         Assert.Equal(ModelInstanceBuilder.YawOf(6), pose.Yaw(other.Index));

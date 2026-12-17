@@ -30,7 +30,7 @@ public sealed class WaypointWalker((float X, float Y)[] waypoints)
     public List<int> Reached { get; } = [];
 
     /// <summary>The movement intent in world axes (length at most 1) toward the next waypoint from (x, y); 0 when done.</summary>
-    public (float X, float Y) Steer(float x, float y, float deltaSeconds, float speed = EntitySimulation.PLAYER_SPEED)
+    public (float X, float Y) Steer(float x, float y, float deltaSeconds, float speed)
     {
         _steps++;
         while (_next < waypoints.Length)

@@ -115,11 +115,11 @@ public sealed class VisibilityTests
     public void EntityBuilderSkipsWhatThePlayerCannotSeeAfterTheFade()
     {
         var (world, tiles) = House();
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(8), 1);
-        var player = sim.SpawnNear(EntityKind.Player, 12.5f, 11.5f, 0);
-        sim.SpawnNear(EntityKind.Player, 20.5f, 20.5f, 0);
+        var sim = new EntitySimulation(world, tiles, TestDefs.Registry, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(8), 1);
+        var player = sim.SpawnNear(TestDefs.Person, 12.5f, 11.5f, 0);
+        sim.SpawnNear(TestDefs.Person, 20.5f, 20.5f, 0);
         var region = new SpriteRegion(0, 0, 0, 1, 1, 16, 40);
-        var builder = new EntitySpriteBuilder(sim.Store, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), [[region], [region]]);
+        var builder = new EntitySpriteBuilder(sim.Store, TestDefs.Registry, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), [[region], [region]]);
         var output = new SpriteInstance[4];
         Assert.Equal(2, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, out _));
 

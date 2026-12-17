@@ -73,7 +73,7 @@ public sealed class TileTagTests
         var tiles = Parse("""{ "name": "grass" }, { "name": "water", "walk": false, "tags": ["water"] }""");
         var world = new WorldMap(new FlatGenerator(1));
         var anims = AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "person_idle", "fps": 1, "frames": ["p"] }, { "name": "person_walk", "fps": 5, "frames": ["p"] } ] }""", "animations.json", EntitySimulation.TICK_RATE);
-        var sim = new EntitySimulation(world, tiles, anims, new EntityStore(4), 1);
+        var sim = new EntitySimulation(world, tiles, TestDefs.Registry, anims, new EntityStore(4), 1);
         world.GetOrCreate(new ChunkCoord(0, 0), out _);
         Assert.True(sim.Standable(3, 3, 0));
         world.SetTile(3, 3, 0, 2);

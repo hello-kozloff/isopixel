@@ -31,6 +31,7 @@
   <ItemGroup>
     <Compile Include="../Isopixel.Tests/Allocations.cs" Link="Shared/Allocations.cs" />
     <Compile Include="../Isopixel.Tests/RepoRoot.cs" Link="Shared/RepoRoot.cs" />
+    <Compile Include="../Isopixel.Tests/TestDefs.cs" Link="Shared/TestDefs.cs" />
   </ItemGroup>
 
   <ItemGroup>

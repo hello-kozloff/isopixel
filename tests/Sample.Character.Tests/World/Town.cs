@@ -19,7 +19,7 @@ internal static class Town
 
         DemoTown.Build(world, generator);
         var animations = AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), "animations.json", EntitySimulation.TICK_RATE);
-        var sim = new EntitySimulation(world, tiles, animations, new EntityStore(64), 1);
+        var sim = new EntitySimulation(world, tiles, TestDefs.Shipped, animations, new EntityStore(64), 1);
         return (world, sim, tiles);
     }
 }

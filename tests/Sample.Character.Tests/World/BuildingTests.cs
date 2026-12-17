@@ -58,7 +58,7 @@ public sealed class BuildingTests
                 world.GetOrCreate(new ChunkCoord(x, y), out _);
         }
 
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(32), 1);
+        var sim = new EntitySimulation(world, tiles, TestDefs.Registry, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(32), 1);
         return (world, sim, tiles);
     }
 
@@ -115,13 +115,13 @@ public sealed class BuildingTests
         world.SetWall(10, 12, 0, WallEdge.North, tiles.IdOf("wall_door"));
         world.SetWall(11, 12, 0, WallEdge.North, tiles.IdOf("wall_brick"));
 
-        var blocked = sim.SpawnNear(EntityKind.Player, 9.5f, 14.5f, 0);
+        var blocked = sim.SpawnNear(TestDefs.Person, 9.5f, 14.5f, 0);
 
         sim.SetRunning(blocked, true);
         Walk(sim, blocked, 0, -1, 80);
         Assert.True(sim.Store.Y[blocked.Index] >= 12f + EntitySimulation.RADIUS, "stopped by the wall");
 
-        var through = sim.SpawnNear(EntityKind.Player, 10.5f, 14.5f, 0);
+        var through = sim.SpawnNear(TestDefs.Person, 10.5f, 14.5f, 0);
 
         sim.SetRunning(through, true);
         Walk(sim, through, 0, -1, 80);
@@ -135,7 +135,7 @@ public sealed class BuildingTests
         for (var y = 8; y < 20; y++)
             world.SetWall(12, y, 0, WallEdge.West, tiles.IdOf("wall_brick"));
 
-        var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 10.5f, 10.5f, 0);
 
         sim.SetRunning(id, true);
         Walk(sim, id, 1, 1, 2 * EntitySimulation.TICK_RATE);
@@ -153,7 +153,7 @@ public sealed class BuildingTests
                 world.SetTile(x, y, 0, TileRegistry.EMPTY);
         }
 
-        var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 10.5f, 10.5f, 0);
         Walk(sim, id, 1, 0, 100);
         Assert.True(sim.Store.X[id.Index] < 12f + EntitySimulation.RADIUS, "stops at the edge of the hole");
         Assert.False(sim.Standable(13, 10, 0));
@@ -179,7 +179,7 @@ public sealed class BuildingTests
     public void WalkingUpStairsRaisesLiftThenSwitchesToTheNextLevel()
     {
         var (_, sim) = StairHouse();
-        var id = sim.SpawnNear(EntityKind.Player, 19.5f, 10.5f, 0, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 19.5f, 10.5f, 0, 0);
         Assert.Equal(19.5f, sim.Store.X[id.Index]);
 
         var seenLift = false;
@@ -204,7 +204,7 @@ public sealed class BuildingTests
     public void WalkingBackDownTheStairwellReturnsToLevelZero()
     {
         var (_, sim) = StairHouse();
-        var id = sim.SpawnNear(EntityKind.Player, 22.5f, 10.5f, 1, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 22.5f, 10.5f, 1, 0);
         sim.SetRunning(id, true);
         Assert.Equal(1, sim.Store.Level[id.Index]);
 
@@ -225,12 +225,12 @@ public sealed class BuildingTests
     public void SideEntryIntoTheStairwellIsBlockedOnTheUpperLevel()
     {
         var (_, sim) = StairHouse();
-        var id = sim.SpawnNear(EntityKind.Player, 21.5f, 8.5f, 1, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 21.5f, 8.5f, 1, 0);
         Assert.False(id.IsNone);
         Walk(sim, id, 0, 1, 40); // walks along x = 21.5, no hole there
         Assert.Equal(1, sim.Store.Level[id.Index]);
 
-        var other = sim.SpawnNear(EntityKind.Player, 21.5f, 12.5f, 1, 0);
+        var other = sim.SpawnNear(TestDefs.Person, 21.5f, 12.5f, 1, 0);
         // Tiles at x = 20 on level 1 do not exist (the stairwell and outside): walking -x over them is blocked except through the stair rule.
         Walk(sim, other, -1, 1, 60);
         Assert.Equal(1, sim.Store.Level[other.Index]);
@@ -328,7 +328,7 @@ public sealed class BuildingTests
                 world.GetOrCreate(new ChunkCoord(cx, cy), out _);
         }
 
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(512), 1);
+        var sim = new EntitySimulation(world, tiles, TestDefs.Registry, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(512), 1);
         var door = tiles.IdOf("wall_door");
         var stairsId = tiles.IdOf("stairs_px_0");
         var doors = 0;
@@ -341,7 +341,7 @@ public sealed class BuildingTests
                 {
                     doors++;
                     // The cell outside (south of the door) leads north into the house.
-                    var id = sim.Store.Create(EntityKind.Player, x + 0.5f, y + 0.5f, 0, EntitySimulation.RUN_SPEED);
+                    var id = TestDefs.Create(sim.Store, TestDefs.Person, x + 0.5f, y + 0.5f, 0, TestDefs.RunSpeed);
                     sim.SetIntent(id, 0, -1);
                     for (var t = 0; t < 12; t++)
                         sim.Tick();
@@ -351,7 +351,7 @@ public sealed class BuildingTests
 
                 if (world.GetTile(x, y, 0) == stairsId)
                 {
-                    var id = sim.Store.Create(EntityKind.Player, x - 0.5f, y + 0.5f, 0, EntitySimulation.RUN_SPEED);
+                    var id = TestDefs.Create(sim.Store, TestDefs.Person, x - 0.5f, y + 0.5f, 0, TestDefs.RunSpeed);
                     sim.SetIntent(id, 1, 0);
                     for (var t = 0; t < 90; t++)
                         sim.Tick();
@@ -407,7 +407,7 @@ public sealed class BuildingTests
     public void EntityBuildersPlaceAnEntityOnStairsAtItsLiftedHeightAndHonourTheLevelCut()
     {
         var (_, sim) = StairHouse();
-        var id = sim.SpawnNear(EntityKind.Player, 19.5f, 10.5f, 0, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 19.5f, 10.5f, 0, 0);
         sim.SetRunning(id, true);
         sim.SetIntent(id, 1, 0);
         for (var i = 0; i < EntitySimulation.TICK_RATE * 3 / 10; i++)
@@ -416,7 +416,7 @@ public sealed class BuildingTests
 
         var anims = AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE);
         var region = new SpriteRegion(0, 0, 0, 1, 1, 16, 40);
-        var builder = new EntitySpriteBuilder(sim.Store, anims, [[region], [region]]);
+        var builder = new EntitySpriteBuilder(sim.Store, TestDefs.Registry, anims, [[region], [region]]);
         var output = new SpriteInstance[2];
         Assert.Equal(1, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, out _));
         var (_, groundY) = Isopixel.Core.Iso.IsoProjection.ToScreen(sim.Store.X[id.Index], sim.Store.Y[id.Index], 0);

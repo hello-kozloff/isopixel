@@ -171,14 +171,14 @@ public sealed class ModelTests
         var palette = AnimationPalette.Build(model, 30f);
         var anims = AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "person_idle", "fps": 1, "frames": ["a"], "modelClip": "idle" }, { "name": "person_walk", "fps": 5, "frames": ["a"], "modelClip": "walk", "refSpeed": 1.5 } ] }""", "animations.json", EntitySimulation.TICK_RATE);
         var store = new EntityStore(8);
-        var id = store.Create(EntityKind.Player, 10.5f, 10.5f, 0, EntitySimulation.PLAYER_SPEED);
+        var id = TestDefs.Create(store, TestDefs.Person, 10.5f, 10.5f, 0, TestDefs.WalkSpeed);
         store.PrevX[id.Index] = 10.5f;
         store.X[id.Index] = 11.5f;
         store.Facing[id.Index] = 2;
         store.Clip[id.Index] = 1; // walk
         store.PrevAnimTime[id.Index] = 0.5f;
         store.AnimTime[id.Index] = 0.55f;
-        var builder = new ModelInstanceBuilder(store, anims, model, palette);
+        var builder = new ModelInstanceBuilder(store, TestDefs.Registry, anims, model, palette);
         var output = new ModelInstance[4];
 
         var count = builder.Build(output, 0.5f, -1e5f, -1e5f, 2e5f, 2e5f, 7, out var total);
@@ -208,9 +208,9 @@ public sealed class ModelTests
         var model = Person();
         var palette = AnimationPalette.Build(model, 30f);
         var anims = AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "a", "fps": 1, "frames": ["x"] } ] }""", "animations.json", EntitySimulation.TICK_RATE);
-        Assert.Throws<InvalidOperationException>(() => new ModelInstanceBuilder(new EntityStore(1), anims, model, palette));
+        Assert.Throws<InvalidOperationException>(() => new ModelInstanceBuilder(new EntityStore(1), TestDefs.Registry, anims, model, palette));
         var wrong = AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "a", "fps": 1, "frames": ["x"], "modelClip": "fly" } ] }""", "animations.json", EntitySimulation.TICK_RATE);
-        Assert.Throws<KeyNotFoundException>(() => new ModelInstanceBuilder(new EntityStore(1), wrong, model, palette));
+        Assert.Throws<KeyNotFoundException>(() => new ModelInstanceBuilder(new EntityStore(1), TestDefs.Registry, wrong, model, palette));
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public sealed class ModelTests
         var anims = AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), "animations.json", EntitySimulation.TICK_RATE);
         var model = Person();
         var palette = AnimationPalette.Build(model, 30f);
-        _ = new ModelInstanceBuilder(new EntityStore(1), anims, model, palette);
+        _ = new ModelInstanceBuilder(new EntityStore(1), TestDefs.Registry, anims, model, palette);
         Assert.Equal(1.5f, anims[anims.IndexOf("person_walk")].RefSpeed);
     }
 }

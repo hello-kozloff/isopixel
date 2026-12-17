@@ -13,7 +13,7 @@ public sealed class VisibilitySystemTests
     {
         var (world, _, tiles) = Town.Build();
         var store = new EntityStore(8);
-        var player = store.Create(EntityKind.Player, x + 0.5f, y + 0.5f, level, 1f);
+        var player = TestDefs.Create(store, TestDefs.Person, x + 0.5f, y + 0.5f, level, 1f);
         store.Facing[player.Index] = (byte)facing;
         return (world, new VisibilitySystem(tiles, store.Capacity), store, player);
     }

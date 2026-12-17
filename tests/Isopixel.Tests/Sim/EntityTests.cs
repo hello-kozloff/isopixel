@@ -45,19 +45,19 @@ public sealed class EntityTests
         }
 
         var anims = AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE);
-        return (world, new EntitySimulation(world, tiles, anims, new EntityStore(capacity), seed), tiles, anims);
+        return (world, new EntitySimulation(world, tiles, TestDefs.Registry, anims, new EntityStore(capacity), seed), tiles, anims);
     }
 
     [Fact]
     public void StaleIdsDoNotReachReusedSlots()
     {
         var store = new EntityStore(4);
-        var a = store.Create(EntityKind.Wanderer, 1, 1, 0, 1);
+        var a = TestDefs.Create(store, TestDefs.Wanderer, 1, 1, 0, 1);
         Assert.True(store.Destroy(a));
         Assert.False(store.IsAlive(a));
         Assert.False(store.Destroy(a));
 
-        var b = store.Create(EntityKind.Wanderer, 2, 2, 0, 1);
+        var b = TestDefs.Create(store, TestDefs.Wanderer, 2, 2, 0, 1);
         Assert.Equal(a.Index, b.Index);
         Assert.NotEqual(a.Generation, b.Generation);
         Assert.False(store.IsAlive(a));
@@ -69,32 +69,32 @@ public sealed class EntityTests
     public void FullStoreThrowsAndHighWaterTracksSlots()
     {
         var store = new EntityStore(2);
-        store.Create(EntityKind.Player, 0, 0, 0, 1);
-        store.Create(EntityKind.Player, 0, 0, 0, 1);
+        TestDefs.Create(store, TestDefs.Person, 0, 0, 0, 1);
+        TestDefs.Create(store, TestDefs.Person, 0, 0, 0, 1);
         Assert.Equal(2, store.HighWater);
-        Assert.Throws<InvalidOperationException>(() => store.Create(EntityKind.Player, 0, 0, 0, 1));
+        Assert.Throws<InvalidOperationException>(() => TestDefs.Create(store, TestDefs.Person, 0, 0, 0, 1));
     }
 
     [Fact]
     public void PlayerMovesAtItsSpeedAndInterpolatesFromPreviousTick()
     {
         var (_, sim, _, _) = Setup();
-        var id = sim.SpawnNear(EntityKind.Player, 10, 10, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 10, 10, 0);
         var x0 = sim.Store.X[id.Index];
 
         sim.SetIntent(id, 1, 0);
         for (var i = 0; i < EntitySimulation.TICK_RATE; i++)
             sim.Tick();
 
-        Assert.Equal(x0 + EntitySimulation.PLAYER_SPEED, sim.Store.X[id.Index], 1e-3f);
-        Assert.Equal(sim.Store.X[id.Index] - EntitySimulation.PLAYER_SPEED / EntitySimulation.TICK_RATE, sim.Store.PrevX[id.Index], 1e-3f);
+        Assert.Equal(x0 + TestDefs.WalkSpeed, sim.Store.X[id.Index], 1e-3f);
+        Assert.Equal(sim.Store.X[id.Index] - TestDefs.WalkSpeed / EntitySimulation.TICK_RATE, sim.Store.PrevX[id.Index], 1e-3f);
     }
 
     [Fact]
     public void IntentIsClampedToUnitLength()
     {
         var (_, sim, _, _) = Setup();
-        var id = sim.SpawnNear(EntityKind.Player, 10, 10, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 10, 10, 0);
         sim.SetIntent(id, 3, 4);
         var length = MathF.Sqrt(sim.Store.MoveX[id.Index] * sim.Store.MoveX[id.Index] + sim.Store.MoveY[id.Index] * sim.Store.MoveY[id.Index]);
         Assert.Equal(1f, length, 1e-5f);
@@ -108,7 +108,7 @@ public sealed class EntityTests
         for (var y = 0; y < 30; y++)
             world.SetTile(12, y, 0, wall);
 
-        var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 10.5f, 10.5f, 0);
 
         sim.SetRunning(id, true);
         sim.SetIntent(id, 1, 1);
@@ -131,7 +131,7 @@ public sealed class EntityTests
     public void EntityInsideASolidTileCanWalkOut()
     {
         var (world, sim, tiles, _) = Setup();
-        var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 10.5f, 10.5f, 0);
         sim.SetRunning(id, true);
         world.SetTile(10, 10, 0, tiles.IdOf("block_stone"));
         Assert.True(sim.IsBlocked(sim.Store.X[id.Index], sim.Store.Y[id.Index], 0));
@@ -147,17 +147,17 @@ public sealed class EntityTests
     {
         var (world, sim, tiles, _) = Setup();
         world.SetTile(10, 10, 0, tiles.IdOf("block_brick"));
-        var id = sim.SpawnNear(EntityKind.Wanderer, 10.5f, 10.5f, 0);
+        var id = sim.SpawnNear(TestDefs.Wanderer, 10.5f, 10.5f, 0);
         Assert.False(id.IsNone);
         Assert.False(sim.IsBlocked(sim.Store.X[id.Index], sim.Store.Y[id.Index], 0));
-        Assert.True(sim.SpawnNear(EntityKind.Wanderer, 90000f, 90000f, 0).IsNone);
+        Assert.True(sim.SpawnNear(TestDefs.Wanderer, 90000f, 90000f, 0).IsNone);
     }
 
     [Fact]
     public void AnimationSwitchesBetweenIdleAndWalkAndCycles()
     {
         var (_, sim, _, anims) = Setup();
-        var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 10.5f, 10.5f, 0);
         var idle = anims.IndexOf("person_idle");
         var walk = anims.IndexOf("person_walk");
         sim.Tick();
@@ -179,7 +179,7 @@ public sealed class EntityTests
     public void FacingFollowsScreenDirection()
     {
         var (_, sim, _, _) = Setup();
-        var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
+        var id = sim.SpawnNear(TestDefs.Person, 10.5f, 10.5f, 0);
         sim.SetIntent(id, 0, 1); // world +y is down-left on screen
         sim.Tick();
         Assert.Equal(-1, sim.Store.FaceX[id.Index]);
@@ -211,8 +211,8 @@ public sealed class EntityTests
         var (_, sim, _, anims) = Setup();
         var idle = new SpriteRegion(0, 0.0f, 0.0f, 0.5f, 0.5f, 16, 40);
         SpriteRegion[][] frames = [[idle], [idle, idle, idle, idle]];
-        var builder = new EntitySpriteBuilder(sim.Store, anims, frames);
-        var id = sim.SpawnNear(EntityKind.Player, 10.5f, 10.5f, 0);
+        var builder = new EntitySpriteBuilder(sim.Store, TestDefs.Registry, anims, frames);
+        var id = sim.SpawnNear(TestDefs.Person, 10.5f, 10.5f, 0);
         sim.SetIntent(id, 0, 1);
         sim.Tick();
         var output = new SpriteInstance[8];
@@ -236,8 +236,8 @@ public sealed class EntityTests
     {
         var (_, sim, _, anims) = Setup();
         var region = new SpriteRegion(0, 0, 0, 1, 1, 16, 40);
-        var builder = new EntitySpriteBuilder(sim.Store, anims, [[region], [region, region, region, region]]);
-        sim.SpawnNear(EntityKind.Player, 10.9f, 10.9f, 0);
+        var builder = new EntitySpriteBuilder(sim.Store, TestDefs.Registry, anims, [[region], [region, region, region, region]]);
+        sim.SpawnNear(TestDefs.Person, 10.9f, 10.9f, 0);
         var output = new SpriteInstance[2];
         builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, out _);
 

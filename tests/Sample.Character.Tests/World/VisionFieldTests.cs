@@ -90,8 +90,8 @@ public sealed class VisionFieldTests
         var vision = Look(world, tiles, 14.5f, 12.5f, 2);
         Assert.True(vision.CanSee(14, 16), "through the window");
 
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(4), 1);
-        var walker = sim.SpawnNear(EntityKind.Player, 14.5f, 13.5f, 0);
+        var sim = new EntitySimulation(world, tiles, TestDefs.Registry, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(4), 1);
+        var walker = sim.SpawnNear(TestDefs.Person, 14.5f, 13.5f, 0);
         for (var i = 0; i < 40; i++)
         {
             sim.SetIntent(walker, 0f, 1f);
@@ -235,9 +235,9 @@ public sealed class VisionFieldTests
     public void AFadedEntityReachesZeroInThreeTenths()
     {
         var (world, tiles) = House();
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(4), 1);
-        var player = sim.SpawnNear(EntityKind.Player, 12.5f, 12.5f, 0);
-        var other = sim.SpawnNear(EntityKind.Player, 25.5f, 12.5f, 0);
+        var sim = new EntitySimulation(world, tiles, TestDefs.Registry, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(4), 1);
+        var player = sim.SpawnNear(TestDefs.Person, 12.5f, 12.5f, 0);
+        var other = sim.SpawnNear(TestDefs.Person, 25.5f, 12.5f, 0);
         var vision = Look(world, tiles, 12.5f, 12.5f, 2);
         var fade = new EntityFade(4);
         fade.ShowAll();
