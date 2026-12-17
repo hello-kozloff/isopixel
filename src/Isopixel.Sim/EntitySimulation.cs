@@ -127,14 +127,40 @@ public sealed class EntitySimulation
     public uint Seed => _seed;
 
     /// <summary>
-    /// Plugs per-definition rules into <see cref="Tick"/> (null removes them). Register before spawning so the first tick already runs
-    /// them. Immobile definitions (item stacks) never move, so they take no behaviour.
+    /// Binds the rules named <paramref name="name"/> in entity definitions (<c>"behaviour": "wanderer"</c>): <see cref="Tick"/> calls them for
+    /// every live entity of those definitions. Bind before spawning, then call <see cref="Validate"/>. A name that no definition uses, or one
+    /// bound twice, is an error (immobile definitions take no behaviour, the definition file rejects it).
     /// </summary>
-    public void SetBehaviour(ushort def, IEntityBehaviour? behaviour)
+    public void BindBehaviour(string name, IEntityBehaviour behaviour)
     {
-        if (def >= _mobile.Length || !_mobile[def])
-            throw new ArgumentOutOfRangeException(nameof(def), def, "Immobile and unknown definitions take no behaviour");
-        _behaviours[def] = behaviour;
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(behaviour);
+        var used = false;
+        for (ushort id = 1; id <= Defs.Count; id++)
+        {
+            if (!Defs.IsDefined(id) || Defs[id].Behaviour != name)
+                continue;
+            if (_behaviours[id] is not null)
+                throw new InvalidOperationException($"Behaviour '{name}' is already bound");
+            _behaviours[id] = behaviour;
+            used = true;
+        }
+
+        if (!used)
+            throw new ArgumentException($"No entity definition in {Defs.Source} names the behaviour '{name}'", nameof(name));
+    }
+
+    /// <summary>
+    /// Checks the simulation can start: every behaviour a definition names is bound (<see cref="BindBehaviour"/>). Throws a
+    /// <see cref="ContentException"/> naming the definition and its file otherwise.
+    /// </summary>
+    public void Validate()
+    {
+        for (ushort id = 1; id <= Defs.Count; id++)
+        {
+            if (Defs.IsDefined(id) && Defs[id].Behaviour is { } name && _behaviours[id] is null)
+                throw new ContentException(Defs.Source, Defs.EntryOf(id), $"behaviour '{name}' is not bound (the game binds it with BindBehaviour)");
+        }
     }
 
     /// <summary>

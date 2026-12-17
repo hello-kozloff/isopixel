@@ -123,7 +123,6 @@ public sealed class EntityDefTests
         sim.Tick();
         Assert.Equal(6.5f, sim.Store.X[stack.Index]);
         Assert.Equal(0.5f, sim.Store.PrevHeight[stack.Index]); // written before the skip, as for items before E1
-        Assert.Throws<ArgumentOutOfRangeException>(() => sim.SetBehaviour(TestDefs.ItemStack, null));
     }
 
     private sealed class Flat : ITerrainGenerator

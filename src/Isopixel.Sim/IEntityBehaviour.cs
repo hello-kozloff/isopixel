@@ -1,9 +1,9 @@
 namespace Isopixel.Sim;
 
 /// <summary>
-/// Per-kind rules a game plugs into the simulation (see <see cref="EntitySimulation.SetBehaviour"/>): called inside
-/// <see cref="EntitySimulation.Tick"/> for every live entity of the kind, in index order, around its movement step. Items never
-/// reach a behaviour. Implementations must not allocate per call (the tick is allocation-free) and must be deterministic: their
+/// Rules a game binds by name to the entity definitions that name them (<c>"behaviour"</c>, see <see cref="EntitySimulation.BindBehaviour"/>):
+/// called inside <see cref="EntitySimulation.Tick"/> for every live entity of those definitions, in index order, around its movement step.
+/// Immobile definitions (item stacks) never reach a behaviour. Implementations must not allocate per call (the tick is allocation-free) and must be deterministic: their
 /// only inputs are the simulation state, <see cref="EntitySimulation.TickNumber"/> and <see cref="EntitySimulation.Seed"/>.
 /// </summary>
 public interface IEntityBehaviour

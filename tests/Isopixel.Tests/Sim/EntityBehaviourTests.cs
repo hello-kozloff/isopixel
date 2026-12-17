@@ -1,10 +1,11 @@
+using Isopixel.Core.Content;
 using Isopixel.Modules.Items;
 using Isopixel.Sim;
 using Isopixel.World;
 
 namespace Isopixel.Tests.Sim;
 
-/// <summary>The per-kind behaviour hook of <see cref="EntitySimulation"/> (<see cref="IEntityBehaviour"/>).</summary>
+/// <summary>The behaviour hook of <see cref="EntitySimulation"/> (<see cref="IEntityBehaviour"/>), bound by name from entity definitions.</summary>
 public sealed class EntityBehaviourTests
 {
     private const string TILES = """{ "schema": 1, "tiles": [ { "name": "grass_a" } ] }""";
@@ -13,6 +14,15 @@ public sealed class EntityBehaviourTests
         { "schema": 1, "clips": [
           { "name": "person_idle", "fps": 1, "frames": ["a"] },
           { "name": "person_walk", "fps": 5, "frames": ["w0", "a", "w1", "a"] }
+        ] }
+        """;
+
+    private const string DEFS = """
+        { "schema": 1, "entities": [
+          { "id": 1, "name": "person", "body": "model", "speed": 1.5, "clips": { "idle": "person_idle", "walk": "person_walk" }, "behaviour": "recorder" },
+          { "id": 2, "name": "wanderer", "body": "model", "speed": 1.5, "clips": { "idle": "person_idle", "walk": "person_walk" }, "behaviour": "recorder" },
+          { "id": 3, "name": "item_stack", "body": "none", "mobile": false },
+          { "id": 4, "name": "statue", "body": "model", "speed": 1, "clips": { "idle": "person_idle", "walk": "person_walk" } }
         ] }
         """;
 
@@ -39,11 +49,11 @@ public sealed class EntityBehaviourTests
         public void AfterMove(EntitySimulation sim, int index, bool moved) => Calls[Count++ % Calls.Length] = (1, index, sim.TickNumber);
     }
 
-    private static EntitySimulation Setup(int capacity)
+    private static EntitySimulation Setup(int capacity, string defs = DEFS)
     {
         var world = new WorldMap(new Flat());
         world.GetOrCreate(new ChunkCoord(0, 0), out _);
-        return new EntitySimulation(world, TileRegistry.Parse(TILES, "tiles.json"), TestDefs.Registry, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(capacity), 7);
+        return new EntitySimulation(world, TileRegistry.Parse(TILES, "tiles.json"), EntityDefRegistry.Parse(defs, "entities.json"), AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(capacity), 7);
     }
 
     [Fact]
@@ -51,8 +61,8 @@ public sealed class EntityBehaviourTests
     {
         var sim = Setup(16);
         var recorder = new Recorder(64);
-        sim.SetBehaviour(TestDefs.Person, recorder);
-        sim.SetBehaviour(TestDefs.Wanderer, recorder);
+        sim.BindBehaviour("recorder", recorder);
+        sim.Validate();
         Assert.Equal(7u, sim.Seed);
         var stacks = ItemColumns.Register(sim.Store, TestDefs.ItemStack);
         var player = sim.SpawnNear(TestDefs.Person, 4.5f, 4.5f, 0);
@@ -71,10 +81,33 @@ public sealed class EntityBehaviourTests
     }
 
     [Fact]
-    public void ItemsTakeNoBehaviour()
+    public void DefinitionsWithoutABehaviourAreNotCalled()
     {
         var sim = Setup(4);
-        Assert.Throws<ArgumentOutOfRangeException>(() => sim.SetBehaviour(TestDefs.ItemStack, new Recorder(1)));
+        var recorder = new Recorder(8);
+        sim.BindBehaviour("recorder", recorder);
+        sim.SpawnNear(4, 2.5f, 2.5f, 0);
+        sim.Tick();
+        Assert.Equal(0, recorder.Count);
+    }
+
+    [Fact]
+    public void AnUnboundBehaviourFailsValidationNamingTheDefinitionAndFile()
+    {
+        var sim = Setup(4);
+        var e = Assert.Throws<ContentException>(sim.Validate);
+        Assert.Equal("entities.json: entities[0] 'person': behaviour 'recorder' is not bound (the game binds it with BindBehaviour)", e.Message);
+    }
+
+    [Fact]
+    public void BindingAnUnusedNameTwiceOrOnAnImmobileDefinitionIsAnError()
+    {
+        var sim = Setup(4);
+        Assert.Throws<ArgumentException>(() => sim.BindBehaviour("nobody", new Recorder(1)));
+        sim.BindBehaviour("recorder", new Recorder(1));
+        Assert.Throws<InvalidOperationException>(() => sim.BindBehaviour("recorder", new Recorder(1)));
+        // Items never move, so their definitions cannot name a behaviour to bind.
+        Assert.Throws<ContentException>(() => EntityDefRegistry.Parse("""{ "schema": 1, "entities": [ { "name": "item_stack", "body": "none", "mobile": false, "behaviour": "recorder" } ] }""", "entities.json"));
     }
 
     [Fact]
@@ -82,7 +115,7 @@ public sealed class EntityBehaviourTests
     {
         var sim = Setup(1024);
         var recorder = new Recorder(16);
-        sim.SetBehaviour(TestDefs.Wanderer, recorder);
+        sim.BindBehaviour("recorder", recorder);
         for (var i = 0; i < 1000; i++)
             sim.SpawnNear(TestDefs.Wanderer, 1 + i % 30, 1 + i / 30, 0, 1);
         sim.Tick(); // warm up

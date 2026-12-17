@@ -69,7 +69,7 @@ Where the engine used module types it owns a neutral contract and the module imp
 | `IVisibilityQuery` (`Enabled`, `Level`, `CanSee`) | World | `VisionField`; read by `Cutaway` and `ViewCut` |
 | `WallCut.FULL`, `WallCutState` (height + screen cut window) | World | `Cutaway.FULL`, `Cutaway.CutAt`, `IWallCut.CutAt` (`WallCutState.Uncut` when uncut) |
 | `WallOpening`, `TileDef.Opening` (a wall's window or doorway, from the tile file) | World | `ChunkMeshCache` packs it into `SpriteInstance.Opening` for the cut's opening outlines |
-| `IEntityBehaviour` (`BeforeMove`, `AfterMove`), `EntitySimulation.SetBehaviour` | Sim | the sample's `WandererBehaviour` |
+| `IEntityBehaviour` (`BeforeMove`, `AfterMove`), `EntitySimulation.BindBehaviour` (by name from entity definitions) | Sim | the sample's `WandererBehaviour` |
 | `SeeThroughHole`, `SceneView.Hole` | Render | `PlayerOccluder.At` |
 | `SightMask`, `SpriteRenderer.SetSight`/`ClearSight` | Render | `SightWindow.Mask` |
 | `ReadOnlySpan<float> opacities` in the entity, model and item builders | Render | `EntityFade.Values` |
