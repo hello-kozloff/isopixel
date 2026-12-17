@@ -8,4 +8,6 @@ var options = SampleOptions.Parse(rest);
 if (options.Automation)
     host = host with { NoSplash = true, FixedStep = true, Automation = true };
 
+if (options.Builder)
+    return GameHost.Run(new BuilderGame(options), host with { Title = "Isopixel builder" });
 return GameHost.Run(new CharacterGame(options), host);

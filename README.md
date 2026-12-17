@@ -73,6 +73,17 @@ without a path, so dyld must search `/opt/homebrew/lib`. Without it the client s
 `glslangValidator` (Homebrew `glslang`, apt `glslang-tools`) compiles `src/Isopixel.Render/Shaders/*` to SPIR-V during the build.
 Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/gen-test-model.py` (stdlib only).
 
+## Builder
+
+`eng/run.sh --builder` starts the sample in god mode: flat grass, no player, no NPCs, a free camera (WASD or drag to pan, wheel to
+zoom) and the runtime's `WorldEditor` with a palette window. Right mouse places the brush (a wall goes on the cell edge nearest
+the cursor), Shift + right mouse erases, `[` and `]` or the slider pick the level (0..7), Q/E or the list pick the tile, L
+toggles a lamp. "Show levels above" off hides everything above the edit level, for building interiors.
+
+The map lives in `maps/builder.ipxmap` (or `--map PATH`): loaded at start, saved with F5, the Save button, and on quit when
+there are unsaved edits. `eng/run.sh --map maps/builder.ipxmap` walks the same map with the character. The format
+(`Isopixel.Persistence.WorldSave`) stores edited chunks whole, with tiles by name, so reordering `tiles.json` keeps maps working.
+
 ## Layout
 
 | Path | What |

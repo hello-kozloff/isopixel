@@ -9,6 +9,7 @@
     "time": ["T"],
     "grab": ["G"],
     "drop": ["H"],
-    "slot": { "axis1": { "prev": ["Comma"], "next": ["Period"] } }
+    "slot": { "axis1": { "prev": ["Comma"], "next": ["Period"] } },
+    "map.save": ["F5"]
   }
 }

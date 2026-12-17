@@ -7,4 +7,5 @@ TestResults/
 .idea/
 .DS_Store
 imgui.ini
+maps/
 docs/research/pz-camera/img/

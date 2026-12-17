@@ -11,6 +11,7 @@ using Isopixel.World;
 using Isopixel.Modules.BuildingInteriors;
 using Isopixel.Modules.CharacterVisibility;
 using Isopixel.Modules.Items;
+using Isopixel.Persistence;
 
 namespace Sample.Character;
 
@@ -76,17 +77,8 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         _tuning = new VisibilityTuning();
 
         _scene = new TestScene(atlas, _sceneSize, _options.Stack);
-        var tiles = TileRegistry.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "tiles.json"))), "defs/tiles.json");
-        var tileRegions = new SpriteRegion[tiles.Count + 1];
-        var westRegions = new SpriteRegion[tiles.Count + 1];
-        for (ushort id = 1; id <= tiles.Count; id++)
-        {
-            if (!tiles.IsDefined(id))
-                continue;
-            tileRegions[id] = atlas.Get(tiles[id].Sprite);
-            if (tiles[id].SpriteWest is { } west)
-                westRegions[id] = atlas.Get(west);
-        }
+        var tiles = TileSprites.Load();
+        var (tileRegions, westRegions) = TileSprites.Regions(atlas, tiles);
         var items = ItemRegistry.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "items.json"))), "defs/items.json");
         var itemRegions = new SpriteRegion[items.Count + 1];
         for (ushort id = 1; id <= items.Count; id++)
@@ -96,8 +88,11 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         }
 
         var generator = new TerrainGenerator(_options.Seed, tiles);
-        _world = new WorldMap(generator);
-        if (_options.Town && _options.StressSprites == 0)
+        // --map plays a builder map: the builder's flat ground with the saved chunks over it, no demo town.
+        _world = _options.Map is null
+            ? new WorldMap(generator)
+            : new WorldMap(new SavedTerrain(new FlatGround(tiles), MapFile.Load(_options.Map, tiles, mustExist: true)));
+        if (_options.Town && _options.Map is null && _options.StressSprites == 0)
         {
             if (_options is { StartX: 16, StartY: 16 })
                 _options = _options with { StartX = DemoTown.START_X, StartY = DemoTown.START_Y };
@@ -373,7 +368,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
     }
 
     /// <summary>The zoom step nearest to 1.5 x the content scale.</summary>
-    private static int DefaultZoom(float contentScale)
+    internal static int DefaultZoom(float contentScale)
     {
         var wanted = 1.5f * Math.Max(1f, contentScale);
         var best = IsoCamera.ZoomSteps[0];
