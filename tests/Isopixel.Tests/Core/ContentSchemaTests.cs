@@ -106,6 +106,9 @@ public sealed class ContentSchemaTests
                 Path.Combine(assets, "sprites.json"),
                 Path.Combine(assets, "input.json"),
             };
+            if (File.Exists(Path.Combine(assets, "builder-input.json")))
+                paths.Add(Path.Combine(assets, "builder-input.json"));
+            var tiles = TileRegistry.Parse(File.ReadAllText(Path.Combine(assets, "defs", "tiles.json")), "tiles.json");
             foreach (var path in paths)
             {
                 var json = File.ReadAllText(path);
@@ -117,7 +120,8 @@ public sealed class ContentSchemaTests
                     "animations.json" => AnimationSet.Parse(json, name, EntitySimulation.TICK_RATE),
                     "entities.json" => EntityDefRegistry.Parse(json, name),
                     "sprites.json" => Isopixel.Core.Atlas.SpriteManifest.Parse(json, name),
-                    "input.json" => (object)Isopixel.Runtime.Input.InputBindings.Parse(json, name),
+                    "input.json" or "builder-input.json" => (object)Isopixel.Runtime.Input.InputBindings.Parse(json, name),
+                    "palette.json" => Isopixel.Runtime.TilePalette.Parse(json, name, tiles),
                     _ => throw new InvalidOperationException($"No parser for content file {path}"),
                 };
                 files++;

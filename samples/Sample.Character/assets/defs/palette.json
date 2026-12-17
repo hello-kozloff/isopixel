@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "groups": [
+    { "name": "Ground", "tiles": ["grass_a", "grass_b", "grass_c", "k_floor_ground_grass", "k_floor_ground_grass_overlay", "dirt", "k_floor_ground_dirt", "sand", "k_floor_ground_sand", "stone"] },
+    { "name": "Water", "tiles": ["water", "k_floor_ground_water", "k_floor_ground_water_green"] },
+    { "name": "Paving", "tiles": ["k_floor_stone", "k_floor_stone_pattern", "k_floor_stone_pattern_depth", "k_floor_stone_pattern_small", "k_floor_stone_pattern_small_depth", "k_floor_stone_grate", "k_floor_stone_trimsheet"] },
+    { "name": "Sandstone paving", "tiles": ["k_floor_stone_sand_random", "k_floor_stone_sand_random_depth", "k_floor_stone_sand_inset", "k_floor_stone_sand_grate", "k_floor_stone_sand_trimsheet"] },
+    { "name": "Floor tiles", "tiles": ["k_floor_tiles_tan_large", "k_floor_tiles_tan_small", "k_floor_tiles_tan_small_damaged", "k_floor_tiles_sand_large", "k_floor_tiles_sand_small", "k_floor_tiles_sand_small_damaged", "k_floor_tiles_blue_large", "k_floor_tiles_blue_small", "k_floor_tiles_blue_small_damaged"] },
+    { "name": "Wood floors", "tiles": ["floor_wood", "k_floor_wood_planks", "k_floor_wood_planks_depth", "k_floor_wood_planks_damaged", "k_floor_wood_planks_wide", "k_floor_wood_planks_wide_depth", "k_floor_wood_planks_wide_damaged"] },
+    { "name": "Doors, windows, posts", "tiles": ["wall_door", "wall_window", "wall_post"] },
+    { "name": "Red brick walls", "tiles": ["wall_brick", "wall_brick_head"] },
+    { "name": "Sand brick walls", "tiles": ["k_wall_brick_sand_center", "k_wall_brick_sand_center_depth", "k_wall_brick_sand_center_banner", "k_wall_brick_sand_left", "k_wall_brick_sand_right", "k_wall_brick_sand_both", "k_wall_brick_small_sand", "k_wall_brick_small_sand_depth"] },
+    { "name": "Stone brick walls", "tiles": ["k_wall_brick_stone_center", "k_wall_brick_stone_center_depth", "k_wall_brick_stone_center_banner", "k_wall_brick_stone_left", "k_wall_brick_stone_right", "k_wall_brick_stone_both", "k_wall_brick_small_stone", "k_wall_brick_small_stone_depth"] },
+    { "name": "Stone and rock walls", "tiles": ["k_wall_stone", "k_wall_stone_depth", "k_wall_rock", "k_wall_rock_structure"] },
+    { "name": "Timber walls", "tiles": ["k_wall_timber", "k_wall_timber_structure", "k_wall_timber_structure_horizontal", "k_wall_timber_structure_vertical", "k_wall_timber_structure_diagonal", "k_wall_timber_structure_cross", "k_wall_wood_trimsheet"] },
+    { "name": "Stairs, one cell per level", "tiles": ["stairs_px", "stairs_nx", "stairs_py", "stairs_ny"] },
+    { "name": "Stairs, 3-cell flight", "tiles": ["stairs_px_0", "stairs_px_1", "stairs_px_2", "stairs_nx_0", "stairs_nx_1", "stairs_nx_2"] },
+    { "name": "Blocks", "tiles": ["block_brick", "block_stone"] }
+  ]
+}

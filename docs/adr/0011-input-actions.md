@@ -21,7 +21,8 @@ once per frame, before the game's update; scroll is accumulated from the window 
 and `MouseLeft`, `MouseRight`, `MouseMiddle`; an unknown name or an empty list is a `ContentException`.
 `ContentLoader.LoadInput(context)` reads the file and has the map use it. The runtime's own actions have built-in defaults
 equal to the old keys (`InputBindings.RuntimeDefaults`): `tools.pan`, `tools.drag`, `tools.paint`, `tools.erase`,
-`tools.cycle`, `tools.brush1..9`, `tools.lamp`, `tools.bracket`, `host.quit`; a game file may rebind them.
+`tools.cycle`, `tools.brush1..9`, `tools.lamp`, `tools.bracket`, `tools.undo` (Z), `tools.command` (Cmd or Ctrl, held with `tools.undo`), `host.quit`; a game file may
+rebind them (the builder binds `tools.paint` to the left mouse button in `builder-input.json`).
 
 **Capture and edges.** A key binding reads neutral while ImGui wants the keyboard, a mouse binding while ImGui wants the
 mouse. `Pressed` is "down now (not captured), and no bound input was held last frame", where last frame's state is taken

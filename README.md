@@ -75,10 +75,13 @@ Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/ge
 
 ## Builder
 
-`eng/run.sh --builder` starts the sample in god mode: flat grass, no player, no NPCs, a free camera (WASD or drag to pan, wheel to
-zoom) and the runtime's `WorldEditor` with a palette window. Right mouse places the brush (a wall goes on the cell edge nearest
-the cursor), Shift + right mouse erases, `[` and `]` or the slider pick the level (0..7), Q/E or the list pick the tile, L
-toggles a lamp. "Show levels above" off hides everything above the edit level, for building interiors.
+`eng/run.sh --builder` starts the sample in god mode: flat grass, no player, no NPCs, a free camera (WASD, right or middle drag
+to pan, wheel to zoom) and the runtime's `WorldEditor` with a palette window. Left mouse places the brush (a wall goes on the
+cell edge nearest the cursor), Shift + left mouse erases; the cell or wall edge under the cursor is outlined (red while erasing).
+Cmd+Z or Ctrl+Z undoes a stroke, with Shift as well redoes (also the Undo and Redo buttons). `[` and `]` or the slider pick the
+level (0..7), L toggles a lamp. "Show levels above" off hides everything above the edit level, for building interiors. The
+palette groups come from `assets/defs/palette.json` (a tile in no group shows under "Other"); the builder's mouse bindings are
+in `assets/builder-input.json`.
 
 The map lives in `maps/builder.ipxmap` (or `--map PATH`): loaded at start, saved with F5, the Save button, and on quit when
 there are unsaved edits. `eng/run.sh --map maps/builder.ipxmap` walks the same map with the character. The format

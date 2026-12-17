@@ -38,7 +38,8 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
     public void Load(GameContext context)
     {
         _host = context;
-        ContentLoader.LoadInput(context);
+        // The builder's own bindings: left mouse places, right or middle drags, F5 saves.
+        ContentLoader.LoadInput(context, "builder-input.json");
         ContentLoader.LoadSprites(context);
         _tiles = TileSprites.Load();
         var (tileRegions, westRegions) = TileSprites.Regions(context.Atlas, _tiles);
@@ -57,7 +58,8 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         camera.CenterY = centerY;
         camera.SetZoom(options.Zoom > 0 ? options.Zoom : CharacterGame.DefaultZoom(context.ContentScale.X));
         _controller = new CameraController(context) { KeyPan = true, ZoomAtCentre = false };
-        _editor = new WorldEditor(context, _world, _tiles, _stats) { Selected = _tiles.IdOf("wall_brick") };
+        var palette = TilePalette.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "palette.json"))), "defs/palette.json", _tiles);
+        _editor = new WorldEditor(context, _world, _tiles, _stats) { Selected = _tiles.IdOf("wall_brick"), Palette = palette };
         _save = context.Input.Button("map.save");
     }
 
@@ -94,6 +96,7 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
 
     public void DrawTools(in GameFrame frame)
     {
+        _editor.DrawHover(_host.Camera);
         _editor.DrawPalette();
         // Same window name: ImGui appends to the builder window.
         if (ImGui.Begin("Builder"u8))

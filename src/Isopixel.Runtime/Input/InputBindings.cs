@@ -52,6 +52,8 @@ public sealed class InputBindings
           "tools.brush1": ["Number1"], "tools.brush2": ["Number2"], "tools.brush3": ["Number3"], "tools.brush4": ["Number4"], "tools.brush5": ["Number5"],
           "tools.brush6": ["Number6"], "tools.brush7": ["Number7"], "tools.brush8": ["Number8"], "tools.brush9": ["Number9"],
           "tools.lamp": ["L"],
+          "tools.undo": ["Z"],
+          "tools.command": ["LeftSuper", "RightSuper", "LeftControl", "RightControl"],
           "tools.bracket": { "axis1": { "prev": ["LeftBracket"], "next": ["RightBracket"] } },
           "host.quit": ["Escape"]
         } }
