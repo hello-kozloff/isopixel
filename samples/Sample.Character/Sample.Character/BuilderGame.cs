@@ -16,6 +16,8 @@ namespace Sample.Character;
 /// and on quit when there are unsaved edits. The character sample plays the same file with <c>--map PATH</c>.
 /// P (or the Play button) drops a player into the map at the camera centre on the edited level and walks it (<see cref="BuilderPlay"/>):
 /// WASD, Shift, Space, F, O as in the character sample; P again returns to the builder where the player stood.
+/// V (or the Walls switch) toggles the wall view: whole walls, or every wall of the edited level cut down to its threshold, so the
+/// floor plan shows.
 /// </summary>
 internal sealed class BuilderGame(SampleOptions options) : IGame
 {
@@ -34,6 +36,8 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
     private TileIcons? _icons;
     private InputButton _save = null!;
     private InputButton _playKey = null!;
+    private InputButton _wallsKey = null!;
+    private bool _wallsDown;
     private BuilderPlay _play = null!;
     private long _savedEdits;
     private string _status = "";
@@ -68,6 +72,7 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         _editor.Icons = _icons;
         _save = context.Input.Button("map.save");
         _playKey = context.Input.Button("builder.play");
+        _wallsKey = context.Input.Button("builder.walls");
         _play = new BuilderPlay(context, _world, _tiles, _meshes, sprites);
 
         var probe = context.Probe;
@@ -89,6 +94,11 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
                 StartPlay();
             return new { playing = _play.Active, player = _play.State(), status = _status };
         });
+        probe.Command("builder.walls", "The wall view: whole walls, or the edited level's walls cut to their thresholds (as V does).", "down?: true cuts, false restores; none toggles", a =>
+        {
+            _wallsDown = a.Has("down") ? a.GetBool("down", false) : !_wallsDown;
+            return new { wallsDown = _wallsDown, level = _editor.Level };
+        });
         probe.Command("map.clear", "Clears the whole map to flat ground (as the Clear map button does); not saved until map.save.", "", _ =>
         {
             Clear();
@@ -96,7 +106,7 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         });
     }
 
-    private object MapInfo() => new { path = Path.GetFullPath(_path), savedChunks = _saved.Count, edits = _stats.Edits, unsaved = _stats.Edits - _savedEdits, status = _status, level = _editor.Level, selected = _tiles.IsDefined(_editor.Selected) ? _tiles[_editor.Selected].Name : "-" };
+    private object MapInfo() => new { wallsDown = _wallsDown, path = Path.GetFullPath(_path), savedChunks = _saved.Count, edits = _stats.Edits, unsaved = _stats.Edits - _savedEdits, status = _status, level = _editor.Level, selected = _tiles.IsDefined(_editor.Selected) ? _tiles[_editor.Selected].Name : "-" };
 
     public void Update(in GameFrame frame)
     {
@@ -110,6 +120,8 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
 
         if (_save.Pressed)
             Save();
+        if (_wallsKey.Pressed && !_play.Active)
+            _wallsDown = !_wallsDown;
         var camera = _host.Camera;
         if (_play.Active)
         {
@@ -163,7 +175,9 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         var visibleHeight = framebuffer.Y / (float)camera.Zoom;
         var maxLevel = _editor.ShowAbove ? Chunk.LEVELS - 1 : _editor.Level;
         _meshes.ResetFrameStats();
-        var written = _meshes.Collect(_world, output.Sprites, originX, originY, visibleWidth, visibleHeight, maxLevel, out var total);
+        var written = _wallsDown
+            ? _meshes.Collect(_world, output.Sprites, originX, originY, visibleWidth, visibleHeight, maxLevel, new Thresholds(_editor.Level), out var total)
+            : _meshes.Collect(_world, output.Sprites, originX, originY, visibleWidth, visibleHeight, maxLevel, out total);
         var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
         output.SetSpriteCount(written, total);
         // --capture writes the frame only when the game gives an audit line.
@@ -195,6 +209,13 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         if (ImGui.Begin("Builder"u8))
         {
             ImGui.Separator();
+            ImGui.Text("Walls (V):"u8);
+            ImGui.SameLine();
+            if (ImGui.RadioButton("whole"u8, !_wallsDown))
+                _wallsDown = false;
+            ImGui.SameLine();
+            if (ImGui.RadioButton("thresholds"u8, _wallsDown))
+                _wallsDown = true;
             if (ImGui.Button("Play here (P)"u8))
                 StartPlay();
             ImGui.SameLine();
@@ -248,6 +269,22 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         }
 
         ImGui.End();
+    }
+
+    /// <summary>Every wall of one level cut down to the cutaway's threshold height, across the whole screen (the builder's plan view).</summary>
+    private readonly struct Thresholds(int level) : IWallCut
+    {
+        private static readonly WallCutState _cut = new(Isopixel.Modules.BuildingInteriors.Cutaway.STUB, -1e9f, 1e9f);
+
+        public bool Active => true;
+
+        public int Level => level;
+
+        public float CornerRadius => 0f;
+
+        public bool Touches(int x0, int y0, int size) => true;
+
+        public WallCutState CutAt(WallSlot slot, int x, int y) => slot == WallSlot.None ? WallCutState.Uncut : _cut;
     }
 
     public void WriteReport(TextWriter output) =>
