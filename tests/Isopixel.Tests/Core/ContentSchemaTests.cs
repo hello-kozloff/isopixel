@@ -95,6 +95,39 @@ public sealed class ContentSchemaTests
     }
 
     [Fact]
+    public void EveryShippedContentFileHasSchemaOneAndParses()
+    {
+        // Every definition file of every sample, plus the manifests at the content root: a new file needs a parser here.
+        var files = 0;
+        foreach (var assets in Directory.GetDirectories(Path.Combine(RepoRoot.Path, "samples"), "assets", SearchOption.AllDirectories))
+        {
+            var paths = new List<string>(Directory.GetFiles(Path.Combine(assets, "defs"), "*.json"))
+            {
+                Path.Combine(assets, "sprites.json"),
+                Path.Combine(assets, "input.json"),
+            };
+            foreach (var path in paths)
+            {
+                var json = File.ReadAllText(path);
+                var name = Path.GetFileName(path);
+                _ = name switch
+                {
+                    "tiles.json" => TileRegistry.Parse(json, name),
+                    "items.json" => ItemRegistry.Parse(json, name),
+                    "animations.json" => AnimationSet.Parse(json, name, EntitySimulation.TICK_RATE),
+                    "entities.json" => EntityDefRegistry.Parse(json, name),
+                    "sprites.json" => Isopixel.Core.Atlas.SpriteManifest.Parse(json, name),
+                    "input.json" => (object)Isopixel.Runtime.Input.InputBindings.Parse(json, name),
+                    _ => throw new InvalidOperationException($"No parser for content file {path}"),
+                };
+                files++;
+            }
+        }
+
+        Assert.True(files >= 6, $"{files} files");
+    }
+
+    [Fact]
     public void ShippedDefinitionFilesHaveSchemaOne()
     {
         var defs = Path.Combine(RepoRoot.SampleAssets, "defs");

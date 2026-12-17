@@ -20,8 +20,9 @@ The prototype phase (2026-12-10..11, milestones M0 to M7.7) built the engine's f
 
 Milestone E0 (2026-12-12) split the engine from the sample: engine assemblies `Isopixel.*`, optional modules
 `Isopixel.Modules.*`, an app host (`Isopixel.Runtime`, a game is one `IGame` class) and the character sample under
-`samples/`. The engine still has single-player assumptions (one viewer, closed entity kinds): E1 and E2 remove them. See
-[docs/milestones/E0.md](docs/milestones/E0.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+`samples/`. Milestone E1 (2026-12-17) made content data: entity definitions, tile shapes and tags, a sprite manifest, schema
+versions and input actions. The engine still assumes one viewer: E2 removes it. See
+[docs/milestones/E0.md](docs/milestones/E0.md), [docs/milestones/E1.md](docs/milestones/E1.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -78,16 +79,16 @@ Placeholder art comes from `python3 eng/gen-test-sprites.py` and `python3 eng/ge
 | --- | --- |
 | `src/Isopixel.Core` | Iso projection and cameras, frame pacing, PNG and glb readers, atlas packing, hashing. No rendering, no I/O policy. |
 | `src/Isopixel.World` | Chunked multi-level world, tile registry, lighting, the visibility query contract. |
-| `src/Isopixel.Sim` | Entity store, fixed-tick simulation (movement, collision, stairs, animation), per-kind behaviour hook. |
+| `src/Isopixel.Sim` | Entity store with registered columns, entity definitions, fixed-tick simulation (movement, collision, stairs, animation), behaviours bound by name. |
 | `src/Isopixel.Persistence` | Placeholder (no code yet). |
 | `src/Isopixel.Render` | Vulkan renderer. Reads world and entity state, never mutates it. Contracts for cuts, holes, sight and fades. |
 | `src/Isopixel.Runtime` | App host: `GameHost.Run(IGame, HostOptions)` owns the window, Vulkan, ImGui platform, BRUTAL logo splash (`assets/brand/`), frame loop, world streaming, debug overlay, captures and the smoke report. |
 | `src/Isopixel.Modules.*` | Optional modules, one assembly each (a `.Render` twin for GPU or ImGui code): CharacterCamera, FogOfWar, BuildingInteriors, CharacterVisibility, Items. The engine never references them. |
 | `samples/Sample.Character/Sample.Character` | The sample executable: `CharacterGame : IGame` (input, camera, simulation, scene) and its flags. |
 | `tests/Isopixel.Tests` | Headless engine and module tests (no GPU), architecture rules. |
-| `tests/Sample.Character.Tests` | Headless tests that need sample content (demo town, scenarios, terrain). Together with the engine tests: 252 (245 at the start of E0). |
+| `tests/Sample.Character.Tests` | Headless tests that need sample content (demo town, scenarios, terrain). Together with the engine tests: 329 (272 at the start of E1). |
 | `samples/Sample.Character/Sample.Character.Sim` | The sample's deterministic rules and content generation: terrain, demo town, view scenarios, item scatter. |
-| `samples/Sample.Character/assets/` | Sample content: `defs/` (tiles, items, animations JSON), `test/` (placeholder PNGs), `models/` (glb). |
+| `samples/Sample.Character/assets/` | Sample content: `defs/` (tiles, entities, items, animations), `sprites.json` (sprite and model manifest), `input.json` (input bindings), `test/` (placeholder PNGs), `models/` (glb). |
 | `eng/` | Build, run, capture and asset generation scripts. |
 
 Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; Runtime hosts Render; modules use the engine and each other along an acyclic graph; the sample uses all.
@@ -97,6 +98,23 @@ Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, Wo
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [ADR 0008](docs/adr/0008-engine-modules-samples-layout.md),
 [ADR 0009](docs/adr/0009-app-host-and-splash.md).
+
+## Content
+
+A game's content root is `assets/` next to its executable. Every definition file is JSON with `"schema": 1` at the root;
+a missing or other version and any unknown property stop the load with a `ContentException` that names the file, the
+entry and the property. Ids in definition files are stable (saves store them): never renumber.
+
+| File | What |
+| --- | --- |
+| `defs/tiles.json` | Tiles: `shape` (floor, wall, stairs), `solid`, `walk`, `cost`, `tags` (`door`, `window`, `water`, any game tag). |
+| `defs/entities.json` | Entity definitions: body, speeds, clips, the behaviour name the game binds. |
+| `defs/items.json`, `defs/animations.json` | Items (Items module) and animation clips. |
+| `sprites.json` | Every sprite and model; atlas order is this file's order. |
+| `input.json` | Bindings of the game's input actions (GLFW key names, `MouseLeft`, `MouseRight`, `MouseMiddle`). |
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (content files), [ADR 0010](docs/adr/0010-content-definitions.md),
+[ADR 0011](docs/adr/0011-input-actions.md).
 
 ## Conventions
 

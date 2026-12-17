@@ -32,9 +32,13 @@ Done 2026-12-12: [report](milestones/E0.md), [ADR 0008](adr/0008-engine-modules-
 
 ### E1: data-driven content
 
+Done 2026-12-17: [report](milestones/E1.md), [ADR 0010](adr/0010-content-definitions.md),
+[ADR 0011](adr/0011-input-actions.md). Every gate stayed byte-identical against [vis-baseline](milestones/vis-baseline/README.md).
+
 - Entity definitions and components replace the closed `EntityKind`; per-definition speeds, models and animation sets.
 - Tile tags and properties replace the closed `TileKind` (door, window, stairs, water become tags), plus a movement cost.
-- A sprite manifest replaces "every PNG in a folder"; several models and textured models.
+- A sprite manifest replaces "every PNG in a folder". Textured models moved to E7 (a render feature: `GlbReader` ignores
+  textures and materials, `ModelRenderer` needs a texture binding and a new shader path).
 - Schema versions in every definition file, with load-time validation errors that name the file and entry.
 - Input actions: games bind named actions; no GLFW key codes outside `Isopixel.Runtime`.
 
@@ -75,6 +79,8 @@ Done 2026-12-12: [report](milestones/E0.md), [ADR 0008](adr/0008-engine-modules-
 ### E7: game UI and audio
 
 - An in-game UI layer separate from the ImGui debug layer (choice of approach in an ADR).
+- User input bindings over the game's `input.json`, a rebinding UI, gamepads.
+- Textured models (moved from E1): glTF textures and materials in `GlbReader`, a texture binding in `ModelRenderer`.
 - Audio through a BRUTAL package (`Brutal.OpenAl`, `Brutal.Sdl.Mixer` or `Brutal.Fmod` exist upstream), chosen in an
   ADR: positional sounds on the iso grid, music, mixing.
 
@@ -117,4 +123,5 @@ The owner delegated them on 2026-12-11 ("the way an engine architect at a large 
 - The BRUTAL logo splash belongs to `Isopixel.Runtime` and shows in every game; only `HostOptions.NoSplash` (development,
   automation) skips it ([ADR 0009](adr/0009-app-host-and-splash.md)).
 
-Questions for E1 are in the [E0 report](milestones/E0.md).
+Questions for E1 are in the [E0 report](milestones/E0.md); the owner accepted the strict defaults on 2026-12-17 (ADR 0010,
+ADR 0011). Questions for E2 are in the [E1 report](milestones/E1.md).
