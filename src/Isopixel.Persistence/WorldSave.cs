@@ -76,6 +76,9 @@ public sealed class SavedChunks
     /// <summary>Stores (or replaces) a snapshot of the chunk.</summary>
     public void Store(Chunk chunk) => _chunks[chunk.Coord] = ChunkSnapshot.Capture(chunk);
 
+    /// <summary>Forgets every saved chunk.</summary>
+    public void Clear() => _chunks.Clear();
+
     internal void Add(ChunkSnapshot snapshot) => _chunks[snapshot.Coord] = snapshot;
 
     /// <summary>Stores every chunk of the world that was edited after generation. Returns how many.</summary>

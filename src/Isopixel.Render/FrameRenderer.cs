@@ -114,6 +114,20 @@ public sealed unsafe class FrameRenderer : IDisposable
 
     public SpriteRenderer Sprites { get; }
 
+    /// <summary>Makes a UI texture drawable by ImGui (<c>ImGui.Image</c>, <c>ImDrawList.AddImage</c>). Free it with <see cref="RemoveUiTexture"/> before disposing the texture.</summary>
+    public ImTextureRef AddUiTexture(UiTexture texture)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        return _imgui.AddTexture(texture.Sampler, texture.View, VkImageLayout.ShaderReadOnlyOptimal);
+    }
+
+    /// <summary>Waits for the GPU (frames in flight may still sample the texture), then frees its ImGui descriptor.</summary>
+    public void RemoveUiTexture(ImTextureRef texture)
+    {
+        _context.Device.WaitIdle();
+        _imgui.RemoveTexture(texture);
+    }
+
     /// <summary>Optional skinned-mesh pass drawn after the sprites into the same depth buffer. Set by the host; the host disposes it before this renderer.</summary>
     public ModelRenderer? Models { get; set; }
 

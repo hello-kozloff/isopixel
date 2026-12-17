@@ -61,6 +61,20 @@ public sealed class WorldMap(ITerrainGenerator generator)
         return chunk;
     }
 
+    /// <summary>
+    /// Empties every loaded chunk and fills it again from the generator (a map reset). Chunk versions count up, so cached meshes
+    /// rebuild; the chunks count as generated, not edited.
+    /// </summary>
+    public void Regenerate()
+    {
+        foreach (var chunk in _chunks.Values)
+        {
+            chunk.Reuse(chunk.Coord);
+            generator.Generate(chunk);
+            chunk.MarkGenerated();
+        }
+    }
+
     /// <summary>Whether the chunk holding this tile is loaded.</summary>
     public bool IsLoaded(int x, int y) => _chunks.ContainsKey(ChunkCoord.OfTile(x, y));
 

@@ -29,6 +29,7 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
     private WorldStats _stats = null!;
     private CameraController _controller = null!;
     private WorldEditor _editor = null!;
+    private TileIcons? _icons;
     private InputButton _save = null!;
     private long _savedEdits;
     private string _status = "";
@@ -40,7 +41,7 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         _host = context;
         // The builder's own bindings: left mouse places, right or middle drags, F5 saves.
         ContentLoader.LoadInput(context, "builder-input.json");
-        ContentLoader.LoadSprites(context);
+        var sprites = ContentLoader.LoadSprites(context);
         _tiles = TileSprites.Load();
         var (tileRegions, westRegions) = TileSprites.Regions(context.Atlas, _tiles);
         _saved = MapFile.Load(_path, _tiles, mustExist: false);
@@ -60,6 +61,8 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         _controller = new CameraController(context) { KeyPan = true, ZoomAtCentre = false };
         var palette = TilePalette.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "palette.json"))), "defs/palette.json", _tiles);
         _editor = new WorldEditor(context, _world, _tiles, _stats) { Selected = _tiles.IdOf("wall_brick"), Palette = palette };
+        _icons = TileIcons.Load(context, sprites, _tiles);
+        _editor.Icons = _icons;
         _save = context.Input.Button("map.save");
 
         var probe = context.Probe;
@@ -71,6 +74,11 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         probe.Command("map.save", "Saves the map file now (as F5 does).", "", _ =>
         {
             Save();
+            return MapInfo();
+        });
+        probe.Command("map.clear", "Clears the whole map to flat ground (as the Clear map button does); not saved until map.save.", "", _ =>
+        {
+            Clear();
             return MapInfo();
         });
     }
@@ -125,6 +133,23 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
             else
                 ImGui.Text("saved"u8);
             ImGui.Text($"{_status}");
+            if (ImGui.Button("Clear map..."u8))
+                ImGui.OpenPopup("Clear map?"u8);
+            if (ImGui.BeginPopupModal("Clear map?"u8, ImGuiWindowFlags.AlwaysAutoResize))
+            {
+                ImGui.Text("Remove everything built on this map?"u8);
+                ImGui.TextDisabled("Undo history is lost. The file changes on save (F5 or quit)."u8);
+                if (ImGui.Button("Clear"u8))
+                {
+                    Clear();
+                    ImGui.CloseCurrentPopup();
+                }
+
+                ImGui.SameLine();
+                if (ImGui.Button("Cancel"u8))
+                    ImGui.CloseCurrentPopup();
+                ImGui.EndPopup();
+            }
         }
 
         ImGui.End();
@@ -138,6 +163,18 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
     {
         if (_world is not null && _stats.Edits != _savedEdits)
             Save();
+        _icons?.Dispose();
+        _icons = null;
+    }
+
+    /// <summary>Wipes the map back to flat ground: saved chunks, loaded chunks and the undo history. Counts as an unsaved edit.</summary>
+    private void Clear()
+    {
+        _saved.Clear();
+        _world.Regenerate();
+        _editor.ClearHistory();
+        _stats.Edits++;
+        _status = $"map cleared (save to write {_path})";
     }
 
     private void Save()

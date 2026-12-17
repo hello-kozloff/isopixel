@@ -94,7 +94,18 @@ public sealed class WorldEditor
         set => _palette = value;
     }
 
+    /// <summary>Pictures shown next to the tile names in the palette window; names only when null.</summary>
+    public TileIcons? Icons { get; set; }
+
     public int UndoCount => _undoStack.Count;
+
+    /// <summary>Forgets undo and redo (after the world was replaced under the editor, e.g. a cleared map).</summary>
+    public void ClearHistory()
+    {
+        _stroke.Clear();
+        _undoStack.Clear();
+        _redoStack.Clear();
+    }
 
     public int RedoCount => _redoStack.Count;
 
@@ -334,10 +345,33 @@ public sealed class WorldEditor
                 if (!ImGui.CollapsingHeader(group.Label, ImGuiTreeNodeFlags.None))
                     continue;
                 ImGui.Indent();
-                foreach (var id in group.Tiles)
+                var icons = Icons;
+                if (icons is null)
                 {
-                    if (ImGui.Selectable(palette.Label(id), id == _selected))
-                        _selected = id;
+                    foreach (var id in group.Tiles)
+                    {
+                        if (ImGui.Selectable(palette.Label(id), id == _selected))
+                            _selected = id;
+                    }
+                }
+                else
+                {
+                    var row = MathF.Round(ImGui.GetTextLineHeight() * 2f);
+                    var drawList = ImGui.GetWindowDrawList();
+                    foreach (var id in group.Tiles)
+                    {
+                        ImGui.PushID(id);
+                        var min = ImGui.GetCursorScreenPos();
+                        var x = ImGui.GetCursorPosX();
+                        var y = ImGui.GetCursorPosY();
+                        if (ImGui.Selectable("##tile"u8, id == _selected, ImGuiSelectableFlags.None, new float2(0f, row)))
+                            _selected = id;
+                        icons.Draw(drawList, id, min, row);
+                        ImGui.SameLine(x + row + ImGui.GetStyle().ItemSpacing.X);
+                        ImGui.SetCursorPosY(y + (row - ImGui.GetTextLineHeight()) * 0.5f);
+                        ImGui.Text(palette.Label(id));
+                        ImGui.PopID();
+                    }
                 }
 
                 ImGui.Unindent();
