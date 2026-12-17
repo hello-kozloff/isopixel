@@ -11,9 +11,9 @@ public sealed class CutawayTests
         { "schema": 1, "tiles": [
           { "name": "grass_a" },
           { "name": "floor_wood" },
-          { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
-          { "name": "wall_door", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
-          { "name": "wall_post", "kind": "wall", "sprite": "p", "spriteWest": "p", "offsetY": -96, "layer": 2, "post": true }
+          { "name": "wall_brick", "shape": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
+          { "name": "wall_door", "shape": "wall", "tags": ["door"], "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
+          { "name": "wall_post", "shape": "wall", "sprite": "p", "spriteWest": "p", "offsetY": -96, "layer": 2, "post": true }
         ] }
         """;
 
@@ -277,8 +277,8 @@ public sealed class CutawayTests
     public void ACutDoorWithAnOpeningStaysCutToTheFloorForItsOutline()
     {
         var json = TILES.Replace(
-            "\"name\": \"wall_door\", \"kind\": \"wall\", \"sprite\": \"n\", \"spriteWest\": \"w\", \"offsetY\": -96, \"layer\": 2 }",
-            "\"name\": \"wall_door\", \"kind\": \"wall\", \"sprite\": \"n\", \"spriteWest\": \"w\", \"offsetY\": -96, \"layer\": 2, \"opening\": { \"left\": 0.08, \"right\": 0.92, \"bottom\": 0, \"top\": 82 } }",
+            "\"name\": \"wall_door\", \"shape\": \"wall\", \"tags\": [\"door\"], \"sprite\": \"n\", \"spriteWest\": \"w\", \"offsetY\": -96, \"layer\": 2 }",
+            "\"name\": \"wall_door\", \"shape\": \"wall\", \"tags\": [\"door\"], \"sprite\": \"n\", \"spriteWest\": \"w\", \"offsetY\": -96, \"layer\": 2, \"opening\": { \"left\": 0.08, \"right\": 0.92, \"bottom\": 0, \"top\": 82 } }",
             StringComparison.Ordinal);
         var tiles = TileRegistry.Parse(json, "tiles.json");
         Assert.Equal(new WallOpening(0.08f, 0.92f, 0f, 82f), tiles[tiles.IdOf("wall_door")].Opening);

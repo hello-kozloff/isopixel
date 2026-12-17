@@ -72,8 +72,8 @@ public sealed class ContentSchemaTests
             _ => "animations.json",
         };
         Assert.Equal(file, e.File);
-        Assert.Equal($"{array}[1]", e.Entry);
-        Assert.Equal($"{file}: {array}[1]: unknown property 'colour'", e.Message);
+        Assert.Equal($"{array}[1] 'b'", e.Entry);
+        Assert.Equal($"{file}: {array}[1] 'b': unknown property 'colour'", e.Message);
     }
 
     [Fact]

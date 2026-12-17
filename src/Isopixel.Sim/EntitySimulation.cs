@@ -88,8 +88,8 @@ public sealed class EntitySimulation
                 continue;
             var def = tiles[id];
             _solid[id] = def.Solid;
-            _standable[id] = !def.Solid && !def.Water && def.Kind is TileKind.Floor or TileKind.Stairs;
-            _isStairs[id] = def.Kind == TileKind.Stairs;
+            _standable[id] = !def.Solid && def.Walk && def.Shape is TileShape.Floor or TileShape.Stairs;
+            _isStairs[id] = def.Shape == TileShape.Stairs;
             _climbX[id] = (sbyte)def.ClimbX;
             _climbY[id] = (sbyte)def.ClimbY;
             _stairStep[id] = (byte)def.StairStep;

@@ -13,9 +13,9 @@ public sealed class VisionFieldTests
           { "name": "grass_a" },
           { "name": "floor_wood" },
           { "name": "block_stone", "solid": true, "offsetY": -96, "layer": 4 },
-          { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
-          { "name": "wall_door", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
-          { "name": "wall_window", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true, "transparent": true }
+          { "name": "wall_brick", "shape": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
+          { "name": "wall_door", "shape": "wall", "tags": ["door"], "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
+          { "name": "wall_window", "shape": "wall", "tags": ["window"], "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true, "transparent": true }
         ] }
         """;
 

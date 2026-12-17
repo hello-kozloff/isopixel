@@ -11,7 +11,7 @@ public sealed class ItemTests
     private const string TILES = """
         { "schema": 1, "tiles": [
           { "name": "grass_a" },
-          { "name": "water", "water": true }
+          { "name": "water", "walk": false, "tags": ["water"] }
         ] }
         """;
 

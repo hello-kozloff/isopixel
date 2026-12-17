@@ -11,20 +11,20 @@ public sealed class WorldTests
           { "name": "block_brick", "offsetY": -96, "layer": 4, "solid": true },
           { "name": "block_stone", "offsetY": -96, "layer": 4, "solid": true },
           { "name": "floor_wood" },
-          { "name": "wall_brick", "kind": "wall", "spriteWest": "wall_brick_w", "solid": true },
-          { "name": "wall_door", "kind": "wall", "spriteWest": "wall_door_w" },
-          { "name": "stairs_px", "kind": "stairs", "climb": "+x" },
-          { "name": "wall_brick_head", "kind": "wall", "spriteWest": "wall_brick_w_head", "solid": true },
-          { "name": "wall_post", "kind": "wall", "spriteWest": "wall_post" },
+          { "name": "wall_brick", "shape": "wall", "spriteWest": "wall_brick_w", "solid": true },
+          { "name": "wall_door", "shape": "wall", "tags": ["door"], "spriteWest": "wall_door_w" },
+          { "name": "stairs_px", "shape": "stairs", "climb": "+x" },
+          { "name": "wall_brick_head", "shape": "wall", "spriteWest": "wall_brick_w_head", "solid": true },
+          { "name": "wall_post", "shape": "wall", "spriteWest": "wall_post" },
           { "id": 17, "name": "sand" },
-          { "name": "water", "water": true },
-          { "name": "wall_window", "kind": "wall", "spriteWest": "wall_window_w", "solid": true, "transparent": true },
-          { "name": "stairs_px_0", "kind": "stairs", "climb": "+x", "step": 0, "steps": 3 },
-          { "name": "stairs_px_1", "kind": "stairs", "climb": "+x", "step": 1, "steps": 3 },
-          { "name": "stairs_px_2", "kind": "stairs", "climb": "+x", "step": 2, "steps": 3 },
-          { "name": "stairs_nx_0", "kind": "stairs", "climb": "-x", "step": 0, "steps": 3 },
-          { "name": "stairs_nx_1", "kind": "stairs", "climb": "-x", "step": 1, "steps": 3 },
-          { "name": "stairs_nx_2", "kind": "stairs", "climb": "-x", "step": 2, "steps": 3 }
+          { "name": "water", "walk": false, "tags": ["water"] },
+          { "name": "wall_window", "shape": "wall", "tags": ["window"], "spriteWest": "wall_window_w", "solid": true, "transparent": true },
+          { "name": "stairs_px_0", "shape": "stairs", "climb": "+x", "step": 0, "steps": 3 },
+          { "name": "stairs_px_1", "shape": "stairs", "climb": "+x", "step": 1, "steps": 3 },
+          { "name": "stairs_px_2", "shape": "stairs", "climb": "+x", "step": 2, "steps": 3 },
+          { "name": "stairs_nx_0", "shape": "stairs", "climb": "-x", "step": 0, "steps": 3 },
+          { "name": "stairs_nx_1", "shape": "stairs", "climb": "-x", "step": 1, "steps": 3 },
+          { "name": "stairs_nx_2", "shape": "stairs", "climb": "-x", "step": 2, "steps": 3 }
         ] }
         """;
 
@@ -174,9 +174,10 @@ public sealed class WorldTests
         Assert.Equal(17, tiles.IdOf("sand"));
         Assert.Equal(2, tiles[tiles.IdOf("stairs_px_2")].StairStep);
         Assert.Equal(3, tiles[tiles.IdOf("stairs_px_2")].StairSteps);
-        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "s", "kind": "stairs", "climb": "+x", "step": 3, "steps": 3 } ] }""", "tiles.json"));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "s", "shape": "stairs", "climb": "+x", "step": 3, "steps": 3 } ] }""", "tiles.json"));
         Assert.Equal(18, tiles.IdOf("water"));
-        Assert.True(tiles[18].Water);
+        Assert.False(tiles[18].Walk);
+        Assert.True(tiles[18].Has(tiles.Tag("water")));
         Assert.False(tiles.IsDefined(14)); // explicit ids leave gaps
         Assert.Throws<ArgumentOutOfRangeException>(() => tiles[14]);
         Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "id": 3, "name": "a" }, { "id": 3, "name": "b" } ] }""", "tiles.json"));

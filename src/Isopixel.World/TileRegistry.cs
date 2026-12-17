@@ -6,27 +6,35 @@ namespace Isopixel.World;
 /// <summary>
 /// Table of tile definitions; id <see cref="EMPTY"/> (0) means no tile. An entry's <c>"id"</c> is its stable id (saves store it, so
 /// never renumber); without one it takes the previous entry's id plus one (the first gets 1). Ids may have gaps.
-/// Parses a JSON text (no I/O here; <c>source</c> names the file in errors): <c>{ "schema": 1, "tiles": [ { "id"?, "name", "sprite"?, "offsetY"?, "layer"?, "solid"?, "water"?, "kind"?: "floor" | "wall" | "stairs",
+/// Parses a JSON text (no I/O here; <c>source</c> names the file in errors): <c>{ "schema": 1, "tiles": [ { "id"?, "name", "sprite"?, "offsetY"?, "layer"?,
+/// "shape"?: "floor" | "wall" | "stairs", "solid"?, "walk"? (default true), "cost"? (number >= 1, default 1), "tags"?: [names],
 /// "spriteWest"? (walls), "post"? (walls), "transparent"? (walls that let sight through), "climb"?: "+x" | "-x" | "+y" | "-y" (stairs),
 /// "step"?, "steps"? (stairs: cell step of a flight of steps cells that climbs one level, default 0 of 1),
 /// "opening"?: { "left", "right", "bottom", "top" } (walls: the window or doorway the cutaway outlines, see <see cref="WallOpening"/>) } ] }</c>.
-/// Unknown properties and a missing or other schema version are errors (<see cref="ContentException"/>).
+/// Tags are interned into a 64-bit mask per registry (more than 64 distinct tags is an error); the tags <c>door</c> and <c>window</c> are for walls only and
+/// <c>window</c> needs <c>transparent</c>. Unknown properties (also the old <c>"kind"</c> and <c>"water"</c>) and a missing or other schema version are
+/// errors (<see cref="ContentException"/>).
 /// </summary>
 public sealed class TileRegistry
 {
     public const ushort EMPTY = 0;
 
     private static readonly string[] _properties =
-        ["id", "name", "sprite", "offsetY", "layer", "solid", "water", "post", "transparent", "kind", "spriteWest", "climb", "step", "steps", "opening"];
+        ["id", "name", "sprite", "offsetY", "layer", "solid", "walk", "cost", "tags", "post", "transparent", "shape", "spriteWest", "climb", "step", "steps", "opening"];
 
     private static readonly string[] _openingProperties = ["left", "right", "bottom", "top"];
 
+    /// <summary>The most distinct tags one registry holds (bits of <see cref="TileDef.Tags"/>).</summary>
+    public const int MAX_TAGS = 64;
+
     private readonly TileDef?[] _defs;
     private readonly Dictionary<string, ushort> _byName = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _tags;
 
-    private TileRegistry(TileDef?[] defs, string source)
+    private TileRegistry(TileDef?[] defs, Dictionary<string, int> tags, string source)
     {
         _defs = defs;
+        _tags = tags;
         foreach (var def in defs)
         {
             if (def is null)
@@ -46,6 +54,16 @@ public sealed class TileRegistry
 
     public ushort IdOf(string name) => _byName.TryGetValue(name, out var id) ? id : throw new KeyNotFoundException($"No tile named '{name}'");
 
+    /// <summary>The tag of this name; throws when no tile of this registry carries it.</summary>
+    public TileTag Tag(string name) => TryTag(name, out var tag) ? tag : throw new KeyNotFoundException($"No tile has the tag '{name}'");
+
+    /// <summary>The tag of this name, or false (and the default tag, which no tile has) when no tile carries it.</summary>
+    public bool TryTag(string name, out TileTag tag)
+    {
+        tag = _tags.TryGetValue(name, out var bit) ? new TileTag(1UL << bit) : default;
+        return tag.Mask != 0;
+    }
+
     public static TileRegistry Parse(string json, string source)
     {
         using var document = JsonContent.Parse(json, source);
@@ -58,14 +76,20 @@ public sealed class TileRegistry
             throw new ContentException(source, "", "too many tiles for 16-bit ids");
 
         var parsed = new List<TileDef>(count);
+        var tags = new Dictionary<string, int>(StringComparer.Ordinal);
         var index = 0;
         var nextId = 1;
         foreach (var element in tiles.EnumerateArray())
         {
             var entry = ContentException.EntryOf("tiles", index);
-            JsonContent.RejectUnknown(element, source, entry, _properties);
+            JsonContent.RequireObject(element, source, entry);
             var name = JsonContent.RequiredString(element, "name", source, entry);
             entry = ContentException.EntryOf("tiles", index, name);
+            if (element.TryGetProperty("water", out _))
+                throw new ContentException(source, entry, "unknown property 'water' (schema 1 uses \"walk\": false and \"tags\": [\"water\"])");
+            if (element.TryGetProperty("kind", out _))
+                throw new ContentException(source, entry, "unknown property 'kind' (schema 1 uses \"shape\")");
+            JsonContent.RejectUnknown(element, source, entry, _properties);
             var id = JsonContent.GetInt(element, "id", nextId, source, entry);
             if (id is < 1 or >= ushort.MaxValue)
                 throw new ContentException(source, entry, $"id {id} is outside 1..65534");
@@ -76,24 +100,32 @@ public sealed class TileRegistry
             if (layer is < 0 or > 15)
                 throw new ContentException(source, entry, $"layer {layer} is outside 0..15");
             var solid = JsonContent.GetBool(element, "solid", false, source, entry);
-            var water = JsonContent.GetBool(element, "water", false, source, entry);
+            var walk = JsonContent.GetBool(element, "walk", true, source, entry);
+            var cost = JsonContent.GetFloat(element, "cost", 1f, source, entry);
+            if (!(cost >= 1f) || float.IsInfinity(cost))
+                throw new ContentException(source, entry, $"cost {cost} must be a finite number >= 1");
             var post = JsonContent.GetBool(element, "post", false, source, entry);
             var transparent = JsonContent.GetBool(element, "transparent", false, source, entry);
-            var kind = JsonContent.OptionalString(element, "kind", null, source, entry) switch
+            var shape = JsonContent.OptionalString(element, "shape", null, source, entry) switch
             {
-                null or "floor" => TileKind.Floor,
-                "wall" => TileKind.Wall,
-                "stairs" => TileKind.Stairs,
-                var other => throw new ContentException(source, entry, $"unknown kind '{other}'"),
+                null or "floor" => TileShape.Floor,
+                "wall" => TileShape.Wall,
+                "stairs" => TileShape.Stairs,
+                var other => throw new ContentException(source, entry, $"unknown shape '{other}' (floor, wall or stairs)"),
             };
+            var mask = Tags(element, tags, source, entry);
+            if ((mask & Bit(tags, "door")) != 0 && shape != TileShape.Wall)
+                throw new ContentException(source, entry, "the tag 'door' is for walls only");
+            if ((mask & Bit(tags, "window")) != 0 && (shape != TileShape.Wall || !transparent))
+                throw new ContentException(source, entry, "the tag 'window' is for transparent walls only");
             var spriteWest = JsonContent.OptionalString(element, "spriteWest", null, source, entry);
-            if (kind == TileKind.Wall && spriteWest is null)
+            if (shape == TileShape.Wall && spriteWest is null)
                 throw new ContentException(source, entry, "a wall needs a 'spriteWest'");
             var climbX = 0;
             var climbY = 0;
             var step = 0;
             var steps = 1;
-            if (kind == TileKind.Stairs)
+            if (shape == TileShape.Stairs)
             {
                 (climbX, climbY) = JsonContent.OptionalString(element, "climb", null, source, entry) switch
                 {
@@ -112,7 +144,7 @@ public sealed class TileRegistry
             WallOpening? opening = null;
             if (element.TryGetProperty("opening", out var openingElement))
             {
-                if (kind != TileKind.Wall)
+                if (shape != TileShape.Wall)
                     throw new ContentException(source, entry, "only walls have an 'opening'");
                 JsonContent.RejectUnknown(openingElement, source, entry + " opening", _openingProperties);
                 var o = new WallOpening(Number(openingElement, "left", source, entry), Number(openingElement, "right", source, entry),
@@ -122,7 +154,7 @@ public sealed class TileRegistry
                 opening = o;
             }
 
-            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, kind, spriteWest, climbX, climbY, water, post, transparent, step, steps, opening));
+            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, shape, spriteWest, climbX, climbY, walk, post, transparent, step, steps, opening, cost, mask));
             index++;
         }
 
@@ -137,7 +169,34 @@ public sealed class TileRegistry
             defs[def.Id - 1] = def;
         }
 
-        return new TileRegistry(defs, source);
+        return new TileRegistry(defs, tags, source);
+    }
+
+    private static ulong Bit(Dictionary<string, int> tags, string name) => tags.TryGetValue(name, out var bit) ? 1UL << bit : 0;
+
+    private static ulong Tags(JsonElement element, Dictionary<string, int> tags, string source, string entry)
+    {
+        if (!element.TryGetProperty("tags", out var array))
+            return 0;
+        if (array.ValueKind != JsonValueKind.Array)
+            throw new ContentException(source, entry, "'tags' must be an array of names");
+        ulong mask = 0;
+        foreach (var tag in array.EnumerateArray())
+        {
+            if (tag.ValueKind != JsonValueKind.String || tag.GetString() is not { Length: > 0 } name)
+                throw new ContentException(source, entry, "'tags' must be an array of names");
+            if (!tags.TryGetValue(name, out var bit))
+            {
+                if (tags.Count == MAX_TAGS)
+                    throw new ContentException(source, entry, $"tag '{name}' is one more than the {MAX_TAGS} distinct tags a tile file may use");
+                bit = tags.Count;
+                tags.Add(name, bit);
+            }
+
+            mask |= 1UL << bit;
+        }
+
+        return mask;
     }
 
     private static float Number(JsonElement element, string property, string source, string entry) =>

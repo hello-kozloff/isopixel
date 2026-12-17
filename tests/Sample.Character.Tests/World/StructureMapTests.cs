@@ -119,7 +119,7 @@ public sealed class StructureMapTests
     {
         var tiles = TileRegistry.Parse("""
             { "schema": 1, "tiles": [ { "name": "grass_a" }, { "name": "floor_wood" },
-              { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true } ] }
+              { "name": "wall_brick", "shape": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true } ] }
             """, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         world.GetOrCreate(new ChunkCoord(0, 0), out _);

@@ -8,7 +8,7 @@ namespace Isopixel.Tests.Modules.FogOfWar;
 public sealed class SightWindowTests
 {
     private const string TILES = """
-        { "schema": 1, "tiles": [ { "name": "grass_a" }, { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "solid": true } ] }
+        { "schema": 1, "tiles": [ { "name": "grass_a" }, { "name": "wall_brick", "shape": "wall", "sprite": "n", "spriteWest": "w", "solid": true } ] }
         """;
 
     private sealed class Ground(ushort tile) : ITerrainGenerator

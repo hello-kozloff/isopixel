@@ -55,7 +55,7 @@ public sealed class WorldEditor(GlfwWindow window, WorldMap world, TileRegistry 
         if (!ImGui.GetIO().WantCaptureMouse && (int)window.GetMouseButton(GlfwMouseButton.Right) == Glfw.Constants.GLFW_PRESS)
         {
             var erase = IsDown(GlfwKey.LeftShift) || IsDown(GlfwKey.RightShift);
-            var changed = tiles[_selected].Kind == TileKind.Wall
+            var changed = tiles[_selected].Shape == TileShape.Wall
                 ? world.SetWall(tileX, tileY, _level, edge, erase ? TileRegistry.EMPTY : _selected)
                 : world.SetTile(tileX, tileY, _level, erase ? TileRegistry.EMPTY : _selected);
             if (changed)

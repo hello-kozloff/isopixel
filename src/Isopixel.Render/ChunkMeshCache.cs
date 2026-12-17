@@ -34,6 +34,7 @@ public sealed class ChunkMeshCache
     private const int DOOR = 1 << 12;
 
     private readonly TileRegistry _tiles;
+    private readonly TileTag _door;
     private readonly SpriteRegion[] _regions;
     private readonly SpriteRegion[] _westRegions;
     private readonly Dictionary<ChunkCoord, Mesh> _meshes = [];
@@ -58,6 +59,7 @@ public sealed class ChunkMeshCache
         if (regions.Length != tiles.Count + 1 || westRegions.Length != tiles.Count + 1)
             throw new ArgumentException("Need one region per tile id plus a placeholder at index 0", nameof(regions));
         _tiles = tiles;
+        tiles.TryTag("door", out _door); // the default tag (no door) when the content has none
         _regions = regions;
         _westRegions = westRegions;
         _light = new LightField(tiles);
@@ -515,7 +517,7 @@ public sealed class ChunkMeshCache
     private void Emit(SpriteInstance[] output, ushort[] cells, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level, int lx, int ly, WallSlot slot, uint flags)
     {
         var def = _tiles[id];
-        var door = def.Kind == TileKind.Wall && !def.Solid && !def.Post;
+        var door = def.Has(_door);
         cells[written] = (ushort)(lx | ly << Chunk.SHIFT | (int)slot << 10 | (door ? DOOR : 0));
         var (sx, sy) = IsoProjection.ToScreen(wx, wy, level);
         output[written++] = new SpriteInstance

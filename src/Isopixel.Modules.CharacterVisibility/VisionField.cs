@@ -67,8 +67,8 @@ public sealed class VisionField : IVisibilityQuery
             if (!tiles.IsDefined(id))
                 continue;
             var def = tiles[(ushort)id];
-            _wallBlocks[id] = def is { Kind: TileKind.Wall, Solid: true, Transparent: false };
-            _cellBlocks[id] = def is { Kind: TileKind.Floor, Solid: true };
+            _wallBlocks[id] = def is { Shape: TileShape.Wall, Solid: true, Transparent: false };
+            _cellBlocks[id] = def is { Shape: TileShape.Floor, Solid: true };
         }
     }
 

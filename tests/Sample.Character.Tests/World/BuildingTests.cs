@@ -14,21 +14,21 @@ public sealed class BuildingTests
           { "name": "block_brick", "offsetY": -96, "layer": 4, "solid": true },
           { "name": "block_stone", "offsetY": -96, "layer": 4, "solid": true },
           { "name": "floor_wood" },
-          { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
-          { "name": "wall_door", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
-          { "name": "stairs_px", "kind": "stairs", "climb": "+x", "offsetY": -96, "layer": 3 },
-          { "name": "stairs_ny", "kind": "stairs", "climb": "-y", "offsetY": -96, "layer": 3 },
-          { "name": "wall_brick_head", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
-          { "name": "wall_post", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
-          { "name": "wall_window", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true, "transparent": true },
+          { "name": "wall_brick", "shape": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
+          { "name": "wall_door", "shape": "wall", "tags": ["door"], "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
+          { "name": "stairs_px", "shape": "stairs", "climb": "+x", "offsetY": -96, "layer": 3 },
+          { "name": "stairs_ny", "shape": "stairs", "climb": "-y", "offsetY": -96, "layer": 3 },
+          { "name": "wall_brick_head", "shape": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
+          { "name": "wall_post", "shape": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2 },
+          { "name": "wall_window", "shape": "wall", "tags": ["window"], "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true, "transparent": true },
           { "name": "sand" },
-          { "name": "water", "water": true },
-          { "name": "stairs_px_0", "kind": "stairs", "climb": "+x", "step": 0, "steps": 3, "offsetY": -96, "layer": 3 },
-          { "name": "stairs_px_1", "kind": "stairs", "climb": "+x", "step": 1, "steps": 3, "offsetY": -96, "layer": 3 },
-          { "name": "stairs_px_2", "kind": "stairs", "climb": "+x", "step": 2, "steps": 3, "offsetY": -96, "layer": 3 },
-          { "name": "stairs_nx_0", "kind": "stairs", "climb": "-x", "step": 0, "steps": 3, "offsetY": -96, "layer": 3 },
-          { "name": "stairs_nx_1", "kind": "stairs", "climb": "-x", "step": 1, "steps": 3, "offsetY": -96, "layer": 3 },
-          { "name": "stairs_nx_2", "kind": "stairs", "climb": "-x", "step": 2, "steps": 3, "offsetY": -96, "layer": 3 }
+          { "name": "water", "walk": false, "tags": ["water"] },
+          { "name": "stairs_px_0", "shape": "stairs", "climb": "+x", "step": 0, "steps": 3, "offsetY": -96, "layer": 3 },
+          { "name": "stairs_px_1", "shape": "stairs", "climb": "+x", "step": 1, "steps": 3, "offsetY": -96, "layer": 3 },
+          { "name": "stairs_px_2", "shape": "stairs", "climb": "+x", "step": 2, "steps": 3, "offsetY": -96, "layer": 3 },
+          { "name": "stairs_nx_0", "shape": "stairs", "climb": "-x", "step": 0, "steps": 3, "offsetY": -96, "layer": 3 },
+          { "name": "stairs_nx_1", "shape": "stairs", "climb": "-x", "step": 1, "steps": 3, "offsetY": -96, "layer": 3 },
+          { "name": "stairs_nx_2", "shape": "stairs", "climb": "-x", "step": 2, "steps": 3, "offsetY": -96, "layer": 3 }
         ] }
         """;
 
@@ -73,13 +73,13 @@ public sealed class BuildingTests
     public void RegistryParsesWallsAndStairsAndRejectsIncompleteOnes()
     {
         var tiles = TileRegistry.Parse(TILES, "tiles.json");
-        Assert.Equal(TileKind.Wall, tiles[tiles.IdOf("wall_brick")].Kind);
+        Assert.Equal(TileShape.Wall, tiles[tiles.IdOf("wall_brick")].Shape);
         Assert.Equal("w", tiles[tiles.IdOf("wall_brick")].SpriteWest);
         var stairs = tiles[tiles.IdOf("stairs_ny")];
         Assert.Equal((0, -1), (stairs.ClimbX, stairs.ClimbY));
-        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "w", "kind": "wall" } ] }""", "tiles.json"));
-        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "s", "kind": "stairs" } ] }""", "tiles.json"));
-        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "s", "kind": "roof" } ] }""", "tiles.json"));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "w", "shape": "wall" } ] }""", "tiles.json"));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "s", "shape": "stairs" } ] }""", "tiles.json"));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "s", "shape": "roof" } ] }""", "tiles.json"));
     }
 
     [Fact]

@@ -49,6 +49,13 @@ public static class JsonContent
             ? array
             : throw new ContentException(source, "", $"needs a '{property}' array");
 
+    /// <summary>Throws when <paramref name="element"/> is not an object.</summary>
+    public static void RequireObject(JsonElement element, string source, string entry)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new ContentException(source, entry, "must be an object");
+    }
+
     /// <summary>Throws when <paramref name="element"/> is not an object or has a property outside <paramref name="allowed"/>.</summary>
     public static void RejectUnknown(JsonElement element, string source, string entry, params ReadOnlySpan<string> allowed)
     {

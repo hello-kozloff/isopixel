@@ -52,9 +52,10 @@ public sealed class ItemRegistry
         foreach (var element in items.EnumerateArray())
         {
             var entry = ContentException.EntryOf("items", index);
-            JsonContent.RejectUnknown(element, source, entry, _properties);
+            JsonContent.RequireObject(element, source, entry);
             var name = JsonContent.RequiredString(element, "name", source, entry);
             entry = ContentException.EntryOf("items", index, name);
+            JsonContent.RejectUnknown(element, source, entry, _properties);
             var id = JsonContent.GetInt(element, "id", nextId, source, entry);
             if (id is < 1 or >= ushort.MaxValue)
                 throw new ContentException(source, entry, $"id {id} is outside 1..65534");

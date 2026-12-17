@@ -57,9 +57,10 @@ public sealed class AnimationSet
         foreach (var element in clips.EnumerateArray())
         {
             var entry = ContentException.EntryOf("clips", index);
-            JsonContent.RejectUnknown(element, source, entry, _properties);
+            JsonContent.RequireObject(element, source, entry);
             var name = JsonContent.RequiredString(element, "name", source, entry);
             entry = ContentException.EntryOf("clips", index, name);
+            JsonContent.RejectUnknown(element, source, entry, _properties);
             var fps = JsonContent.GetDouble(element, "fps", 0, source, entry);
             if (fps <= 0 || fps > tickRate)
                 throw new ContentException(source, entry, $"fps must be in (0, {tickRate}]");
