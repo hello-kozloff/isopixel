@@ -32,6 +32,7 @@ versions and input actions. The engine still assumes one viewer: E2 removes it. 
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The assemblies, the module graph, the engine contracts, the frame loop, what still couples to one player. |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Engine milestones E0 onward and their gates. |
 | [docs/adr/](docs/adr/) | Architecture decisions. |
+| [docs/tools/probe.md](docs/tools/probe.md) | The engine probe: read and drive a running game from scripts or Claude (MCP). |
 | [docs/history/prototype/](docs/history/prototype/) | Reports and plans of the prototype phase (measurements stay valid). |
 | [docs/research/](docs/research/) | Reference research behind modules. |
 
@@ -87,6 +88,14 @@ The map lives in `maps/builder.ipxmap` (or `--map PATH`): loaded at start, saved
 there are unsaved edits. `eng/run.sh --map maps/builder.ipxmap` walks the same map with the character. The format
 (`Isopixel.Persistence.WorldSave`) stores edited chunks whole, with tiles by name, so reordering `tiles.json` keeps maps working.
 
+## Probe (debugging a running game)
+
+`eng/run.sh --town --probe` (or `eng/probe.sh launch --town`) opens a debug port on 127.0.0.1:47811. `eng/probe.sh help`
+lists the commands: stats and profiles, screenshots with or without the overlay, pause and step, injected input, camera,
+world cells and regions, entities, reflection over exposed objects (`inspect`, `set`, `invoke`), the console log.
+Claude Code reaches the same through the MCP server in `.mcp.json` (`isopixel_*` tools). See
+[docs/tools/probe.md](docs/tools/probe.md) and [ADR 0012](docs/adr/0012-engine-probe.md).
+
 ## Layout
 
 | Path | What |
@@ -100,9 +109,10 @@ there are unsaved edits. `eng/run.sh --map maps/builder.ipxmap` walks the same m
 | `src/Isopixel.Modules.*` | Optional modules, one assembly each (a `.Render` twin for GPU or ImGui code): CharacterCamera, FogOfWar, BuildingInteriors, CharacterVisibility, Items. The engine never references them. |
 | `samples/Sample.Character/Sample.Character` | The sample executable: `CharacterGame : IGame` (input, camera, simulation, scene) and its flags. |
 | `tests/Isopixel.Tests` | Headless engine and module tests (no GPU), architecture rules. |
-| `tests/Sample.Character.Tests` | Headless tests that need sample content (demo town, scenarios, terrain). Together with the engine tests: 329 (272 at the start of E1). |
+| `tests/Sample.Character.Tests` | Headless tests that need sample content (demo town, scenarios, terrain). Together with the engine tests: 349 (272 at the start of E1). |
 | `samples/Sample.Character/Sample.Character.Sim` | The sample's deterministic rules and content generation: terrain, demo town, view scenarios, item scatter. |
 | `samples/Sample.Character/assets/` | Sample content: `defs/` (tiles, entities, items, animations), `sprites.json` (sprite and model manifest), `input.json` (input bindings), `test/` (placeholder PNGs), `models/` (glb). |
+| `tools/Isopixel.Probe` | Client of the engine probe: command line and MCP server (`eng/probe.sh`). References no engine project. |
 | `eng/` | Build, run, capture and asset generation scripts. |
 
 Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, World, Sim; Runtime hosts Render; modules use the engine and each other along an acyclic graph; the sample uses all.

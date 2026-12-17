@@ -6,6 +6,7 @@ using Isopixel.Core.Models;
 using Isopixel.Core.Iso;
 using Isopixel.Render;
 using Isopixel.Runtime;
+using Isopixel.Runtime.Probe;
 using Isopixel.Sim;
 using Isopixel.World;
 using Isopixel.Modules.BuildingInteriors;
@@ -57,6 +58,9 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
     private SpriteMask _personMask = null!;
     private WaypointWalker? _tour;
     private MotionTrace? _trace;
+    private (float Right, float Down) _probeWalk;
+    private int _probeWalkFrames;
+    private bool _probeWalking;
 
     public HostSetup Configure(HostOptions host)
     {
@@ -169,6 +173,61 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         _personMask = _masks.Get(animationFrames[0][0]) ?? throw new InvalidOperationException("No mask for the person sprite");
         _tour = _options.Tour ? new WaypointWalker(DemoTown.Tour) : null;
         _trace = _options.Tour ? new MotionTrace() : null;
+        RegisterProbe(context.Probe, tiles);
+    }
+
+    /// <summary>What the debug probe (--probe, ADR 0012) reaches in this sample: the engine registries, the sample's objects and player commands.</summary>
+    private void RegisterProbe(ProbeRegistry probe, TileRegistry tiles)
+    {
+        probe.UseTiles(tiles);
+        probe.UseSimulation(_sim);
+        probe.Expose("game", this);
+        probe.Expose("sampleOptions", _options);
+        probe.Expose("tuning", _tuning);
+        probe.Expose("driver", _driver);
+        probe.Expose("visibility", _driver.Visibility);
+        probe.Expose("playerInput", _playerInput);
+        probe.Expose("dayClock", _dayClock);
+        probe.Expose("editor", _editor);
+        probe.Command("player", "The player: entity, position, level, follow and occlusion toggles, movement intent, the room and view cut around it.", "", _ => PlayerState());
+        probe.Command("player.walk", "Walks the player in screen directions for N frames (as if WASD were held), then replies with where it ended.", "right?, down?: -1..1 (screen right, screen down), frames?: default 60", a =>
+        {
+            if (!_store.IsAlive(_player))
+                throw new ProbeException("there is no player");
+            _probeWalk = (Math.Clamp(a.GetFloat("right", 0f), -1f, 1f), Math.Clamp(a.GetFloat("down", 0f), -1f, 1f));
+            _probeWalkFrames = Math.Clamp(a.GetInt("frames", 60), 1, 100_000);
+            _probeWalking = true;
+            return ProbePending.When(() => !_probeWalking, PlayerState);
+        });
+    }
+
+    private object PlayerState()
+    {
+        if (!_store.IsAlive(_player))
+            return new { alive = false };
+        var i = _player.Index;
+        var visibility = _driver.Visibility;
+        return new
+        {
+            alive = true,
+            index = i,
+            x = MathF.Round(_store.X[i], 3),
+            y = MathF.Round(_store.Y[i], 3),
+            tile = new[] { (int)MathF.Floor(_store.X[i]), (int)MathF.Floor(_store.Y[i]) },
+            level = _store.Level[i],
+            lift = MathF.Round(_store.Lift[i], 3),
+            facing = _store.Facing[i],
+            follow = _playerInput.Follow,
+            occlusion = _playerInput.Occlusion,
+            intent = new[] { _playerInput.Intent.X, _playerInput.Intent.Y },
+            aim = _playerInput.Aim,
+            run = _playerInput.Run,
+            hour = MathF.Round(_dayClock.Hour, 2),
+            roomCells = visibility.Structure.RoomSize(visibility.Room),
+            viewLevel = _worldStats.ViewLevel,
+            collapsed = _worldStats.Collapsed,
+            cutEdges = _worldStats.CutEdges,
+        };
     }
 
     public void Update(in GameFrame frame)
@@ -194,6 +253,18 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
             if (_tour.Done)
                 _host.Close();
         }
+        // probe player.walk: scripted screen directions for a number of frames, then the keys again.
+        if (_probeWalkFrames > 0)
+        {
+            _playerInput.Scripted = _probeWalk;
+            _probeWalkFrames--;
+        }
+        else if (_probeWalking)
+        {
+            _playerInput.Scripted = null;
+            _probeWalking = false;
+        }
+
         if (!_stress)
         {
             var mouse = _options.Automation ? new float2(float.NaN, float.NaN) : ImGui.GetIO().MousePos;

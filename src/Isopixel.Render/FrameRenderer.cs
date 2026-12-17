@@ -54,6 +54,7 @@ public sealed unsafe class FrameRenderer : IDisposable
     private double _acquireMs;
     private bool _disposed;
     private bool _captureRequested;
+    private bool _captureOverlay;
     private GpuBuffer? _captureBuffer;
     private RgbaImage? _capture;
 
@@ -132,6 +133,16 @@ public sealed unsafe class FrameRenderer : IDisposable
     /// <see cref="EndFrame"/>, which then waits for the GPU, so a capture frame is slow; read it with <see cref="TakeCapture"/>.
     /// </summary>
     public void RequestCapture() => _captureRequested = true;
+
+    /// <summary>A capture is requested for the next <see cref="EndFrame"/> (that frame copies and allocates).</summary>
+    public bool CaptureRequested => _captureRequested;
+
+    /// <summary>Like <see cref="RequestCapture"/>, but copies the frame after the ImGui overlay pass: what the window shows.</summary>
+    public void RequestOverlayCapture()
+    {
+        _captureRequested = true;
+        _captureOverlay = true;
+    }
 
     /// <summary>The captured frame as RGBA (row 0 at the top) once a requested capture has finished, else null. Clears it.</summary>
     public RgbaImage? TakeCapture()
@@ -274,9 +285,12 @@ public sealed unsafe class FrameRenderer : IDisposable
         commandBuffer.EndRendering();
 
         var capturing = _captureRequested && _swapchain.CanCapture;
-        if (capturing)
-            RecordCapture(commandBuffer, extent);
+        var overlayCapture = capturing && _captureOverlay;
+        if (capturing && !overlayCapture)
+            RecordCapture(commandBuffer, extent, VkImageLayout.ColorAttachmentOptimal, VkPipelineStageFlags.ColorAttachmentOutputBit, VkAccessFlags.ColorAttachmentWriteBit,
+                VkPipelineStageFlags.ColorAttachmentOutputBit, VkAccessFlags.ColorAttachmentReadBit | VkAccessFlags.ColorAttachmentWriteBit);
         _captureRequested = false;
+        _captureOverlay = false;
 
         // Overlay pass: loads the scene, draws ImGui, final layout PresentSrcKHR.
         commandBuffer.BeginRenderPass(
@@ -290,6 +304,9 @@ public sealed unsafe class FrameRenderer : IDisposable
         );
         _imgui.RenderDrawData(drawData, commandBuffer);
         commandBuffer.EndRenderPass();
+        if (overlayCapture)
+            RecordCapture(commandBuffer, extent, VkImageLayout.PresentSrcKHR, VkPipelineStageFlags.ColorAttachmentOutputBit, VkAccessFlags.ColorAttachmentWriteBit,
+                VkPipelineStageFlags.BottomOfPipeBit, VkAccessFlags.None);
 
         commandBuffer.End();
         var recordMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
@@ -355,8 +372,12 @@ public sealed unsafe class FrameRenderer : IDisposable
         _swapchain.Dispose();
     }
 
-    /// <summary>Copies the swapchain image after the scene pass into the capture buffer and returns it to the attachment layout for the overlay.</summary>
-    private void RecordCapture(CommandBuffer commandBuffer, VkExtent2D extent)
+    /// <summary>
+    /// Copies the swapchain image into the capture buffer and returns it to <paramref name="layout"/>: after the scene pass (attachment layout,
+    /// the overlay pass follows) or after the overlay pass (present layout).
+    /// </summary>
+    private void RecordCapture(CommandBuffer commandBuffer, VkExtent2D extent, VkImageLayout layout, VkPipelineStageFlags writeStage, VkAccessFlags writeAccess,
+        VkPipelineStageFlags nextStage, VkAccessFlags nextAccess)
     {
         var size = (long)extent.Width * extent.Height * 4;
         if (_captureBuffer is null || _captureBuffer.Size < size)
@@ -366,8 +387,7 @@ public sealed unsafe class FrameRenderer : IDisposable
         }
 
         var image = _swapchain.Images[_imageIndex];
-        ImageBarrier(commandBuffer, image, VkImageLayout.ColorAttachmentOptimal, VkImageLayout.TransferSrcOptimal,
-            VkPipelineStageFlags.ColorAttachmentOutputBit, VkAccessFlags.ColorAttachmentWriteBit, VkPipelineStageFlags.TransferBit, VkAccessFlags.TransferReadBit);
+        ImageBarrier(commandBuffer, image, layout, VkImageLayout.TransferSrcOptimal, writeStage, writeAccess, VkPipelineStageFlags.TransferBit, VkAccessFlags.TransferReadBit);
         var copy = new VkBufferImageCopy
         {
             ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = 0, BaseArrayLayer = 0, LayerCount = 1 },
@@ -383,8 +403,7 @@ public sealed unsafe class FrameRenderer : IDisposable
             [],
             []
         );
-        ImageBarrier(commandBuffer, image, VkImageLayout.TransferSrcOptimal, VkImageLayout.ColorAttachmentOptimal,
-            VkPipelineStageFlags.TransferBit, VkAccessFlags.TransferReadBit, VkPipelineStageFlags.ColorAttachmentOutputBit, VkAccessFlags.ColorAttachmentReadBit | VkAccessFlags.ColorAttachmentWriteBit);
+        ImageBarrier(commandBuffer, image, VkImageLayout.TransferSrcOptimal, layout, VkPipelineStageFlags.TransferBit, VkAccessFlags.TransferReadBit, nextStage, nextAccess);
     }
 
     /// <summary>Waits for the frame that holds the copy and converts it to RGBA.</summary>

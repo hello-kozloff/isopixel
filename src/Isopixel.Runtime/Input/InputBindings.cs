@@ -84,6 +84,22 @@ public sealed class InputBindings
         return (int)key;
     }
 
+    /// <summary>The input name of a code (the reverse of <see cref="CodeOf"/>), or the number when no name matches.</summary>
+    internal static string NameOf(int code)
+    {
+        switch (code - MOUSE_BASE)
+        {
+            case (int)GlfwMouseButton.Left:
+                return "MouseLeft";
+            case (int)GlfwMouseButton.Right:
+                return "MouseRight";
+            case (int)GlfwMouseButton.Middle:
+                return "MouseMiddle";
+        }
+
+        return Enum.GetName((GlfwKey)code) ?? code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     public static InputBindings Parse(string json, string source)
     {
         using var document = JsonContent.Parse(json, source);

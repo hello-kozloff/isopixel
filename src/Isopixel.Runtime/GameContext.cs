@@ -2,6 +2,7 @@ using Brutal.GlfwApi;
 using Brutal.Numerics;
 using Isopixel.Core.Iso;
 using Isopixel.Runtime.Input;
+using Isopixel.Runtime.Probe;
 using Isopixel.Render;
 using Isopixel.World;
 
@@ -10,8 +11,9 @@ namespace Isopixel.Runtime;
 /// <summary>What the host gives the game at load: input actions, the GPU objects, the atlas and the shared state. The window stays inside the runtime.</summary>
 public sealed class GameContext
 {
-    internal GameContext(HostOptions options, GlfwWindow window, InputMap input, VulkanContext vulkan, FrameRenderer renderer, SpriteAtlas atlas, SpriteMasks masks, IsoCamera camera, FrameStats frameStats, WorldStats worldStats)
+    internal GameContext(HostOptions options, GlfwWindow window, InputMap input, VulkanContext vulkan, FrameRenderer renderer, SpriteAtlas atlas, SpriteMasks masks, IsoCamera camera, FrameStats frameStats, WorldStats worldStats, ProbeRegistry probe)
     {
+        Probe = probe;
         Options = options;
         Window = window;
         Input = input;
@@ -55,6 +57,12 @@ public sealed class GameContext
 
     public WorldStats WorldStats { get; }
 
+    /// <summary>
+    /// The debug probe's registry (ADR 0012): expose objects and add commands at load so tools (and Claude) can read and drive the game
+    /// over <c>--probe</c>. Always present; without <c>--probe</c> nothing listens and registering costs nothing per frame.
+    /// </summary>
+    public ProbeRegistry Probe { get; }
+
     /// <summary>Frames finished so far (splash frames not counted).</summary>
     public int Frames { get; internal set; }
 
@@ -70,5 +78,6 @@ public sealed class GameContext
     public void UseWorld(WorldMap world, ChunkMeshCache meshes, bool evict)
     {
         Streamer = new WorldStreamer(world, meshes, WorldStats, evict, Options.Automation);
+        Probe.UseWorld(world);
     }
 }

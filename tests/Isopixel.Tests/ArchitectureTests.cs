@@ -6,7 +6,7 @@ namespace Isopixel.Tests;
 /// <summary>
 /// Enforces the layout of docs/adr/0008 from the project files themselves, so the rules hold even before an assembly uses anything
 /// from its references: every project under src/, samples/ and tests/ is classified (engine, module, sample, tests), its references
-/// stay within its row of the allowed table, the module graph is acyclic, headless projects stay headless and deterministic, and the
+/// stay within its row of the allowed table (tools under tools/ reference no engine project), the module graph is acyclic, headless projects stay headless and deterministic, and the
 /// runtime owns the BRUTAL splash.
 /// </summary>
 public sealed class ArchitectureTests
@@ -17,6 +17,7 @@ public sealed class ArchitectureTests
         Module,
         Sample,
         Tests,
+        Tool,
     }
 
     private static readonly string[] _engine = ["Isopixel.Core", "Isopixel.World", "Isopixel.Sim", "Isopixel.Persistence", "Isopixel.Render", "Isopixel.Runtime"];
@@ -63,6 +64,9 @@ public sealed class ArchitectureTests
         ["Sample.Character"] = [.. _engine, .. _modules, "Sample.Character.Sim"],
 
         ["Isopixel.Tests"] = [.. _engine, .. _modules],
+
+        // Developer tools speak the engine's wire protocols only (the probe client, ADR 0012): no engine project.
+        ["Isopixel.Probe"] = [],
         ["Sample.Character.Tests"] = [.. _engine, .. _modules, "Sample.Character.Sim"],
     };
 
@@ -210,7 +214,7 @@ public sealed class ArchitectureTests
     private static Dictionary<string, (Kind, XDocument)> Discover()
     {
         var projects = new Dictionary<string, (Kind, XDocument)>();
-        foreach (var root in new[] { "src", "samples", "tests" })
+        foreach (var root in new[] { "src", "samples", "tests", "tools" })
         {
             foreach (var path in Directory.EnumerateFiles(Path.Combine(RepoRoot.Path, root), "*.csproj", SearchOption.AllDirectories))
             {
@@ -220,6 +224,7 @@ public sealed class ArchitectureTests
                     "src" when name.StartsWith("Isopixel.Modules.", StringComparison.Ordinal) => Kind.Module,
                     "src" => Kind.Engine,
                     "samples" => Kind.Sample,
+                    "tools" => Kind.Tool,
                     _ => Kind.Tests,
                 };
                 projects.Add(name, (kind, XDocument.Load(path)));

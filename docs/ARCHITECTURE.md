@@ -13,7 +13,7 @@ and a game is one `IGame` class run by `Isopixel.Runtime`. Decisions: [ADR 0008]
 | `Isopixel.Sim` | engine | Entity store with registered columns, entity definitions, fixed-tick simulation, `IEntityBehaviour`, animation sets, waypoint walker | Core, World |
 | `Isopixel.Persistence` | engine | Empty placeholder (E6) | Core, World, Sim |
 | `Isopixel.Render` | engine | Vulkan context, swapchain, sprite and model renderers, chunk mesh cache, cut, hole and sight contracts | Core, World, Sim, BRUTAL Vulkan/ImGui/GLFW |
-| `Isopixel.Runtime` | engine | App host: window, splash, frame loop, streaming, overlay, statistics, captures, smoke report | Core, World, Sim, Render |
+| `Isopixel.Runtime` | engine | App host: window, splash, frame loop, streaming, overlay, statistics, captures, smoke report, the probe (`--probe`, ADR 0012) | Core, World, Sim, Render |
 | `Isopixel.Modules.CharacterCamera` | module | `CameraRig` (follow camera) | Core |
 | `Isopixel.Modules.FogOfWar` | module | `SeenMemory` | World |
 | `Isopixel.Modules.BuildingInteriors` | module | `StructureMap`, `Cutaway`, `ViewCut` | World |
@@ -27,6 +27,7 @@ and a game is one `IGame` class run by `Isopixel.Runtime`. Decisions: [ADR 0008]
 | `Sample.Character` | sample | The executable: `CharacterGame : IGame`, `SampleOptions`, input, day clock, scripted walks | engine, modules, Sample.Character.Sim |
 | `Isopixel.Tests` | tests | Headless engine and module tests (155, no GPU) | engine, modules |
 | `Sample.Character.Tests` | tests | Headless tests that need sample content | engine, modules, Sample.Character.Sim |
+| `Isopixel.Probe` | tool | Probe client: command line and MCP server over stdio (`tools/`, `eng/probe.sh`) | none (wire protocol only) |
 
 The "References" column is each project's real list (the minimum it compiles with); the upper bound per project is the
 table in `tests/Isopixel.Tests/ArchitectureTests.cs`. Modules set `DisableTransitiveProjectReferences`, so a module only
@@ -183,3 +184,4 @@ Done in E0: the demo tile names and the terrain generator left the engine (`Samp
 - [ADR 0009](adr/0009-app-host-and-splash.md): the app host and the splash.
 - [ADR 0010](adr/0010-content-definitions.md): entity definitions, registered columns, tile shapes and tags, sprite manifest, schema versions.
 - [ADR 0011](adr/0011-input-actions.md): input actions owned by the runtime.
+- [ADR 0012](adr/0012-engine-probe.md): the engine probe, a loopback debug port (`--probe`) with commands on the main thread; the client (CLI and MCP server) lives in `tools/`.

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "isopixel": {
+      "command": "eng/probe.sh",
+      "args": ["mcp"]
+    }
+  }
+}

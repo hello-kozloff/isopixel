@@ -8,7 +8,8 @@ namespace Isopixel.Runtime;
 /// Host settings, parsed from the developer flags: --smoke-frames N, --smoke-resize, --present fifo|immediate|mailbox,
 /// --validation, --no-validation, --stock-imgui-platform (use Brutal's GlfwBackend.NewFrame, for comparison), --no-splash,
 /// --capture PATH (write the scene of frame --capture-frame N, default 120, as PNG without the UI, print the game's audit
-/// line, then quit), --capture-dir DIR with --capture-every N (write every Nth frame as DIR/frame_NNNNN.png without the UI).
+/// line, then quit), --capture-dir DIR with --capture-every N (write every Nth frame as DIR/frame_NNNNN.png without the UI),
+/// --probe (serve the debug probe on 127.0.0.1:47811, ADR 0012) or --probe-port N (on port N).
 /// </summary>
 public sealed record HostOptions
 {
@@ -43,6 +44,9 @@ public sealed record HostOptions
     public string? CaptureDir { get; init; }
 
     public int CaptureEvery { get; init; }
+
+    /// <summary>TCP port of the debug probe on the loopback interface (ADR 0012); 0 runs without it.</summary>
+    public int ProbePort { get; init; }
 
     /// <summary>Parses the host flags; every other argument goes to &lt;paramref name="rest"/&gt;, in order, for the game.</summary>
     public static HostOptions Parse(ReadOnlySpan<string> args, List<string> rest)
@@ -89,6 +93,12 @@ public sealed record HostOptions
                     break;
                 case "--capture-every" when i + 1 < args.Length:
                     options = options with { CaptureEvery = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture)) };
+                    break;
+                case "--probe":
+                    options = options with { ProbePort = Probe.ProbeServer.DEFAULT_PORT };
+                    break;
+                case "--probe-port" when i + 1 < args.Length:
+                    options = options with { ProbePort = int.Parse(args[++i], CultureInfo.InvariantCulture) };
                     break;
                 case "--no-splash":
                     options = options with { NoSplash = true };

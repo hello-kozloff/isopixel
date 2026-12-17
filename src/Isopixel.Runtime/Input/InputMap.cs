@@ -182,6 +182,44 @@ public sealed class InputMap
 
     internal void AddScroll(float steps) => _scrollPending += steps;
 
+    /// <summary>Every bound action (the game's file over the runtime defaults) and whether the game registered it, for the probe.</summary>
+    internal IEnumerable<(InputBinding Binding, bool Registered)> Bindings()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var source in new[] { _game, InputBindings.RuntimeDefaults })
+        {
+            if (source is null)
+                continue;
+            foreach (var name in source.Actions.Order(StringComparer.Ordinal))
+            {
+                if (seen.Add(name) && source.TryGet(name, out var binding))
+                    yield return (binding, _registered.ContainsKey(name));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The first input code bound to an action, for the probe to hold: buttons need no direction, axes take up, down, left, right
+    /// (2D) or prev, next (1D). Null when the action or the direction is unknown.
+    /// </summary>
+    internal int? CodeFor(string action, string? direction)
+    {
+        if (!Find(action, out var binding, out _))
+            return null;
+        var index = (binding.Kind, direction) switch
+        {
+            (InputActionKind.Button, null) => 0,
+            (InputActionKind.Axis1, "prev") => 0,
+            (InputActionKind.Axis1, "next") => 1,
+            (InputActionKind.Axis2, "up") => 0,
+            (InputActionKind.Axis2, "down") => 1,
+            (InputActionKind.Axis2, "left") => 2,
+            (InputActionKind.Axis2, "right") => 3,
+            _ => -1,
+        };
+        return index >= 0 ? binding.Codes[index][0] : null;
+    }
+
     /// <summary>Reads the inputs once for this frame (the runtime calls it before the game's update).</summary>
     internal void Update()
     {

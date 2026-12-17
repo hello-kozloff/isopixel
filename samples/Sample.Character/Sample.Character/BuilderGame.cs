@@ -61,7 +61,21 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         var palette = TilePalette.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "palette.json"))), "defs/palette.json", _tiles);
         _editor = new WorldEditor(context, _world, _tiles, _stats) { Selected = _tiles.IdOf("wall_brick"), Palette = palette };
         _save = context.Input.Button("map.save");
+
+        var probe = context.Probe;
+        probe.UseTiles(_tiles);
+        probe.Expose("game", this);
+        probe.Expose("editor", _editor);
+        probe.Expose("saved", _saved);
+        probe.Command("map.info", "The builder's map file: path, saved chunks, unsaved edits, the last status line.", "", _ => MapInfo());
+        probe.Command("map.save", "Saves the map file now (as F5 does).", "", _ =>
+        {
+            Save();
+            return MapInfo();
+        });
     }
+
+    private object MapInfo() => new { path = Path.GetFullPath(_path), savedChunks = _saved.Count, edits = _stats.Edits, unsaved = _stats.Edits - _savedEdits, status = _status, level = _editor.Level, selected = _tiles.IsDefined(_editor.Selected) ? _tiles[_editor.Selected].Name : "-" };
 
     public void Update(in GameFrame frame)
     {

@@ -160,6 +160,18 @@ public sealed class EntityStore
     /// <summary>Names of the registered columns in registration order.</summary>
     public ReadOnlySpan<string> ColumnNames => _columnNames.AsSpan(0, _columnCount);
 
+    /// <summary>A registered column by name, untyped (tools and the probe read columns they do not know the type of).</summary>
+    public Array GetColumn(string name)
+    {
+        for (var i = 0; i < _columnCount; i++)
+        {
+            if (_columnNames[i] == name)
+                return _columns[i];
+        }
+
+        throw new KeyNotFoundException($"No column named '{name}'");
+    }
+
     /// <summary>The generation of a slot (for building an id from a slot index).</summary>
     public int GenerationAt(int index) => _generation[index];
 

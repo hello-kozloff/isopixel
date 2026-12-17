@@ -11,6 +11,7 @@ using Isopixel.Core.Iso;
 using Isopixel.Core.Timing;
 using Isopixel.Render;
 using Isopixel.Runtime.Input;
+using Isopixel.Runtime.Probe;
 using Isopixel.Sim;
 using Microsoft.Extensions.Logging;
 
@@ -37,6 +38,14 @@ public static class GameHost
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(options);
 
+        // Before the logger takes the console writers: the probe's log command reads everything printed from here on.
+        ProbeLog? probeLog = null;
+        if (options.ProbePort > 0)
+        {
+            probeLog = new ProbeLog();
+            probeLog.Install();
+        }
+
         LogSystem.Initialize(builder =>
         {
             builder.SetMinimumLevel(LogLevel.Information);
@@ -55,7 +64,7 @@ public static class GameHost
         var imguiContext = ImGui.CreateContext();
         try
         {
-            return RunLoop(game, options);
+            return RunLoop(game, options, probeLog);
         }
         finally
         {
@@ -64,14 +73,20 @@ public static class GameHost
         }
     }
 
-    private static int RunLoop(IGame game, HostOptions options)
+    private static int RunLoop(IGame game, HostOptions options, ProbeLog? probeLog)
     {
         var setup = game.Configure(options);
+        var probeRegistry = new ProbeRegistry();
+        // Disposed before GLFW terminates: its connection threads call glfwPostEmptyEvent.
+        using var probe = probeLog is null ? null : StartProbe(options.ProbePort, probeRegistry, probeLog);
         Glfw.WindowHint(GlfwWindowHint.ClientApi, Glfw.Constants.GLFW_NO_API);
 
         // Declared first so it is disposed last, after everything that renders to its surface.
         using var window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = options.Title, Size = options.WindowSize });
-        var input = new InputMap(new GlfwKeySource(window), options.Automation);
+        IKeySource keys = new GlfwKeySource(window);
+        if (probe is not null)
+            keys = probe.WrapKeys(keys);
+        var input = new InputMap(keys, options.Automation);
         window.OnScroll += (_, offset) => input.AddScroll((float)offset.Y);
         // Quit is an event (also during the splash and in automation runs), matched against the host.quit binding.
         window.OnKey += (handle, key, _, _, _) =>
@@ -98,11 +113,12 @@ public static class GameHost
         var stats = new FrameStats();
         var worldStats = new WorldStats();
         var camera = new IsoCamera();
-        var host = new GameContext(options, window, input, context, renderer, atlas, masks, camera, stats, worldStats);
+        var host = new GameContext(options, window, input, context, renderer, atlas, masks, camera, stats, worldStats, probeRegistry);
         try
         {
+            probe?.Attach(host);
             game.Load(host);
-            Loop(game, host, platform);
+            Loop(game, host, platform, probe);
             if (options.SmokeFrames > 0)
                 Console.WriteLine(BuildReport(context, renderer, stats, worldStats, host.Frames));
             game.WriteReport(Console.Out);
@@ -116,7 +132,19 @@ public static class GameHost
         return VulkanContext.ValidationErrorCount == 0 ? 0 : 1;
     }
 
-    private static void Loop(IGame game, GameContext host, ImGuiPlatform platform)
+    private static ProbeHost StartProbe(int port, ProbeRegistry registry, ProbeLog log)
+    {
+        try
+        {
+            return new ProbeHost(port, registry, log);
+        }
+        catch (System.Net.Sockets.SocketException e)
+        {
+            throw new InvalidOperationException($"probe: cannot listen on 127.0.0.1:{port} ({e.SocketErrorCode}); another game with --probe is running? Use --probe-port N", e);
+        }
+    }
+
+    private static void Loop(IGame game, GameContext host, ImGuiPlatform platform, ProbeHost? probe)
     {
         var options = host.Options;
         var window = host.Window;
@@ -138,6 +166,8 @@ public static class GameHost
         while (!window.ShouldClose)
         {
             Glfw.PollEvents();
+            // Probe calls run here, between frames, on the main thread: before the game reads input and updates.
+            probe?.Pump(frames);
             if (window.IsIconified)
             {
                 Glfw.WaitEvents();
@@ -174,9 +204,12 @@ public static class GameHost
             var sceneStart = Stopwatch.GetTimestamp();
             var paced = pacer.Step(period / 1000.0);
             var deltaSeconds = options.FixedStep ? 1f / 120f : (float)Math.Min(paced, 0.1);
+            if (probe is not null)
+                deltaSeconds = probe.Apply(deltaSeconds);
             var auditFrame = options.CapturePath is not null && frames + 1 == options.CaptureFrame;
             var frame = new GameFrame(frames, deltaSeconds, period, framebuffer, window.ContentScale, runStart, auditFrame);
             host.Input.Update();
+            probe?.AfterInputRead();
             game.Update(frame);
 
             if (streamer is not null)
@@ -217,12 +250,13 @@ public static class GameHost
             game.DrawTools(frame);
             ImGui.Render();
             var uiMs = Stopwatch.GetElapsedTime(uiStart).TotalMilliseconds;
+            var probeCapture = probe is not null && renderer.CaptureRequested; // a probe screenshot copies the frame and allocates
             renderer.EndFrame(ImGui.GetDrawData(), output.View);
             var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
             lastFrameStart = frameStart;
             frames++;
             host.Frames = frames;
-            var steady = Stopwatch.GetElapsedTime(runStart, frameStart) > _warmup && auditLine is null; // capture frames copy and allocate
+            var steady = Stopwatch.GetElapsedTime(runStart, frameStart) > _warmup && auditLine is null && !probeCapture; // capture frames copy and allocate
             stats.Record(frames, period, platformMs, uiMs, sceneMs, renderer.LastTimings, allocated, steady);
 
             if (options.SmokeFrames > 0)
