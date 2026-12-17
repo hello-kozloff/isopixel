@@ -1,4 +1,5 @@
 using Isopixel.Core.Content;
+using Isopixel.Modules.Items;
 using Isopixel.Sim;
 using Isopixel.World;
 
@@ -116,7 +117,7 @@ public sealed class EntityDefTests
     public void ImmobileDefinitionsNeverMoveButKeepTheirPreviousPosition()
     {
         var sim = Sim(TestDefs.Registry);
-        var stack = sim.Store.CreateItem(TestDefs.ItemStack, 1, 2, 6.5f, 6.5f, 0);
+        var stack = ItemColumns.Register(sim.Store, TestDefs.ItemStack).CreateItem(1, 2, 6.5f, 6.5f, 0);
         sim.Store.MoveX[stack.Index] = 1f; // ignored: immobile
         sim.Store.Lift[stack.Index] = 0.5f;
         sim.Tick();

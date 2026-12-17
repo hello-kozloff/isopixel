@@ -10,7 +10,7 @@ public static class SampleSim
     public static EntitySimulation Create(WorldMap world, TileRegistry tiles, EntityDefRegistry defs, AnimationSet animations, EntityStore store, uint seed)
     {
         var sim = new EntitySimulation(world, tiles, defs, animations, store, seed);
-        sim.SetBehaviour(defs.IdOf("wanderer"), new WandererBehaviour());
+        sim.SetBehaviour(defs.IdOf("wanderer"), new WandererBehaviour(store));
         return sim;
     }
 }

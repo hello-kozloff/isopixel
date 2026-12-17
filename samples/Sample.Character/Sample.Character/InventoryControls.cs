@@ -11,7 +11,7 @@ namespace Sample.Character;
 /// G picks up the nearest item within reach of the player, H drops the selected slot's stack, comma and period move the selection.
 /// Also draws the inventory window. Keys are edge triggered and ignored while ImGui wants the keyboard.
 /// </summary>
-internal sealed class InventoryControls(GlfwWindow window, EntitySimulation sim, ushort stackDef, EntityId player, Inventory inventory, ItemRegistry items)
+internal sealed class InventoryControls(GlfwWindow window, EntitySimulation sim, ItemColumns stacks, EntityId player, Inventory inventory, ItemRegistry items)
 {
     private const float REACH = 1.25f;
 
@@ -30,7 +30,7 @@ internal sealed class InventoryControls(GlfwWindow window, EntitySimulation sim,
         var grab = IsDown(GlfwKey.G) && !wants;
         if (grab && !_grabDown)
         {
-            var item = ItemActions.PickUp(sim, stackDef, player, inventory, REACH, out var taken);
+            var item = ItemActions.PickUp(sim, stacks, player, inventory, REACH, out var taken);
             Message = item == ItemRegistry.NONE ? "nothing in reach, or no room" : $"picked up {taken} {items[item].Name}";
         }
 
@@ -40,7 +40,7 @@ internal sealed class InventoryControls(GlfwWindow window, EntitySimulation sim,
         if (drop && !_dropDown && inventory.ItemAt(Selected) != ItemRegistry.NONE)
         {
             var name = items[inventory.ItemAt(Selected)].Name;
-            var dropped = ItemActions.Drop(sim, stackDef, player, inventory, Selected, int.MaxValue);
+            var dropped = ItemActions.Drop(sim, stacks, player, inventory, Selected, int.MaxValue);
             Message = $"dropped {dropped} {name}";
         }
 

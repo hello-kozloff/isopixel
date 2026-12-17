@@ -128,8 +128,9 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         var stack = defs.IdOf("item_stack");
         _store = new EntityStore(Math.Max(1024, _options.Entities + 16));
         _sim = SampleSim.Create(_world, tiles, defs, animations, _store, _options.Seed);
+        var stacks = ItemColumns.Register(_store, stack);
         _entitySprites = new EntitySpriteBuilder(_store, defs, animations, animationFrames);
-        _itemSprites = new ItemSpriteBuilder(_store, stack, itemRegions);
+        _itemSprites = new ItemSpriteBuilder(_store, stacks, itemRegions);
         var inventory = new Inventory(items, 12);
         var model = GlbReader.Parse(File.ReadAllBytes(ContentLoader.ModelPath(manifest, "person")));
         var palette = AnimationPalette.Build(model, MODEL_PALETTE_FPS);
@@ -149,10 +150,10 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
                 _store.FaceX[_player.Index] = (sbyte)(Facing8.Dx(_scenario.Facing) - Facing8.Dy(_scenario.Facing) >= 0 ? 1 : -1);
             }
 
-            ItemScatter.Around(_sim, stack, items, _options.StartX, _options.StartY, 30, 3, _options.Seed);
+            ItemScatter.Around(_sim, stacks, items, _options.StartX, _options.StartY, 30, 3, _options.Seed);
         }
 
-        _inventoryControls = new InventoryControls(window, _sim, stack, _player, inventory, items);
+        _inventoryControls = new InventoryControls(window, _sim, stacks, _player, inventory, items);
 
         _dayClock = new DayClock(window, _options.Hour, _options.DaySeconds, _options.Automation);
         _entityLight = new EntityLight(_world);

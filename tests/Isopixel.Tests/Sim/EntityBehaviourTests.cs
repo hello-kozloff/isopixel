@@ -1,3 +1,4 @@
+using Isopixel.Modules.Items;
 using Isopixel.Sim;
 using Isopixel.World;
 
@@ -53,8 +54,9 @@ public sealed class EntityBehaviourTests
         sim.SetBehaviour(TestDefs.Person, recorder);
         sim.SetBehaviour(TestDefs.Wanderer, recorder);
         Assert.Equal(7u, sim.Seed);
+        var stacks = ItemColumns.Register(sim.Store, TestDefs.ItemStack);
         var player = sim.SpawnNear(TestDefs.Person, 4.5f, 4.5f, 0);
-        sim.Store.CreateItem(TestDefs.ItemStack, 1, 1, 5.5f, 5.5f, 0);
+        stacks.CreateItem(1, 1, 5.5f, 5.5f, 0);
         var gone = sim.SpawnNear(TestDefs.Wanderer, 6.5f, 6.5f, 0);
         var wanderer = sim.SpawnNear(TestDefs.Wanderer, 8.5f, 8.5f, 0);
         sim.Store.Destroy(gone);

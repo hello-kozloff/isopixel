@@ -5,19 +5,30 @@ namespace Sample.Character;
 
 /// <summary>
 /// The sample's wanderers: every so often (0.5 to 3 s, hashed from the seed, the entity index and the tick) pick one of the
-/// eight compass directions or stand still (4 in 12), and choose again on the next tick after bumping into something.
+/// eight compass directions or stand still (4 in 12), and choose again on the next tick after bumping into something. The tick of the next
+/// choice is the behaviour's own column on the entity store (<see cref="THINK_AT_COLUMN"/>).
 /// </summary>
 public sealed class WandererBehaviour : IEntityBehaviour
 {
+    public const string THINK_AT_COLUMN = "wanderer.thinkAt";
+
     private const uint THINK_SALT = 0x6a09e667;
     private const int MIN_THINK_TICKS = EntitySimulation.TICK_RATE / 2;
     private const int THINK_SPREAD = EntitySimulation.TICK_RATE * 5 / 2;
 
     private static readonly (float X, float Y)[] _directions = BuildDirections();
 
+    private readonly long[] _thinkAt;
+
+    /// <summary>Registers the think column on <paramref name="store"/>: create the behaviour before the first entity.</summary>
+    public WandererBehaviour(EntityStore store)
+    {
+        _thinkAt = store.AddColumn<long>(THINK_AT_COLUMN);
+    }
+
     public void BeforeMove(EntitySimulation sim, int index)
     {
-        if (sim.TickNumber >= sim.Store.ThinkAt[index])
+        if (sim.TickNumber >= _thinkAt[index])
             Think(sim, index);
     }
 
@@ -25,10 +36,10 @@ public sealed class WandererBehaviour : IEntityBehaviour
     {
         var s = sim.Store;
         if (!moved && (s.MoveX[index] != 0 || s.MoveY[index] != 0))
-            s.ThinkAt[index] = sim.TickNumber; // bumped into something: choose again next tick
+            _thinkAt[index] = sim.TickNumber; // bumped into something: choose again next tick
     }
 
-    private static void Think(EntitySimulation sim, int i)
+    private void Think(EntitySimulation sim, int i)
     {
         var s = sim.Store;
         var h = Hashing.Hash2(i, (int)sim.TickNumber, sim.Seed ^ THINK_SALT);
@@ -44,7 +55,7 @@ public sealed class WandererBehaviour : IEntityBehaviour
             s.MoveY[i] = _directions[choice].Y;
         }
 
-        s.ThinkAt[i] = sim.TickNumber + MIN_THINK_TICKS + (h >> 8) % THINK_SPREAD;
+        _thinkAt[i] = sim.TickNumber + MIN_THINK_TICKS + (h >> 8) % THINK_SPREAD;
     }
 
     /// <summary>The eight compass directions in world axes, normalized.</summary>

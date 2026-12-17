@@ -15,15 +15,15 @@ public sealed class ItemSpriteBuilder
 
     private readonly EntityStore _store;
     private readonly SpriteRegion[] _regions;
-    private readonly ushort _stackDef;
+    private readonly ItemColumns _items;
 
-    /// <param name="store">Entities to draw; only those of <paramref name="stackDef"/> are used.</param>
-    /// <param name="stackDef">The item stack entity definition.</param>
+    /// <param name="store">Entities to draw; only item stacks are used.</param>
+    /// <param name="items">The item columns of <paramref name="store"/> (stack definition, item kind per slot).</param>
     /// <param name="regions">Atlas region per item id (index 0 unused).</param>
-    public ItemSpriteBuilder(EntityStore store, ushort stackDef, SpriteRegion[] regions)
+    public ItemSpriteBuilder(EntityStore store, ItemColumns items, SpriteRegion[] regions)
     {
         _store = store;
-        _stackDef = stackDef;
+        _items = items;
         _regions = regions;
     }
 
@@ -35,7 +35,7 @@ public sealed class ItemSpriteBuilder
         total = 0;
         for (var i = 0; i < s.HighWater; i++)
         {
-            if (!s.IsAliveAt(i) || s.Def[i] != _stackDef)
+            if (!s.IsAliveAt(i) || s.Def[i] != _items.Def)
                 continue;
 
             var x = s.X[i];
@@ -44,7 +44,7 @@ public sealed class ItemSpriteBuilder
             var opacity = (uint)i < (uint)opacities.Length ? opacities[i] : 1f;
             if (level > maxLevel || opacity <= 0f)
                 continue;
-            var region = _regions[s.Item[i]];
+            var region = _regions[_items.Item[i]];
             var (sx, sy) = IsoProjection.ToScreen(x, y, level);
             var left = sx - region.Width / 2f;
             var top = sy - region.Height;

@@ -42,7 +42,7 @@ public sealed class ItemTests
         }
     }
 
-    private static (WorldMap World, EntitySimulation Sim, ItemRegistry Items) Setup()
+    private static (WorldMap World, EntitySimulation Sim, ItemRegistry Items, ItemColumns Columns) Setup()
     {
         var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Flat());
@@ -53,7 +53,7 @@ public sealed class ItemTests
         }
 
         var sim = new EntitySimulation(world, tiles, TestDefs.Registry, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(256), 1);
-        return (world, sim, ItemRegistry.Parse(ITEMS, "items.json"));
+        return (world, sim, ItemRegistry.Parse(ITEMS, "items.json"), ItemColumns.Register(sim.Store, TestDefs.ItemStack));
     }
 
     [Fact]
@@ -102,8 +102,8 @@ public sealed class ItemTests
     [Fact]
     public void ItemsStandStillAndDoNotAnimate()
     {
-        var (_, sim, items) = Setup();
-        var id = sim.Store.CreateItem(TestDefs.ItemStack, items.IdOf("apple"), 2, 10.5f, 10.5f, 0);
+        var (_, sim, items, columns) = Setup();
+        var id = columns.CreateItem(items.IdOf("apple"), 2, 10.5f, 10.5f, 0);
         for (var i = 0; i < 40; i++)
             sim.Tick();
         Assert.Equal(10.5f, sim.Store.X[id.Index]);
@@ -114,54 +114,54 @@ public sealed class ItemTests
     [Fact]
     public void PickUpTakesTheNearestStackInReachOnTheSameLevel()
     {
-        var (_, sim, items) = Setup();
+        var (_, sim, items, columns) = Setup();
         var inventory = new Inventory(items, 4);
         var player = sim.SpawnNear(TestDefs.Person, 10.5f, 10.5f, 0);
-        var far = sim.Store.CreateItem(TestDefs.ItemStack, 1, 1, 14.5f, 10.5f, 0);
-        var near = sim.Store.CreateItem(TestDefs.ItemStack, 2, 3, 11f, 10.5f, 0);
-        var upstairs = sim.Store.CreateItem(TestDefs.ItemStack, 1, 1, 10.5f, 10.5f, 1);
+        var far = columns.CreateItem(1, 1, 14.5f, 10.5f, 0);
+        var near = columns.CreateItem(2, 3, 11f, 10.5f, 0);
+        var upstairs = columns.CreateItem(1, 1, 10.5f, 10.5f, 1);
 
-        var item = ItemActions.PickUp(sim, TestDefs.ItemStack, player, inventory, 1.25f, out var taken);
+        var item = ItemActions.PickUp(sim, columns, player, inventory, 1.25f, out var taken);
 
         Assert.Equal(2, item);
         Assert.Equal(3, taken);
         Assert.False(sim.Store.IsAlive(near));
         Assert.True(sim.Store.IsAlive(far));
         Assert.True(sim.Store.IsAlive(upstairs));
-        Assert.Equal(ItemRegistry.NONE, ItemActions.PickUp(sim, TestDefs.ItemStack, player, inventory, 1.25f, out _));
+        Assert.Equal(ItemRegistry.NONE, ItemActions.PickUp(sim, columns, player, inventory, 1.25f, out _));
     }
 
     [Fact]
     public void PickUpLeavesWhatDoesNotFitOnTheGround()
     {
-        var (_, sim, items) = Setup();
+        var (_, sim, items, columns) = Setup();
         var inventory = new Inventory(items, 1);
         inventory.Add(1, 3);
         var player = sim.SpawnNear(TestDefs.Person, 10.5f, 10.5f, 0);
-        var stack = sim.Store.CreateItem(TestDefs.ItemStack, 1, 5, 10.5f, 10.5f, 0);
+        var stack = columns.CreateItem(1, 5, 10.5f, 10.5f, 0);
 
-        Assert.Equal(1, ItemActions.PickUp(sim, TestDefs.ItemStack, player, inventory, 1.25f, out var taken));
+        Assert.Equal(1, ItemActions.PickUp(sim, columns, player, inventory, 1.25f, out var taken));
         Assert.Equal(1, taken);
         Assert.Equal(4, inventory.AmountAt(0));
         Assert.True(sim.Store.IsAlive(stack));
-        Assert.Equal(4, sim.Store.Amount[stack.Index]);
-        Assert.Equal(ItemRegistry.NONE, ItemActions.PickUp(sim, TestDefs.ItemStack, player, inventory, 1.25f, out taken));
+        Assert.Equal(4, columns.Amount[stack.Index]);
+        Assert.Equal(ItemRegistry.NONE, ItemActions.PickUp(sim, columns, player, inventory, 1.25f, out taken));
         Assert.Equal(0, taken);
     }
 
     [Fact]
     public void DropPutsTheStackAtTheFeetAndCanBePickedUpAgain()
     {
-        var (_, sim, items) = Setup();
+        var (_, sim, items, columns) = Setup();
         var inventory = new Inventory(items, 2);
         var player = sim.SpawnNear(TestDefs.Person, 10.5f, 10.5f, 0);
         inventory.Add(2, 7);
 
-        Assert.Equal(7, ItemActions.Drop(sim, TestDefs.ItemStack, player, inventory, 0, int.MaxValue));
+        Assert.Equal(7, ItemActions.Drop(sim, columns, player, inventory, 0, int.MaxValue));
         Assert.Equal(ItemRegistry.NONE, inventory.ItemAt(0));
-        Assert.Equal(0, ItemActions.Drop(sim, TestDefs.ItemStack, player, inventory, 0, 1));
+        Assert.Equal(0, ItemActions.Drop(sim, columns, player, inventory, 0, 1));
 
-        Assert.Equal(2, ItemActions.PickUp(sim, TestDefs.ItemStack, player, inventory, 0.5f, out var taken));
+        Assert.Equal(2, ItemActions.PickUp(sim, columns, player, inventory, 0.5f, out var taken));
         Assert.Equal(7, taken);
         Assert.Equal(7, inventory.CountOf(2));
     }
@@ -169,7 +169,7 @@ public sealed class ItemTests
     [Fact]
     public void WaterCannotBeWalkedInto()
     {
-        var (world, sim, _) = Setup();
+        var (world, sim, _, columns) = Setup();
         for (var x = 12; x < 20; x++)
         {
             for (var y = 0; y < 20; y++)
@@ -192,14 +192,14 @@ public sealed class ItemTests
     [Fact]
     public void ScatterIsDeterministicAndOnlyUsesStandableGround()
     {
-        var (world, sim, items) = Setup();
+        var (world, sim, items, columns) = Setup();
         for (var x = 10; x < 14; x++)
         {
             for (var y = 10; y < 14; y++)
                 world.SetTile(x, y, 0, 2);
         }
 
-        var count = ItemScatter.Around(sim, TestDefs.ItemStack, items, 12, 12, 10, 20, 5);
+        var count = ItemScatter.Around(sim, columns, items, 12, 12, 10, 20, 5);
         Assert.True(count > 10);
         var again = Setup();
         for (var x = 10; x < 14; x++)
@@ -208,7 +208,7 @@ public sealed class ItemTests
                 again.World.SetTile(x, y, 0, 2);
         }
 
-        Assert.Equal(count, ItemScatter.Around(again.Sim, TestDefs.ItemStack, again.Items, 12, 12, 10, 20, 5));
+        Assert.Equal(count, ItemScatter.Around(again.Sim, again.Columns, again.Items, 12, 12, 10, 20, 5));
 
         var store = sim.Store;
         var seen = 0;
@@ -218,8 +218,8 @@ public sealed class ItemTests
                 continue;
             seen++;
             Assert.True(sim.Standable((int)MathF.Floor(store.X[i]), (int)MathF.Floor(store.Y[i]), store.Level[i]));
-            Assert.True(items.IsDefined(store.Item[i]));
-            Assert.InRange(store.Amount[i], 1, items[store.Item[i]].StackMax);
+            Assert.True(items.IsDefined(columns.Item[i]));
+            Assert.InRange(columns.Amount[i], 1, items[columns.Item[i]].StackMax);
         }
 
         Assert.Equal(count, seen);
@@ -228,13 +228,13 @@ public sealed class ItemTests
     [Fact]
     public void ItemSpritesAreOneInstancePerStackAndPeopleBuildersSkipThem()
     {
-        var (_, sim, items) = Setup();
-        sim.Store.CreateItem(TestDefs.ItemStack, 1, 2, 10.5f, 10.5f, 0);
-        sim.Store.CreateItem(TestDefs.ItemStack, 2, 2, 12.5f, 10.5f, 0);
+        var (_, sim, items, columns) = Setup();
+        columns.CreateItem(1, 2, 10.5f, 10.5f, 0);
+        columns.CreateItem(2, 2, 12.5f, 10.5f, 0);
         var regions = new SpriteRegion[items.Count + 1];
         regions[1] = new SpriteRegion(0, 0, 0, 1, 1, 10, 10);
         regions[2] = new SpriteRegion(0, 0, 0, 1, 1, 16, 8);
-        var builder = new ItemSpriteBuilder(sim.Store, TestDefs.ItemStack, regions);
+        var builder = new ItemSpriteBuilder(sim.Store, columns, regions);
         var output = new SpriteInstance[8];
 
         var count = builder.Build(output, -1e5f, -1e5f, 2e5f, 2e5f, 7, default, null, out var total);

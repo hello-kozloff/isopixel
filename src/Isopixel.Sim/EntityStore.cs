@@ -14,6 +14,10 @@ public sealed class EntityStore
     private readonly int[] _generation;
     private readonly int[] _free;
     private int _freeCount;
+    private Array[] _columns = new Array[4];
+    private string[] _columnNames = new string[4];
+    private int _columnCount;
+    private bool _created;
 
     public EntityStore(int capacity)
     {
@@ -45,9 +49,6 @@ public sealed class EntityStore
         FacingPending = new byte[capacity];
         FacingHeld = new byte[capacity];
         Def = new ushort[capacity];
-        ThinkAt = new long[capacity];
-        Item = new ushort[capacity];
-        Amount = new int[capacity];
     }
 
     public int Capacity { get; }
@@ -128,14 +129,36 @@ public sealed class EntityStore
     /// <summary>The entity definition of each slot (an id of the <see cref="EntityDefRegistry"/> the simulation uses).</summary>
     public ushort[] Def { get; }
 
-    /// <summary>Tick at which a wanderer picks its next direction.</summary>
-    public long[] ThinkAt { get; }
+    /// <summary>
+    /// Registers a column of a module or game: a <typeparamref name="T"/> per slot (the store's capacity), zeroed by every
+    /// <see cref="Create"/>. Call before the first <see cref="Create"/>; a second column of the same name is an error.
+    /// </summary>
+    public T[] AddColumn<T>(string name)
+        where T : unmanaged
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (_created)
+            throw new InvalidOperationException($"Column '{name}' registered after the first Create: register columns before any entity exists");
+        for (var i = 0; i < _columnCount; i++)
+        {
+            if (_columnNames[i] == name)
+                throw new InvalidOperationException($"Column '{name}' is already registered");
+        }
 
-    /// <summary>For item stacks: the item kind (an id of the item registry); 0 for everything else.</summary>
-    public ushort[] Item { get; }
+        var column = new T[Capacity];
+        if (_columnCount == _columns.Length)
+        {
+            Array.Resize(ref _columns, _columns.Length * 2);
+            Array.Resize(ref _columnNames, _columnNames.Length * 2);
+        }
 
-    /// <summary>For item stacks: how many are in the stack.</summary>
-    public int[] Amount { get; }
+        _columns[_columnCount] = column;
+        _columnNames[_columnCount++] = name;
+        return column;
+    }
+
+    /// <summary>Names of the registered columns in registration order.</summary>
+    public ReadOnlySpan<string> ColumnNames => _columnNames.AsSpan(0, _columnCount);
 
     /// <summary>The generation of a slot (for building an id from a slot index).</summary>
     public int GenerationAt(int index) => _generation[index];
@@ -183,20 +206,11 @@ public sealed class EntityStore
         FacingPending[index] = Facing8.DEFAULT;
         FacingHeld[index] = 0;
         Def[index] = def;
-        ThinkAt[index] = 0;
-        Item[index] = 0;
-        Amount[index] = 0;
+        for (var c = 0; c < _columnCount; c++)
+            Array.Clear(_columns[c], index, 1);
+        _created = true;
         Count++;
         return new EntityId(index, _generation[index]);
-    }
-
-    /// <summary>Drops a stack of items (an entity of the immobile definition <paramref name="def"/>) at a position (items never collide, so any position is fine).</summary>
-    public EntityId CreateItem(ushort def, ushort item, int amount, float x, float y, int level)
-    {
-        var id = Create(def, x, y, level);
-        Item[id.Index] = item;
-        Amount[id.Index] = amount;
-        return id;
     }
 
     /// <summary>Removes an entity; false (and no change) for a stale or unknown id.</summary>

@@ -378,6 +378,7 @@
         "dependencies": {
           "Ahwoo.BRUTAL.Core": "[2026.10.4, )",
           "Isopixel.Core": "[1.0.0, )",
+          "Isopixel.Modules.Items": "[1.0.0, )",
           "Isopixel.Render": "[1.0.0, )",
           "Isopixel.Sim": "[1.0.0, )"
         }
