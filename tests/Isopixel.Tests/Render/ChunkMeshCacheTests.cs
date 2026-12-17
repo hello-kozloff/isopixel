@@ -5,7 +5,7 @@ namespace Isopixel.Tests.Render;
 
 public sealed class ChunkMeshCacheTests
 {
-    private const string TILES = """{ "tiles": [ { "name": "floor" }, { "name": "block", "offsetY": -96, "layer": 4 } ] }""";
+    private const string TILES = """{ "schema": 1, "tiles": [ { "name": "floor" }, { "name": "block", "offsetY": -96, "layer": 4 } ] }""";
 
     private sealed class FlatGenerator(ushort tile) : ITerrainGenerator
     {
@@ -21,7 +21,7 @@ public sealed class ChunkMeshCacheTests
 
     private static (WorldMap World, ChunkMeshCache Cache) Setup()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         SpriteRegion[] regions = [default, new(0, 0, 0, 0.1f, 0.1f, 64, 32), new(1, 0, 0, 0.1f, 0.2f, 64, 128)];
         return (new WorldMap(new FlatGenerator(1)), new ChunkMeshCache(tiles, regions, regions));
     }
@@ -107,6 +107,6 @@ public sealed class ChunkMeshCacheTests
     [Fact]
     public void RejectsRegionTableOfWrongLength()
     {
-        Assert.Throws<ArgumentException>(() => new ChunkMeshCache(TileRegistry.Parse(TILES), [default], [default]));
+        Assert.Throws<ArgumentException>(() => new ChunkMeshCache(TileRegistry.Parse(TILES, "tiles.json"), [default], [default]));
     }
 }

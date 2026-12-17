@@ -9,7 +9,7 @@ namespace Sample.Character.Tests.World;
 public sealed class VisionFieldTests
 {
     private const string TILES = """
-        { "tiles": [
+        { "schema": 1, "tiles": [
           { "name": "grass_a" },
           { "name": "floor_wood" },
           { "name": "block_stone", "solid": true, "offsetY": -96, "layer": 4 },
@@ -20,7 +20,7 @@ public sealed class VisionFieldTests
         """;
 
     private const string ANIMS = """
-        { "clips": [ { "name": "person_idle", "fps": 1, "frames": ["a"] }, { "name": "person_walk", "fps": 5, "frames": ["a"] } ] }
+        { "schema": 1, "clips": [ { "name": "person_idle", "fps": 1, "frames": ["a"] }, { "name": "person_walk", "fps": 5, "frames": ["a"] } ] }
         """;
 
     private sealed class Ground(ushort tile) : ITerrainGenerator
@@ -38,7 +38,7 @@ public sealed class VisionFieldTests
     /// <summary>Room x 10..14, y 10..13, roofed, door in the south wall at x = 12 (north edges of y = 14), a window at x = 14.</summary>
     private static (WorldMap World, TileRegistry Tiles) House()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         for (var y = -1; y <= 1; y++)
         {
@@ -90,7 +90,7 @@ public sealed class VisionFieldTests
         var vision = Look(world, tiles, 14.5f, 12.5f, 2);
         Assert.True(vision.CanSee(14, 16), "through the window");
 
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), new EntityStore(4), 1);
+        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(4), 1);
         var walker = sim.SpawnNear(EntityKind.Player, 14.5f, 13.5f, 0);
         for (var i = 0; i < 40; i++)
         {
@@ -173,7 +173,7 @@ public sealed class VisionFieldTests
     [Fact]
     public void AChunkThatLoadsAfterTheBlockersWereFilledIsNoticed()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         // The 3x3 chunks around chunk (0, 0), except the east neighbour (1, 0): it streams in later.
         for (var y = -1; y <= 1; y++)
@@ -235,7 +235,7 @@ public sealed class VisionFieldTests
     public void AFadedEntityReachesZeroInThreeTenths()
     {
         var (world, tiles) = House();
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), new EntityStore(4), 1);
+        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(4), 1);
         var player = sim.SpawnNear(EntityKind.Player, 12.5f, 12.5f, 0);
         var other = sim.SpawnNear(EntityKind.Player, 25.5f, 12.5f, 0);
         var vision = Look(world, tiles, 12.5f, 12.5f, 2);

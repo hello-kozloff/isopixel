@@ -6,10 +6,10 @@ namespace Isopixel.Tests.Sim;
 /// <summary>The per-kind behaviour hook of <see cref="EntitySimulation"/> (<see cref="IEntityBehaviour"/>).</summary>
 public sealed class EntityBehaviourTests
 {
-    private const string TILES = """{ "tiles": [ { "name": "grass_a" } ] }""";
+    private const string TILES = """{ "schema": 1, "tiles": [ { "name": "grass_a" } ] }""";
 
     private const string ANIMS = """
-        { "clips": [
+        { "schema": 1, "clips": [
           { "name": "person_idle", "fps": 1, "frames": ["a"] },
           { "name": "person_walk", "fps": 5, "frames": ["w0", "a", "w1", "a"] }
         ] }
@@ -42,7 +42,7 @@ public sealed class EntityBehaviourTests
     {
         var world = new WorldMap(new Flat());
         world.GetOrCreate(new ChunkCoord(0, 0), out _);
-        return new EntitySimulation(world, TileRegistry.Parse(TILES), AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), new EntityStore(capacity), 7);
+        return new EntitySimulation(world, TileRegistry.Parse(TILES, "tiles.json"), AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(capacity), 7);
     }
 
     [Fact]

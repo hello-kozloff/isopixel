@@ -8,7 +8,7 @@ namespace Isopixel.Tests.Modules.BuildingInteriors;
 public sealed class CutawayTests
 {
     private const string TILES = """
-        { "tiles": [
+        { "schema": 1, "tiles": [
           { "name": "grass_a" },
           { "name": "floor_wood" },
           { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
@@ -34,7 +34,7 @@ public sealed class CutawayTests
     /// splits it into room A (10..13) and room B (14..17). South wall on the north edges of y = 14 with a door at x = 12, east wall on
     /// the west edges of x = 18, corner post on the north edge of (18, 14).
     /// </summary>
-    private static (WorldMap World, TileRegistry Tiles) House() => House(TileRegistry.Parse(TILES));
+    private static (WorldMap World, TileRegistry Tiles) House() => House(TileRegistry.Parse(TILES, "tiles.json"));
 
     private static (WorldMap World, TileRegistry Tiles) House(TileRegistry tiles)
     {
@@ -280,7 +280,7 @@ public sealed class CutawayTests
             "\"name\": \"wall_door\", \"kind\": \"wall\", \"sprite\": \"n\", \"spriteWest\": \"w\", \"offsetY\": -96, \"layer\": 2 }",
             "\"name\": \"wall_door\", \"kind\": \"wall\", \"sprite\": \"n\", \"spriteWest\": \"w\", \"offsetY\": -96, \"layer\": 2, \"opening\": { \"left\": 0.08, \"right\": 0.92, \"bottom\": 0, \"top\": 82 } }",
             StringComparison.Ordinal);
-        var tiles = TileRegistry.Parse(json);
+        var tiles = TileRegistry.Parse(json, "tiles.json");
         Assert.Equal(new WallOpening(0.08f, 0.92f, 0f, 82f), tiles[tiles.IdOf("wall_door")].Opening);
         var (world, _) = House(tiles);
         var regions = new SpriteRegion[tiles.Count + 1];

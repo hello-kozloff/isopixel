@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Isopixel.Core.Content;
 
 namespace Isopixel.Modules.Items;
 
@@ -8,22 +8,25 @@ public sealed record ItemDef(ushort Id, string Name, string Sprite, int StackMax
 /// <summary>
 /// Table of item definitions, same schema rules as the tile registry: id 0 means no item, an entry's <c>"id"</c> is stable and may leave gaps,
 /// without one it is the previous id plus one. Parses a JSON text (no I/O here):
-/// <c>{ "items": [ { "id"?, "name", "sprite"?, "stack"? } ] }</c>; <c>stack</c> defaults to 1.
+/// <c>{ "schema": 1, "items": [ { "id"?, "name", "sprite"?, "stack"? } ] }</c>; <c>stack</c> defaults to 1.
+/// Unknown properties and a missing or other schema version are errors (<see cref="ContentException"/>).
 /// </summary>
 public sealed class ItemRegistry
 {
     public const ushort NONE = 0;
 
+    private static readonly string[] _properties = ["id", "name", "sprite", "stack"];
+
     private readonly ItemDef?[] _defs;
     private readonly Dictionary<string, ushort> _byName = new(StringComparer.Ordinal);
 
-    private ItemRegistry(ItemDef?[] defs)
+    private ItemRegistry(ItemDef?[] defs, string source)
     {
         _defs = defs;
         foreach (var def in defs)
         {
             if (def is not null && !_byName.TryAdd(def.Name, def.Id))
-                throw new FormatException($"Duplicate item name '{def.Name}'");
+                throw new ContentException(source, "", $"duplicate item name '{def.Name}'");
         }
     }
 
@@ -36,28 +39,30 @@ public sealed class ItemRegistry
 
     public ushort IdOf(string name) => _byName.TryGetValue(name, out var id) ? id : throw new KeyNotFoundException($"No item named '{name}'");
 
-    public static ItemRegistry Parse(string json)
+    public static ItemRegistry Parse(string json, string source)
     {
-        using var document = JsonDocument.Parse(json);
-        if (!document.RootElement.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
-            throw new FormatException("Item file needs an 'items' array");
+        using var document = JsonContent.Parse(json, source);
+        var root = document.RootElement;
+        JsonContent.RequireRoot(root, source, "items");
+        var items = JsonContent.RequireArray(root, "items", source);
 
         var parsed = new List<ItemDef>(items.GetArrayLength());
         var nextId = 1;
         var index = 0;
         foreach (var element in items.EnumerateArray())
         {
-            var name = element.TryGetProperty("name", out var nameElement) && nameElement.GetString() is { Length: > 0 } text
-                ? text
-                : throw new FormatException($"Item #{index} has no 'name'");
-            var id = element.TryGetProperty("id", out var idElement) ? idElement.GetInt32() : nextId;
+            var entry = ContentException.EntryOf("items", index);
+            JsonContent.RejectUnknown(element, source, entry, _properties);
+            var name = JsonContent.RequiredString(element, "name", source, entry);
+            entry = ContentException.EntryOf("items", index, name);
+            var id = JsonContent.GetInt(element, "id", nextId, source, entry);
             if (id is < 1 or >= ushort.MaxValue)
-                throw new FormatException($"Item '{name}': id {id} is outside 1..65534");
+                throw new ContentException(source, entry, $"id {id} is outside 1..65534");
             nextId = id + 1;
-            var sprite = element.TryGetProperty("sprite", out var spriteElement) ? spriteElement.GetString() ?? name : name;
-            var stack = element.TryGetProperty("stack", out var stackElement) ? stackElement.GetInt32() : 1;
+            var sprite = JsonContent.OptionalString(element, "sprite", name, source, entry) ?? name;
+            var stack = JsonContent.GetInt(element, "stack", 1, source, entry);
             if (stack is < 1 or > 999)
-                throw new FormatException($"Item '{name}': stack {stack} is outside 1..999");
+                throw new ContentException(source, entry, $"stack {stack} is outside 1..999");
             parsed.Add(new ItemDef((ushort)id, name, sprite, stack));
             index++;
         }
@@ -69,10 +74,10 @@ public sealed class ItemRegistry
         foreach (var def in parsed)
         {
             if (defs[def.Id - 1] is { } other)
-                throw new FormatException($"Items '{other.Name}' and '{def.Name}' share id {def.Id}");
+                throw new ContentException(source, "", $"items '{other.Name}' and '{def.Name}' share id {def.Id}");
             defs[def.Id - 1] = def;
         }
 
-        return new ItemRegistry(defs);
+        return new ItemRegistry(defs, source);
     }
 }

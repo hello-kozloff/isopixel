@@ -9,7 +9,7 @@ namespace Isopixel.Tests.Modules.CharacterVisibility;
 public sealed class VisibilityTests
 {
     private const string TILES = """
-        { "tiles": [
+        { "schema": 1, "tiles": [
           { "name": "grass_a" },
           { "name": "floor_wood" },
           { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
@@ -18,7 +18,7 @@ public sealed class VisibilityTests
         """;
 
     private const string ANIMS = """
-        { "clips": [ { "name": "person_idle", "fps": 1, "frames": ["a"] }, { "name": "person_walk", "fps": 5, "frames": ["a"] } ] }
+        { "schema": 1, "clips": [ { "name": "person_idle", "fps": 1, "frames": ["a"] }, { "name": "person_walk", "fps": 5, "frames": ["a"] } ] }
         """;
 
     private sealed class Ground(ushort tile) : ITerrainGenerator
@@ -36,7 +36,7 @@ public sealed class VisibilityTests
     /// <summary>Room of cells x 10..14, y 10..13 on level 0, roofed on level 1, door in the south wall at x = 12.</summary>
     private static (WorldMap World, TileRegistry Tiles) House()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         for (var y = -1; y <= 1; y++)
         {
@@ -115,11 +115,11 @@ public sealed class VisibilityTests
     public void EntityBuilderSkipsWhatThePlayerCannotSeeAfterTheFade()
     {
         var (world, tiles) = House();
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), new EntityStore(8), 1);
+        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(8), 1);
         var player = sim.SpawnNear(EntityKind.Player, 12.5f, 11.5f, 0);
         sim.SpawnNear(EntityKind.Player, 20.5f, 20.5f, 0);
         var region = new SpriteRegion(0, 0, 0, 1, 1, 16, 40);
-        var builder = new EntitySpriteBuilder(sim.Store, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), [[region], [region]]);
+        var builder = new EntitySpriteBuilder(sim.Store, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), [[region], [region]]);
         var output = new SpriteInstance[4];
         Assert.Equal(2, builder.Build(output, 1f, -1e5f, -1e5f, 2e5f, 2e5f, 7, out _));
 

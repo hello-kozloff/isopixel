@@ -6,7 +6,7 @@ namespace Isopixel.Tests.World;
 public sealed class LightTests
 {
     private const string TILES = """
-        { "tiles": [
+        { "schema": 1, "tiles": [
           { "name": "grass_a" },
           { "name": "floor_wood" },
           { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true },
@@ -29,7 +29,7 @@ public sealed class LightTests
     /// <summary>Closed room x 10..14, y 10..13 on level 0 with a roof on level 1; the south wall at x = 12 is the given wall.</summary>
     private static (WorldMap World, TileRegistry Tiles) Room(string southWall)
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         world.GetOrCreate(new ChunkCoord(0, 0), out _);
         var brick = tiles.IdOf("wall_brick");

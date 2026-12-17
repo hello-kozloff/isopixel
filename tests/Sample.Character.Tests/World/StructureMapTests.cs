@@ -118,9 +118,9 @@ public sealed class StructureMapTests
     public void ARoofedHallOfSixtyCellsIsOneRoom()
     {
         var tiles = TileRegistry.Parse("""
-            { "tiles": [ { "name": "grass_a" }, { "name": "floor_wood" },
+            { "schema": 1, "tiles": [ { "name": "grass_a" }, { "name": "floor_wood" },
               { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "offsetY": -96, "layer": 2, "solid": true } ] }
-            """);
+            """, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         world.GetOrCreate(new ChunkCoord(0, 0), out _);
         var brick = tiles.IdOf("wall_brick");

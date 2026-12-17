@@ -10,14 +10,14 @@ namespace Sample.Character.Tests.Sim;
 public sealed class WandererTests
 {
     private const string TILES = """
-        { "tiles": [
+        { "schema": 1, "tiles": [
           { "name": "grass_a" }, { "name": "grass_b" }, { "name": "grass_c" }, { "name": "dirt" }, { "name": "stone" },
           { "name": "block_brick", "solid": true }, { "name": "block_stone", "solid": true }
         ] }
         """;
 
     private const string ANIMS = """
-        { "clips": [
+        { "schema": 1, "clips": [
           { "name": "person_idle", "fps": 1, "frames": ["a"] },
           { "name": "person_walk", "fps": 5, "frames": ["w0", "a", "w1", "a"] }
         ] }
@@ -37,7 +37,7 @@ public sealed class WandererTests
 
     private static (WorldMap World, EntitySimulation Sim, TileRegistry Tiles, AnimationSet Anims) Setup(int capacity = 64, uint seed = 1)
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Flat(1));
         for (var y = -1; y <= 1; y++)
         {
@@ -45,7 +45,7 @@ public sealed class WandererTests
                 world.GetOrCreate(new ChunkCoord(x, y), out _);
         }
 
-        var anims = AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE);
+        var anims = AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE);
         return (world, SampleSim.Create(world, tiles, anims, new EntityStore(capacity), seed), tiles, anims);
     }
 

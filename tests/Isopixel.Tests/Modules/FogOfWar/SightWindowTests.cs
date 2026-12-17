@@ -8,7 +8,7 @@ namespace Isopixel.Tests.Modules.FogOfWar;
 public sealed class SightWindowTests
 {
     private const string TILES = """
-        { "tiles": [ { "name": "grass_a" }, { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "solid": true } ] }
+        { "schema": 1, "tiles": [ { "name": "grass_a" }, { "name": "wall_brick", "kind": "wall", "sprite": "n", "spriteWest": "w", "solid": true } ] }
         """;
 
     private sealed class Ground(ushort tile) : ITerrainGenerator
@@ -26,7 +26,7 @@ public sealed class SightWindowTests
     [Fact]
     public void IncrementalUpdatesMatchAFullRebuild()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         for (var y = -2; y <= 2; y++)
         {
@@ -58,7 +58,7 @@ public sealed class SightWindowTests
     public void TheWindowReachesTheScreenCornersAtZoomOne()
     {
         // Zoom 1 on 3200x1800: the corners are 53 cells from the player, roofs up to 3 levels higher 9 cells more.
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         var vision = new VisionField(tiles);
         var window = new SightWindow();
@@ -76,7 +76,7 @@ public sealed class SightWindowTests
     [Fact]
     public void ShadesSettleOnTheirStatesEverywhereAfterMovingAndShifting()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         for (var y = -2; y <= 2; y++)
         {
@@ -112,7 +112,7 @@ public sealed class SightWindowTests
     [Fact]
     public void AnLShapedBuildingShadesTheFacadeInItsNotchAsOne()
     {
-        var tiles = TileRegistry.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "tiles.json")));
+        var tiles = TileRegistry.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "tiles.json")), "tiles.json");
         var world = new WorldMap(new Flat(tiles.IdOf("grass_a")));
         for (var cy = -1; cy <= 1; cy++)
         {
@@ -166,7 +166,7 @@ public sealed class SightWindowTests
     [Fact]
     public void ARoofTakesTheBrightestShadeAroundItsBuilding()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         for (var y = -2; y <= 2; y++)
         {

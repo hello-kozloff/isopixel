@@ -1,3 +1,4 @@
+using Isopixel.Core.Content;
 using Isopixel.Core;
 using Isopixel.Render;
 using Isopixel.Sim;
@@ -8,7 +9,7 @@ namespace Sample.Character.Tests.World;
 public sealed class BuildingTests
 {
     private const string TILES = """
-        { "tiles": [
+        { "schema": 1, "tiles": [
           { "name": "grass_a" }, { "name": "grass_b" }, { "name": "grass_c" }, { "name": "dirt" }, { "name": "stone" },
           { "name": "block_brick", "offsetY": -96, "layer": 4, "solid": true },
           { "name": "block_stone", "offsetY": -96, "layer": 4, "solid": true },
@@ -32,7 +33,7 @@ public sealed class BuildingTests
         """;
 
     private const string ANIMS = """
-        { "clips": [ { "name": "person_idle", "fps": 1, "frames": ["a"] }, { "name": "person_walk", "fps": 5, "frames": ["a"] } ] }
+        { "schema": 1, "clips": [ { "name": "person_idle", "fps": 1, "frames": ["a"] }, { "name": "person_walk", "fps": 5, "frames": ["a"] } ] }
         """;
 
     private sealed class Ground(ushort tile) : ITerrainGenerator
@@ -49,7 +50,7 @@ public sealed class BuildingTests
 
     private static (WorldMap World, EntitySimulation Sim, TileRegistry Tiles) Setup()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         for (var y = -1; y <= 1; y++)
         {
@@ -57,7 +58,7 @@ public sealed class BuildingTests
                 world.GetOrCreate(new ChunkCoord(x, y), out _);
         }
 
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), new EntityStore(32), 1);
+        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(32), 1);
         return (world, sim, tiles);
     }
 
@@ -71,14 +72,14 @@ public sealed class BuildingTests
     [Fact]
     public void RegistryParsesWallsAndStairsAndRejectsIncompleteOnes()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         Assert.Equal(TileKind.Wall, tiles[tiles.IdOf("wall_brick")].Kind);
         Assert.Equal("w", tiles[tiles.IdOf("wall_brick")].SpriteWest);
         var stairs = tiles[tiles.IdOf("stairs_ny")];
         Assert.Equal((0, -1), (stairs.ClimbX, stairs.ClimbY));
-        Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "name": "w", "kind": "wall" } ] }"""));
-        Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "name": "s", "kind": "stairs" } ] }"""));
-        Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "name": "s", "kind": "roof" } ] }"""));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "w", "kind": "wall" } ] }""", "tiles.json"));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "s", "kind": "stairs" } ] }""", "tiles.json"));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "s", "kind": "roof" } ] }""", "tiles.json"));
     }
 
     [Fact]
@@ -250,7 +251,7 @@ public sealed class BuildingTests
     [Fact]
     public void GeneratedHousesAreDeterministicAndWellFormed()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var a = new WorldMap(new TerrainGenerator(3, tiles));
         var b = new WorldMap(new TerrainGenerator(3, tiles));
         var walls = 0;
@@ -286,7 +287,7 @@ public sealed class BuildingTests
     [Fact]
     public void EveryGeneratedHouseHasACornerPostOnEveryStoreyThatBlocksNothing()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new TerrainGenerator(11, tiles));
         for (var cy = -3; cy <= 3; cy++)
         {
@@ -319,7 +320,7 @@ public sealed class BuildingTests
     [Fact]
     public void EveryGeneratedDoorCanBeWalkedThroughAndEveryStaircaseClimbed()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new TerrainGenerator(11, tiles));
         for (var cy = -3; cy <= 3; cy++)
         {
@@ -327,7 +328,7 @@ public sealed class BuildingTests
                 world.GetOrCreate(new ChunkCoord(cx, cy), out _);
         }
 
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), new EntityStore(512), 1);
+        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(512), 1);
         var door = tiles.IdOf("wall_door");
         var stairsId = tiles.IdOf("stairs_px_0");
         var doors = 0;
@@ -367,7 +368,7 @@ public sealed class BuildingTests
     [Fact]
     public void MeshCacheDrawsWallsAndCutsLevels()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Ground(tiles.IdOf("grass_a")));
         var regions = new SpriteRegion[tiles.Count + 1];
         var west = new SpriteRegion[tiles.Count + 1];
@@ -413,7 +414,7 @@ public sealed class BuildingTests
             sim.Tick();
         Assert.InRange(sim.Store.Lift[id.Index], 0.05f, 0.95f);
 
-        var anims = AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE);
+        var anims = AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE);
         var region = new SpriteRegion(0, 0, 0, 1, 1, 16, 40);
         var builder = new EntitySpriteBuilder(sim.Store, anims, [[region], [region]]);
         var output = new SpriteInstance[2];

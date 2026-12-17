@@ -169,7 +169,7 @@ public sealed class ModelTests
     {
         var model = Person();
         var palette = AnimationPalette.Build(model, 30f);
-        var anims = AnimationSet.Parse("""{ "clips": [ { "name": "person_idle", "fps": 1, "frames": ["a"], "modelClip": "idle" }, { "name": "person_walk", "fps": 5, "frames": ["a"], "modelClip": "walk", "refSpeed": 1.5 } ] }""", EntitySimulation.TICK_RATE);
+        var anims = AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "person_idle", "fps": 1, "frames": ["a"], "modelClip": "idle" }, { "name": "person_walk", "fps": 5, "frames": ["a"], "modelClip": "walk", "refSpeed": 1.5 } ] }""", "animations.json", EntitySimulation.TICK_RATE);
         var store = new EntityStore(8);
         var id = store.Create(EntityKind.Player, 10.5f, 10.5f, 0, EntitySimulation.PLAYER_SPEED);
         store.PrevX[id.Index] = 10.5f;
@@ -207,16 +207,16 @@ public sealed class ModelTests
     {
         var model = Person();
         var palette = AnimationPalette.Build(model, 30f);
-        var anims = AnimationSet.Parse("""{ "clips": [ { "name": "a", "fps": 1, "frames": ["x"] } ] }""", EntitySimulation.TICK_RATE);
+        var anims = AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "a", "fps": 1, "frames": ["x"] } ] }""", "animations.json", EntitySimulation.TICK_RATE);
         Assert.Throws<InvalidOperationException>(() => new ModelInstanceBuilder(new EntityStore(1), anims, model, palette));
-        var wrong = AnimationSet.Parse("""{ "clips": [ { "name": "a", "fps": 1, "frames": ["x"], "modelClip": "fly" } ] }""", EntitySimulation.TICK_RATE);
+        var wrong = AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "a", "fps": 1, "frames": ["x"], "modelClip": "fly" } ] }""", "animations.json", EntitySimulation.TICK_RATE);
         Assert.Throws<KeyNotFoundException>(() => new ModelInstanceBuilder(new EntityStore(1), wrong, model, palette));
     }
 
     [Fact]
     public void ShippedAnimationFileMapsToShippedModelClips()
     {
-        var anims = AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), EntitySimulation.TICK_RATE);
+        var anims = AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), "animations.json", EntitySimulation.TICK_RATE);
         var model = Person();
         var palette = AnimationPalette.Build(model, 30f);
         _ = new ModelInstanceBuilder(new EntityStore(1), anims, model, palette);

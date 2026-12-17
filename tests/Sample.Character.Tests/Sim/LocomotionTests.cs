@@ -198,5 +198,5 @@ public sealed class LocomotionTests
     }
 
     private static AnimationSet Animations() =>
-        AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), EntitySimulation.TICK_RATE);
+        AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), "animations.json", EntitySimulation.TICK_RATE);
 }

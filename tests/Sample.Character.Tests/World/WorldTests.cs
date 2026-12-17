@@ -1,3 +1,4 @@
+using Isopixel.Core.Content;
 using Isopixel.World;
 
 namespace Sample.Character.Tests.World;
@@ -5,7 +6,7 @@ namespace Sample.Character.Tests.World;
 public sealed class WorldTests
 {
     private const string TILES = """
-        { "tiles": [
+        { "schema": 1, "tiles": [
           { "name": "grass_a" }, { "name": "grass_b" }, { "name": "grass_c" }, { "name": "dirt" }, { "name": "stone" },
           { "name": "block_brick", "offsetY": -96, "layer": 4, "solid": true },
           { "name": "block_stone", "offsetY": -96, "layer": 4, "solid": true },
@@ -27,7 +28,7 @@ public sealed class WorldTests
         ] }
         """;
 
-    private static TileRegistry Tiles() => TileRegistry.Parse(TILES);
+    private static TileRegistry Tiles() => TileRegistry.Parse(TILES, "tiles.json");
 
     private static WorldMap NewWorld(uint seed = 1) => new(new TerrainGenerator(seed, Tiles()));
 
@@ -173,19 +174,19 @@ public sealed class WorldTests
         Assert.Equal(17, tiles.IdOf("sand"));
         Assert.Equal(2, tiles[tiles.IdOf("stairs_px_2")].StairStep);
         Assert.Equal(3, tiles[tiles.IdOf("stairs_px_2")].StairSteps);
-        Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "name": "s", "kind": "stairs", "climb": "+x", "step": 3, "steps": 3 } ] }"""));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "s", "kind": "stairs", "climb": "+x", "step": 3, "steps": 3 } ] }""", "tiles.json"));
         Assert.Equal(18, tiles.IdOf("water"));
         Assert.True(tiles[18].Water);
         Assert.False(tiles.IsDefined(14)); // explicit ids leave gaps
         Assert.Throws<ArgumentOutOfRangeException>(() => tiles[14]);
-        Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "id": 3, "name": "a" }, { "id": 3, "name": "b" } ] }"""));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "id": 3, "name": "a" }, { "id": 3, "name": "b" } ] }""", "tiles.json"));
         Assert.Equal(1, tiles.IdOf("grass_a"));
         Assert.Equal(-96, tiles[tiles.IdOf("block_brick")].OffsetY);
         Assert.Equal("grass_a", tiles[1].Sprite);
         Assert.Throws<KeyNotFoundException>(() => tiles.IdOf("lava"));
-        Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "name": "a" }, { "name": "a" } ] }"""));
-        Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "name": "a", "layer": 16 } ] }"""));
-        Assert.Throws<FormatException>(() => TileRegistry.Parse("""{ "tiles": [ { "sprite": "a" } ] }"""));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "a" }, { "name": "a" } ] }""", "tiles.json"));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "name": "a", "layer": 16 } ] }""", "tiles.json"));
+        Assert.Throws<ContentException>(() => TileRegistry.Parse("""{ "schema": 1, "tiles": [ { "sprite": "a" } ] }""", "tiles.json"));
     }
 
     [Fact]
@@ -227,7 +228,7 @@ public sealed class WorldTests
     public void ShippedTileFileParses()
     {
         var json = File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "tiles.json"));
-        var tiles = TileRegistry.Parse(json);
+        var tiles = TileRegistry.Parse(json, "tiles.json");
         _ = new TerrainGenerator(1, tiles); // resolves every name the generator needs
         Assert.True(tiles.Count >= 11);
     }

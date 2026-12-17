@@ -77,7 +77,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         _tuning = new VisibilityTuning();
 
         _scene = new TestScene(atlas, _sceneSize, _options.Stack);
-        var tiles = TileRegistry.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "tiles.json"))));
+        var tiles = TileRegistry.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "tiles.json"))), "defs/tiles.json");
         var tileRegions = new SpriteRegion[tiles.Count + 1];
         var westRegions = new SpriteRegion[tiles.Count + 1];
         for (ushort id = 1; id <= tiles.Count; id++)
@@ -88,7 +88,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
             if (tiles[id].SpriteWest is { } west)
                 westRegions[id] = atlas.Get(west);
         }
-        var items = ItemRegistry.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "items.json"))));
+        var items = ItemRegistry.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "items.json"))), "defs/items.json");
         var itemRegions = new SpriteRegion[items.Count + 1];
         for (ushort id = 1; id <= items.Count; id++)
         {
@@ -113,7 +113,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         // Pools for streaming, filled up front so walking into new ground does not allocate.
         _world.Reserve(24);
         _meshes.Reserve(24, 2048);
-        var animations = AnimationSet.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "animations.json"))), EntitySimulation.TICK_RATE);
+        var animations = AnimationSet.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "animations.json"))), "defs/animations.json", EntitySimulation.TICK_RATE);
         var animationFrames = new SpriteRegion[animations.Count][];
         for (var clip = 0; clip < animations.Count; clip++)
         {

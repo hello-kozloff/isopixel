@@ -1,3 +1,4 @@
+using Isopixel.Core.Content;
 using Isopixel.Render;
 using Isopixel.Sim;
 using Isopixel.World;
@@ -8,14 +9,14 @@ namespace Sample.Character.Tests.Sim;
 public sealed class ItemTests
 {
     private const string TILES = """
-        { "tiles": [
+        { "schema": 1, "tiles": [
           { "name": "grass_a" },
           { "name": "water", "water": true }
         ] }
         """;
 
     private const string ITEMS = """
-        { "items": [
+        { "schema": 1, "items": [
           { "id": 1, "name": "apple", "stack": 4 },
           { "name": "plank", "sprite": "item_plank", "stack": 10 },
           { "id": 9, "name": "key" }
@@ -23,7 +24,7 @@ public sealed class ItemTests
         """;
 
     private const string ANIMS = """
-        { "clips": [
+        { "schema": 1, "clips": [
           { "name": "person_idle", "fps": 1, "frames": ["a"] },
           { "name": "person_walk", "fps": 5, "frames": ["w0", "a", "w1", "a"] }
         ] }
@@ -43,7 +44,7 @@ public sealed class ItemTests
 
     private static (WorldMap World, EntitySimulation Sim, ItemRegistry Items) Setup()
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Flat());
         for (var y = -1; y <= 1; y++)
         {
@@ -51,28 +52,28 @@ public sealed class ItemTests
                 world.GetOrCreate(new ChunkCoord(x, y), out _);
         }
 
-        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), new EntityStore(256), 1);
-        return (world, sim, ItemRegistry.Parse(ITEMS));
+        var sim = new EntitySimulation(world, tiles, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), new EntityStore(256), 1);
+        return (world, sim, ItemRegistry.Parse(ITEMS, "items.json"));
     }
 
     [Fact]
     public void RegistryKeepsStableIdsAndRejectsBadFiles()
     {
-        var items = ItemRegistry.Parse(ITEMS);
+        var items = ItemRegistry.Parse(ITEMS, "items.json");
         Assert.Equal(9, items.Count);
         Assert.Equal(2, items.IdOf("plank"));
         Assert.Equal(10, items[2].StackMax);
         Assert.Equal(1, items[9].StackMax);
         Assert.False(items.IsDefined(5));
-        Assert.Throws<FormatException>(() => ItemRegistry.Parse("""{ "items": [ { "name": "a" }, { "id": 1, "name": "b" } ] }"""));
-        Assert.Throws<FormatException>(() => ItemRegistry.Parse("""{ "items": [ { "name": "a" }, { "name": "a" } ] }"""));
-        Assert.Throws<FormatException>(() => ItemRegistry.Parse("""{ "items": [ { "name": "a", "stack": 0 } ] }"""));
+        Assert.Throws<ContentException>(() => ItemRegistry.Parse("""{ "schema": 1, "items": [ { "name": "a" }, { "id": 1, "name": "b" } ] }""", "items.json"));
+        Assert.Throws<ContentException>(() => ItemRegistry.Parse("""{ "schema": 1, "items": [ { "name": "a" }, { "name": "a" } ] }""", "items.json"));
+        Assert.Throws<ContentException>(() => ItemRegistry.Parse("""{ "schema": 1, "items": [ { "name": "a", "stack": 0 } ] }""", "items.json"));
     }
 
     [Fact]
     public void ShippedItemFileParsesAndItsSpritesExist()
     {
-        var items = ItemRegistry.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "items.json")));
+        var items = ItemRegistry.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "items.json")), "items.json");
         Assert.True(items.Count >= 3);
         for (ushort id = 1; id <= items.Count; id++)
         {
@@ -84,7 +85,7 @@ public sealed class ItemTests
     [Fact]
     public void InventoryFillsPartialStacksFirstAndReportsWhatDidNotFit()
     {
-        var items = ItemRegistry.Parse(ITEMS);
+        var items = ItemRegistry.Parse(ITEMS, "items.json");
         var inventory = new Inventory(items, 2);
         Assert.Equal(0, inventory.Add(1, 3));
         Assert.Equal(0, inventory.Add(1, 3)); // 1 tops up slot 0, 2 go to slot 1
@@ -242,7 +243,7 @@ public sealed class ItemTests
         Assert.Equal(10, output[0].Width);
 
         var frames = new[] { new[] { regions[1] }, new[] { regions[1], regions[1], regions[1], regions[1] } };
-        var people = new EntitySpriteBuilder(sim.Store, AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE), frames);
+        var people = new EntitySpriteBuilder(sim.Store, AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE), frames);
         Assert.Equal(0, people.Build(output, 0f, -1e5f, -1e5f, 2e5f, 2e5f, 7, out _));
     }
 }

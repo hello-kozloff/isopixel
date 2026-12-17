@@ -1,3 +1,4 @@
+using Isopixel.Core.Content;
 using Isopixel.Core;
 using Isopixel.Render;
 using Isopixel.Sim;
@@ -8,14 +9,14 @@ namespace Isopixel.Tests.Sim;
 public sealed class EntityTests
 {
     private const string TILES = """
-        { "tiles": [
+        { "schema": 1, "tiles": [
           { "name": "grass_a" }, { "name": "grass_b" }, { "name": "grass_c" }, { "name": "dirt" }, { "name": "stone" },
           { "name": "block_brick", "solid": true }, { "name": "block_stone", "solid": true }
         ] }
         """;
 
     private const string ANIMS = """
-        { "clips": [
+        { "schema": 1, "clips": [
           { "name": "person_idle", "fps": 1, "frames": ["a"] },
           { "name": "person_walk", "fps": 5, "frames": ["w0", "a", "w1", "a"] }
         ] }
@@ -35,7 +36,7 @@ public sealed class EntityTests
 
     private static (WorldMap World, EntitySimulation Sim, TileRegistry Tiles, AnimationSet Anims) Setup(int capacity = 64, uint seed = 1)
     {
-        var tiles = TileRegistry.Parse(TILES);
+        var tiles = TileRegistry.Parse(TILES, "tiles.json");
         var world = new WorldMap(new Flat(1));
         for (var y = -1; y <= 1; y++)
         {
@@ -43,7 +44,7 @@ public sealed class EntityTests
                 world.GetOrCreate(new ChunkCoord(x, y), out _);
         }
 
-        var anims = AnimationSet.Parse(ANIMS, EntitySimulation.TICK_RATE);
+        var anims = AnimationSet.Parse(ANIMS, "animations.json", EntitySimulation.TICK_RATE);
         return (world, new EntitySimulation(world, tiles, anims, new EntityStore(capacity), seed), tiles, anims);
     }
 
@@ -190,16 +191,16 @@ public sealed class EntityTests
     [Fact]
     public void AnimationFileRejectsBadClips()
     {
-        Assert.Throws<FormatException>(() => AnimationSet.Parse("""{ "clips": [ { "name": "a", "fps": 0, "frames": ["x"] } ] }""", 20));
-        Assert.Throws<FormatException>(() => AnimationSet.Parse("""{ "clips": [ { "name": "a", "fps": 40, "frames": ["x"] } ] }""", 20));
-        Assert.Throws<FormatException>(() => AnimationSet.Parse("""{ "clips": [ { "name": "a", "fps": 5, "frames": [] } ] }""", 20));
-        Assert.Throws<FormatException>(() => AnimationSet.Parse("""{ "clips": [ { "name": "a", "fps": 5, "frames": ["x"] }, { "name": "a", "fps": 5, "frames": ["x"] } ] }""", 20));
+        Assert.Throws<ContentException>(() => AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "a", "fps": 0, "frames": ["x"] } ] }""", "animations.json", 20));
+        Assert.Throws<ContentException>(() => AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "a", "fps": 40, "frames": ["x"] } ] }""", "animations.json", 20));
+        Assert.Throws<ContentException>(() => AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "a", "fps": 5, "frames": [] } ] }""", "animations.json", 20));
+        Assert.Throws<ContentException>(() => AnimationSet.Parse("""{ "schema": 1, "clips": [ { "name": "a", "fps": 5, "frames": ["x"] }, { "name": "a", "fps": 5, "frames": ["x"] } ] }""", "animations.json", 20));
     }
 
     [Fact]
     public void ShippedAnimationFileHasTheClipsTheSimulationNeeds()
     {
-        var anims = AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), EntitySimulation.TICK_RATE);
+        var anims = AnimationSet.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "defs", "animations.json")), "animations.json", EntitySimulation.TICK_RATE);
         _ = anims.IndexOf("person_idle");
         _ = anims.IndexOf("person_walk");
     }
