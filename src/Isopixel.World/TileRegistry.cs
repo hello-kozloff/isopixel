@@ -8,7 +8,7 @@ namespace Isopixel.World;
 /// never renumber); without one it takes the previous entry's id plus one (the first gets 1). Ids may have gaps.
 /// Parses a JSON text (no I/O here; <c>source</c> names the file in errors): <c>{ "schema": 1, "tiles": [ { "id"?, "name", "sprite"?, "offsetY"?, "layer"?,
 /// "shape"?: "floor" | "wall" | "stairs", "solid"?, "walk"? (default true), "cost"? (number >= 1, default 1), "tags"?: [names],
-/// "spriteWest"? (walls), "post"? (walls), "transparent"? (walls that let sight through), "climb"?: "+x" | "-x" | "+y" | "-y" (stairs),
+/// "spriteWest"? (walls), "spriteCorner"?, "spritePost"? (walls: the joint sprites, see <see cref="TileDef"/>), "post"? (walls), "transparent"? (walls that let sight through), "climb"?: "+x" | "-x" | "+y" | "-y" (stairs),
 /// "step"?, "steps"? (stairs: cell step of a flight of steps cells that climbs one level, default 0 of 1),
 /// "opening"?: { "left", "right", "bottom", "top" } (walls: the window or doorway the cutaway outlines, see <see cref="WallOpening"/>) } ] }</c>.
 /// Tags are interned into a 64-bit mask per registry (more than 64 distinct tags is an error); the tags <c>door</c> and <c>window</c> are for walls only and
@@ -20,7 +20,7 @@ public sealed class TileRegistry
     public const ushort EMPTY = 0;
 
     private static readonly string[] _properties =
-        ["id", "name", "sprite", "offsetY", "layer", "solid", "walk", "cost", "tags", "post", "transparent", "shape", "spriteWest", "climb", "step", "steps", "opening"];
+        ["id", "name", "sprite", "offsetY", "layer", "solid", "walk", "cost", "tags", "post", "transparent", "shape", "spriteWest", "spriteCorner", "spritePost", "climb", "step", "steps", "opening"];
 
     private static readonly string[] _openingProperties = ["left", "right", "bottom", "top"];
 
@@ -121,6 +121,10 @@ public sealed class TileRegistry
             var spriteWest = JsonContent.OptionalString(element, "spriteWest", null, source, entry);
             if (shape == TileShape.Wall && spriteWest is null)
                 throw new ContentException(source, entry, "a wall needs a 'spriteWest'");
+            var spriteCorner = JsonContent.OptionalString(element, "spriteCorner", null, source, entry);
+            var spritePost = JsonContent.OptionalString(element, "spritePost", null, source, entry);
+            if (shape != TileShape.Wall && (spriteCorner is not null || spritePost is not null))
+                throw new ContentException(source, entry, "only walls have a 'spriteCorner' or 'spritePost'");
             var climbX = 0;
             var climbY = 0;
             var step = 0;
@@ -154,7 +158,7 @@ public sealed class TileRegistry
                 opening = o;
             }
 
-            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, shape, spriteWest, climbX, climbY, walk, post, transparent, step, steps, opening, cost, mask));
+            parsed.Add(new TileDef((ushort)id, name, sprite, offsetY, layer, solid, shape, spriteWest, climbX, climbY, walk, post, transparent, step, steps, opening, cost, mask, spriteCorner, spritePost));
             index++;
         }
 

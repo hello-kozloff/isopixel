@@ -29,7 +29,10 @@ public readonly record struct TileTag(ulong Mask);
 /// <see cref="Tags"/> is the mask of the tile's tags (see <see cref="Has"/>): games and modules branch on tags, the engine only on the typed fields.
 /// Stairs rise toward (<see cref="ClimbX"/>, <see cref="ClimbY"/>), a unit step along one axis; a flight
 /// of <see cref="StairSteps"/> cells climbs one level, this cell being cell <see cref="StairStep"/> of it (0 at the low end).
-/// A wall's <see cref="Opening"/> is the window or doorway the cutaway outlines on it.
+/// A wall's <see cref="Opening"/> is the window or doorway the cutaway outlines on it. Walls join at corners by themselves when they name
+/// the two joint sprites: <see cref="SpriteCorner"/> is the west sprite without the corner square, drawn where the same cell also has a north
+/// wall (the square belongs to the north wall there), and <see cref="SpritePost"/> is the corner square alone, drawn in the cell whose corner
+/// closes an outer corner (a north wall ending there from -x and a west wall ending there from -y, the cell having neither).
 /// </summary>
 public sealed record TileDef(
     ushort Id,
@@ -49,7 +52,9 @@ public sealed record TileDef(
     int StairSteps = 1,
     WallOpening? Opening = null,
     float Cost = 1f,
-    ulong Tags = 0
+    ulong Tags = 0,
+    string? SpriteCorner = null,
+    string? SpritePost = null
 )
 {
     /// <summary>Whether this tile carries <paramref name="tag"/> (one AND; false for the default tag).</summary>

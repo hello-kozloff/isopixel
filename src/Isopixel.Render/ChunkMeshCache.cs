@@ -16,6 +16,7 @@ public sealed class ChunkMeshCache
         public int Count;
         public int Version = -1;
         public int LightStamp;
+        public int JoinStamp;
         public readonly int[] LevelEnd = new int[Chunk.LEVELS];
 
         /// <summary>First instance of each row (level * SIZE + local y); the last entry is the count. Instances are emitted level by level, row by row.</summary>
@@ -37,6 +38,8 @@ public sealed class ChunkMeshCache
     private readonly TileTag _door;
     private readonly SpriteRegion[] _regions;
     private readonly SpriteRegion[] _westRegions;
+    private readonly SpriteRegion[]? _cornerRegions;
+    private readonly SpriteRegion[]? _postRegions;
     private readonly Dictionary<ChunkCoord, Mesh> _meshes = [];
     private readonly List<ChunkCoord> _stale = [];
     private readonly Stack<Mesh> _spare = new(64);
@@ -55,13 +58,26 @@ public sealed class ChunkMeshCache
     /// <param name="regions">Atlas region per tile id; index 0 is unused. Length must be Count + 1.</param>
     /// <param name="westRegions">Region of the west-edge sprite per wall id (other ids unused). Length must be Count + 1.</param>
     public ChunkMeshCache(TileRegistry tiles, SpriteRegion[] regions, SpriteRegion[] westRegions)
+        : this(tiles, regions, westRegions, null, null)
     {
-        if (regions.Length != tiles.Count + 1 || westRegions.Length != tiles.Count + 1)
+    }
+
+    /// <summary>
+    /// As the other constructor, and joins wall corners (see <see cref="TileDef.SpriteCorner"/>, <see cref="TileDef.SpritePost"/>):
+    /// <paramref name="cornerRegions"/> and <paramref name="postRegions"/> hold the corner and post sprite per wall id (length Count + 1,
+    /// used for walls that name one); null joins no inner corners or closes no outer corners.
+    /// </summary>
+    public ChunkMeshCache(TileRegistry tiles, SpriteRegion[] regions, SpriteRegion[] westRegions, SpriteRegion[]? cornerRegions, SpriteRegion[]? postRegions)
+    {
+        if (regions.Length != tiles.Count + 1 || westRegions.Length != tiles.Count + 1
+            || (cornerRegions is not null && cornerRegions.Length != tiles.Count + 1) || (postRegions is not null && postRegions.Length != tiles.Count + 1))
             throw new ArgumentException("Need one region per tile id plus a placeholder at index 0", nameof(regions));
         _tiles = tiles;
         tiles.TryTag("door", out _door); // the default tag (no door) when the content has none
         _regions = regions;
         _westRegions = westRegions;
+        _cornerRegions = cornerRegions;
+        _postRegions = postRegions;
         _light = new LightField(tiles);
     }
 
@@ -406,10 +422,12 @@ public sealed class ChunkMeshCache
         }
 
         var lightStamp = LightField.Stamp(world, chunk.Coord, out var lit);
-        if (mesh.Version != chunk.Version || mesh.LightStamp != lightStamp)
+        var joinStamp = JoinStamp(world, chunk.Coord);
+        if (mesh.Version != chunk.Version || mesh.LightStamp != lightStamp || mesh.JoinStamp != joinStamp)
         {
             Rebuild(world, chunk, mesh, lit);
             mesh.LightStamp = lightStamp;
+            mesh.JoinStamp = joinStamp;
             Rebuilds++;
             TotalRebuilds++;
         }
@@ -443,6 +461,8 @@ public sealed class ChunkMeshCache
             if (wallNorth is not null && wallNorth[i] != TileRegistry.EMPTY)
                 count++;
             if (wallWest is not null && wallWest[i] != TileRegistry.EMPTY)
+                count++;
+            else if (PostAt(world, chunk, i & Chunk.MASK, (i >> Chunk.SHIFT) & Chunk.MASK, i >> (2 * Chunk.SHIFT)) != TileRegistry.EMPTY)
                 count++;
         }
 
@@ -482,7 +502,17 @@ public sealed class ChunkMeshCache
                         if (wallNorth is not null && wallNorth[index] != TileRegistry.EMPTY)
                             Emit(output, mesh.Cell, ref written, wallNorth[index], _regions[wallNorth[index]], wx, wy, level, lx, ly, _tiles[wallNorth[index]].Post ? WallSlot.Post : WallSlot.North, flags);
                         if (wallWest is not null && wallWest[index] != TileRegistry.EMPTY)
-                            Emit(output, mesh.Cell, ref written, wallWest[index], _westRegions[wallWest[index]], wx, wy, level, lx, ly, WallSlot.West, flags);
+                        {
+                            // The inner corner: the north wall of this cell owns the corner square, the west wall draws without it.
+                            var west = wallWest[index];
+                            var corner = _cornerRegions is not null && _tiles[west].SpriteCorner is not null
+                                && wallNorth is not null && wallNorth[index] != TileRegistry.EMPTY;
+                            Emit(output, mesh.Cell, ref written, west, corner ? _cornerRegions![west] : _westRegions[west], wx, wy, level, lx, ly, WallSlot.West, flags);
+                        }
+                        else if (PostAt(world, chunk, lx, ly, level) is var post and not TileRegistry.EMPTY)
+                        {
+                            Emit(output, mesh.Cell, ref written, post, _postRegions![post], wx, wy, level, lx, ly, WallSlot.Post, flags, joint: true);
+                        }
                     }
 
                     EndRow(mesh, level * Chunk.SIZE + ly, rowStart, written);
@@ -514,10 +544,47 @@ public sealed class ChunkMeshCache
         (mesh.RowBox[b], mesh.RowBox[b + 1], mesh.RowBox[b + 2], mesh.RowBox[b + 3]) = (minX, minY, maxX, maxY);
     }
 
-    private void Emit(SpriteInstance[] output, ushort[] cells, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level, int lx, int ly, WallSlot slot, uint flags)
+    /// <summary>
+    /// The wall whose post closes the outer corner at the top corner of a cell, or empty: a north wall ending there from -x and a west wall
+    /// ending there from -y (the neighbours may be in the chunks to the west and north), the cell having no wall of its own on either edge
+    /// (its north or west wall already covers the corner square). The north wall's post wins, then the west wall's; walls without a post
+    /// sprite, and posts placed by hand, join nothing.
+    /// </summary>
+    private ushort PostAt(WorldMap world, Chunk chunk, int lx, int ly, int level)
+    {
+        if (_postRegions is null)
+            return TileRegistry.EMPTY;
+        var index = Chunk.Index(lx, ly, level);
+        if ((chunk.WallNorth is { } own && own[index] != TileRegistry.EMPTY) || (chunk.WallWest is { } ownWest && ownWest[index] != TileRegistry.EMPTY))
+            return TileRegistry.EMPTY;
+        var wx = chunk.Coord.X * Chunk.SIZE + lx;
+        var wy = chunk.Coord.Y * Chunk.SIZE + ly;
+        var west = ly > 0 ? chunk.GetWall(WallEdge.West, lx, ly - 1, level) : world.GetWall(wx, wy - 1, level, WallEdge.West);
+        if (west == TileRegistry.EMPTY || _tiles[west].Post)
+            return TileRegistry.EMPTY;
+        var north = lx > 0 ? chunk.GetWall(WallEdge.North, lx - 1, ly, level) : world.GetWall(wx - 1, wy, level, WallEdge.North);
+        if (north == TileRegistry.EMPTY || _tiles[north].Post)
+            return TileRegistry.EMPTY;
+        if (_tiles[north].SpritePost is not null)
+            return north;
+        return _tiles[west].SpritePost is not null ? west : TileRegistry.EMPTY;
+    }
+
+    /// <summary>Fingerprint of the chunks west and north of a chunk, whose walls close posts on its edge rows; 0 when no wall joins.</summary>
+    private int JoinStamp(WorldMap world, ChunkCoord coord)
+    {
+        if (_postRegions is null)
+            return 0;
+        var west = world.TryGetChunk(new ChunkCoord(coord.X - 1, coord.Y), out var w) ? w.Version + 1 : 0;
+        var north = world.TryGetChunk(new ChunkCoord(coord.X, coord.Y - 1), out var n) ? n.Version + 1 : 0;
+        return unchecked((17 * 31 + west) * 31 + north);
+    }
+
+    /// <summary>Adds one sprite instance. A <paramref name="joint"/> post, added to close a corner, carries no opening and is no door, whatever the wall it comes from.</summary>
+    private void Emit(SpriteInstance[] output, ushort[] cells, ref int written, ushort id, in SpriteRegion region, int wx, int wy, int level, int lx, int ly, WallSlot slot, uint flags, bool joint = false)
     {
         var def = _tiles[id];
-        var door = def.Has(_door);
+        var door = !joint && def.Has(_door);
         cells[written] = (ushort)(lx | ly << Chunk.SHIFT | (int)slot << 10 | (door ? DOOR : 0));
         var (sx, sy) = IsoProjection.ToScreen(wx, wy, level);
         output[written++] = new SpriteInstance
@@ -526,7 +593,7 @@ public sealed class ChunkMeshCache
             Y = sy + def.OffsetY,
             Width = region.Width,
             Height = region.Height,
-            Opening = SpriteInstance.PackOpening(def.Opening),
+            Opening = SpriteInstance.PackOpening(joint ? null : def.Opening),
             U0 = region.U0,
             V0 = region.V0,
             U1 = region.U1,

@@ -43,11 +43,10 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         ContentLoader.LoadInput(context, "builder-input.json");
         var sprites = ContentLoader.LoadSprites(context);
         _tiles = TileSprites.Load();
-        var (tileRegions, westRegions) = TileSprites.Regions(context.Atlas, _tiles);
         _saved = MapFile.Load(_path, _tiles, mustExist: false);
         _status = _saved.Count == 0 ? $"new map {_path}" : $"loaded {_path} ({_saved.Count} chunks)";
         _world = new WorldMap(new SavedTerrain(new FlatGround(_tiles), _saved));
-        _meshes = new ChunkMeshCache(_tiles, tileRegions, westRegions);
+        _meshes = TileSprites.Meshes(context.Atlas, _tiles);
         _stats = context.WorldStats;
         context.UseWorld(_world, _meshes, evict: true);
         _world.Reserve(24);

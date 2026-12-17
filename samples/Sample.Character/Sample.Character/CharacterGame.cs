@@ -82,7 +82,6 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
 
         _scene = new TestScene(atlas, _sceneSize, _options.Stack);
         var tiles = TileSprites.Load();
-        var (tileRegions, westRegions) = TileSprites.Regions(atlas, tiles);
         var items = ItemRegistry.Parse(File.ReadAllText(GameContext.ContentPath(Path.Combine("defs", "items.json"))), "defs/items.json");
         var itemRegions = new SpriteRegion[items.Count + 1];
         for (ushort id = 1; id <= items.Count; id++)
@@ -103,7 +102,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
             DemoTown.Build(_world, generator);
         }
 
-        _meshes = new ChunkMeshCache(tiles, tileRegions, westRegions);
+        _meshes = TileSprites.Meshes(atlas, tiles);
         _worldStats = context.WorldStats;
         // Stress mode draws its own scene and streams nothing.
         if (!_stress)

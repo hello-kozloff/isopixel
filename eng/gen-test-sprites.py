@@ -265,6 +265,23 @@ def wall_sprites(prefix, texture, thick=0.12):
     # The top face takes the shade of the side face, so stacked storeys show no lit cap line between them.
     solid_sprite(prefix + "_n.png", n, faced(texture, None, "v"), 0.62, side="v")
     solid_sprite(prefix + "_w.png", west, faced(texture, None, "u"), 0.8, side="u")
+    joint_sprites(prefix, west, faced(texture, None, "u"), faced(texture, None, "u"), thick)
+
+
+def joint_sprites(prefix, west, paint_west, paint_post, thick=0.12):
+    """The two sprites the mesher joins wall corners with (tile fields spriteCorner and spritePost):
+    <prefix>_w_corner: the west slab without the corner square, drawn when the same cell also has a north wall (the inner corner; the
+    square belongs to the north slab, and the full west slab's inner face inside it would paint over the north wall);
+    <prefix>_post: the corner square alone, drawn in the empty cell whose corner closes an outer corner of a west wall and a north wall."""
+
+    def corner(u, v, h):
+        return west(u, v, h) and v >= thick
+
+    def post(u, v, h):
+        return 0 <= h < 96 and u < thick and v < thick
+
+    solid_sprite(prefix + "_w_corner.png", corner, paint_west, 0.8, side="u")
+    solid_sprite(prefix + "_post.png", post, paint_post, 0.8)
 
 
 def door_sprites():
@@ -299,6 +316,7 @@ def door_sprites():
 
     solid_sprite("wall_door_n.png", n, painter("v"), 0.62, side="v")
     solid_sprite("wall_door_w.png", west, painter("u"), 0.8, side="u")
+    joint_sprites("wall_door", west, painter("u"), faced(WALL, None, "u"))
 
 
 def window_sprites():
@@ -334,6 +352,7 @@ def window_sprites():
 
     solid_sprite("wall_window_n.png", n, painter("v"), 0.62, side="v")
     solid_sprite("wall_window_w.png", west, painter("u"), 0.8, side="u")
+    joint_sprites("wall_window", west, painter("u"), faced(WALL, None, "u"))
 
 
 def wall_head():
