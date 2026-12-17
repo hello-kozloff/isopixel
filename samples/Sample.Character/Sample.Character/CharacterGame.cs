@@ -2,7 +2,6 @@ using System.Globalization;
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using Isopixel.Core;
-using Isopixel.Core.Imaging;
 using Isopixel.Core.Models;
 using Isopixel.Core.Iso;
 using Isopixel.Render;
@@ -72,7 +71,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         var renderer = context.Renderer;
         var atlas = context.Atlas;
         _masks = context.Masks;
-        LoadSprites(atlas, _masks);
+        var manifest = ContentLoader.LoadSprites(context);
         _scenario = _options.Scenario is null ? null : ViewScenarios.Get(_options.Scenario);
         _tuning = new VisibilityTuning();
 
@@ -128,7 +127,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         _entitySprites = new EntitySpriteBuilder(_store, animations, animationFrames);
         _itemSprites = new ItemSpriteBuilder(_store, itemRegions);
         var inventory = new Inventory(items, 12);
-        var model = GlbReader.Parse(File.ReadAllBytes(GameContext.ContentPath(Path.Combine("models", "person.glb"))));
+        var model = GlbReader.Parse(File.ReadAllBytes(ContentLoader.ModelPath(manifest, "person")));
         var palette = AnimationPalette.Build(model, MODEL_PALETTE_FPS);
         _modelRenderer = new ModelRenderer(context.Vulkan, model, palette, renderer.Swapchain.Format, FrameRenderer.FRAMES_IN_FLIGHT, MODEL_CAPACITY);
         renderer.Models = _modelRenderer;
@@ -313,16 +312,6 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
     public void Dispose() => _modelRenderer?.Dispose();
 
     /// <summary>Every PNG of assets/test in ordinal file order, after the host's splash logo: the order fixes the atlas pages.</summary>
-    private static void LoadSprites(SpriteAtlas atlas, SpriteMasks masks)
-    {
-        var directory = GameContext.ContentPath("test");
-        foreach (var path in Directory.GetFiles(directory, "*.png").Order(StringComparer.Ordinal))
-        {
-            var image = PngReader.Decode(File.ReadAllBytes(path));
-            masks.Add(atlas.Add(Path.GetFileNameWithoutExtension(path), image), image);
-        }
-    }
-
     /// <summary>
     /// Occlusion metrics of a captured frame (see <see cref="OcclusionAudit"/>): the player's visible share with and without the hole,
     /// the average of probe people standing around the player (0 for a probe the visibility rules would not draw), cut and hidden sprites.

@@ -1,3 +1,4 @@
+using Isopixel.Core.Atlas;
 using Isopixel.Core.Imaging;
 using Isopixel.Render;
 using Isopixel.World;
@@ -6,7 +7,7 @@ using Isopixel.Modules.CharacterVisibility;
 namespace Sample.Character.Tests.Render;
 
 /// <summary>
-/// The shipped test sprites (assets/test) as CPU-only atlas regions, one image per page, with their masks: lets
+/// The shipped test sprites (assets/sprites.json, in manifest order) as CPU-only atlas regions, one image per page, with their masks: lets
 /// <see cref="OcclusionAudit"/> rasterise real frames of <see cref="ChunkMeshCache"/> without a GPU.
 /// </summary>
 internal sealed class TestAtlas
@@ -19,12 +20,14 @@ internal sealed class TestAtlas
     {
         Masks = new SpriteMasks(PAGE);
         var page = 0;
-        foreach (var path in Directory.GetFiles(Path.Combine(RepoRoot.SampleAssets, "test"), "*.png").Order(StringComparer.Ordinal))
+        var manifest = SpriteManifest.Parse(File.ReadAllText(Path.Combine(RepoRoot.SampleAssets, "sprites.json")), "sprites.json");
+        foreach (var sprite in manifest.Sprites)
         {
-            var image = PngReader.Decode(File.ReadAllBytes(path));
+            var image = PngReader.Decode(File.ReadAllBytes(Path.Combine(RepoRoot.SampleAssets, sprite.File)));
             var region = new SpriteRegion(page++, 0f, 0f, image.Width / (float)PAGE, image.Height / (float)PAGE, image.Width, image.Height);
-            _regions[Path.GetFileNameWithoutExtension(path)] = region;
-            Masks.Add(region, image);
+            _regions[sprite.Name] = region;
+            if (sprite.Mask)
+                Masks.Add(region, image);
         }
     }
 
