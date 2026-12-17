@@ -14,6 +14,8 @@ namespace Sample.Character;
 /// runtime's <see cref="WorldEditor"/> for placing tiles, walls, stairs and lamps on any level, and a map file
 /// (<c>--map PATH</c>, default <see cref="MapFile.DEFAULT_PATH"/>): loaded at start, saved with <c>map.save</c> (F5), the Save button,
 /// and on quit when there are unsaved edits. The character sample plays the same file with <c>--map PATH</c>.
+/// P (or the Play button) drops a player into the map at the camera centre on the edited level and walks it (<see cref="BuilderPlay"/>):
+/// WASD, Shift, Space, F, O as in the character sample; P again returns to the builder where the player stood.
 /// </summary>
 internal sealed class BuilderGame(SampleOptions options) : IGame
 {
@@ -31,6 +33,8 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
     private WorldEditor _editor = null!;
     private TileIcons? _icons;
     private InputButton _save = null!;
+    private InputButton _playKey = null!;
+    private BuilderPlay _play = null!;
     private long _savedEdits;
     private string _status = "";
 
@@ -63,6 +67,8 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         _icons = TileIcons.Load(context, sprites, _tiles);
         _editor.Icons = _icons;
         _save = context.Input.Button("map.save");
+        _playKey = context.Input.Button("builder.play");
+        _play = new BuilderPlay(context, _world, _tiles, _meshes, sprites);
 
         var probe = context.Probe;
         probe.UseTiles(_tiles);
@@ -75,6 +81,14 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
             Save();
             return MapInfo();
         });
+        probe.Command("builder.play", "Drops a player at the camera centre on the edited level (as P does), or with stop: true returns to the builder.", "stop?: true leaves play", a =>
+        {
+            if (a.GetBool("stop", false))
+                StopPlay();
+            else if (!_play.Active)
+                StartPlay();
+            return new { playing = _play.Active, player = _play.State(), status = _status };
+        });
         probe.Command("map.clear", "Clears the whole map to flat ground (as the Clear map button does); not saved until map.save.", "", _ =>
         {
             Clear();
@@ -86,15 +100,62 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
 
     public void Update(in GameFrame frame)
     {
-        var camera = _host.Camera;
-        _controller.Update(camera, frame.DeltaSeconds);
-        _editor.Update(camera);
+        if (_playKey.Pressed)
+        {
+            if (_play.Active)
+                StopPlay();
+            else
+                StartPlay();
+        }
+
         if (_save.Pressed)
             Save();
+        var camera = _host.Camera;
+        if (_play.Active)
+        {
+            _play.Update(frame, _controller);
+            return;
+        }
+
+        _controller.Update(camera, frame.DeltaSeconds);
+        _editor.Update(camera);
+    }
+
+    /// <summary>Drops the player at the camera centre on the edited level (the nearest free cell within 8).</summary>
+    private void StartPlay()
+    {
+        var level = _editor.Level;
+        var camera = _host.Camera;
+        var (x, y) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, level);
+        if (_play.Enter(x, y, level))
+            _status = "playing: P returns to the builder";
+        else
+            _status = $"no free floor near the camera centre on level {level}";
+    }
+
+    private void StopPlay()
+    {
+        if (!_play.Active)
+            return;
+        var level = _play.Level;
+        _play.Exit();
+        _controller.KeyPan = true;
+        _controller.ZoomAtCentre = false;
+        _editor.Level = level;
+        _status = "back in the builder";
     }
 
     public void BuildScene(in GameFrame frame, ref SceneOutput output)
     {
+        if (_play.Active)
+        {
+            _play.BuildScene(frame, ref output);
+            if (frame.AuditFrame)
+                output.AuditLine = string.Create(CultureInfo.InvariantCulture, $"audit builder play chunks={_world.ChunkCount}");
+            UpdateStats();
+            return;
+        }
+
         var camera = _host.Camera;
         var framebuffer = frame.Framebuffer;
         var (originX, originY) = camera.SnappedOrigin(framebuffer.X, framebuffer.Y);
@@ -109,6 +170,11 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         if (frame.AuditFrame)
             output.AuditLine = string.Create(CultureInfo.InvariantCulture, $"audit builder sprites={written} chunks={_world.ChunkCount} saved={_saved.Count}");
         output.View = new SceneView(originX, originY, camera.Zoom, IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), SceneLight.AtHour(12f), DimBelow: _editor.Level);
+        UpdateStats();
+    }
+
+    private void UpdateStats()
+    {
         _stats.LoadedChunks = _world.ChunkCount;
         _stats.MeshCount = _meshes.MeshCount;
         _stats.RebuildsThisFrame = _meshes.Rebuilds;
@@ -117,12 +183,22 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
 
     public void DrawTools(in GameFrame frame)
     {
+        if (_play.Active)
+        {
+            DrawPlaying();
+            return;
+        }
+
         _editor.DrawHover(_host.Camera);
         _editor.DrawPalette();
         // Same window name: ImGui appends to the builder window.
         if (ImGui.Begin("Builder"u8))
         {
             ImGui.Separator();
+            if (ImGui.Button("Play here (P)"u8))
+                StartPlay();
+            ImGui.SameLine();
+            ImGui.TextDisabled("spawns at the screen centre"u8);
             if (ImGui.Button("Save (F5)"u8))
                 Save();
             ImGui.SameLine();
@@ -154,6 +230,26 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
         ImGui.End();
     }
 
+    /// <summary>The small window shown while playing: how to get back, and the save state.</summary>
+    private void DrawPlaying()
+    {
+        ImGui.SetNextWindowPos(new Brutal.Numerics.float2(12f, 12f), ImGuiCond.FirstUseEver);
+        if (ImGui.Begin("Play test"u8, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            ImGui.Text("WASD walk, Shift run, Space aim, F free camera, O see-through"u8);
+            if (ImGui.Button("Back to builder (P)"u8))
+                StopPlay();
+            var unsaved = _stats.Edits - _savedEdits;
+            if (unsaved > 0)
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled($"{unsaved} unsaved edits");
+            }
+        }
+
+        ImGui.End();
+    }
+
     public void WriteReport(TextWriter output) =>
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"builder: map {_path}, {_saved.Count} saved chunks, {_stats.Edits} edits"));
 
@@ -164,6 +260,7 @@ internal sealed class BuilderGame(SampleOptions options) : IGame
             Save();
         _icons?.Dispose();
         _icons = null;
+        _play?.Dispose();
     }
 
     /// <summary>Wipes the map back to flat ground: saved chunks, loaded chunks and the undo history. Counts as an unsaved edit.</summary>

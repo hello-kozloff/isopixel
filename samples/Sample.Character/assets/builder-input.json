@@ -3,6 +3,12 @@
   "actions": {
     "tools.paint": ["MouseLeft"],
     "tools.drag": ["MouseRight", "MouseMiddle"],
-    "map.save": ["F5"]
+    "map.save": ["F5"],
+    "builder.play": ["P"],
+    "move": { "axis": { "up": ["W", "Up"], "down": ["S", "Down"], "left": ["A", "Left"], "right": ["D", "Right"] } },
+    "run": ["LeftShift", "RightShift"],
+    "aim": ["Space"],
+    "follow": ["F"],
+    "occlusion": ["O"]
   }
 }
