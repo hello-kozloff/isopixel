@@ -67,8 +67,8 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
     public void Load(GameContext context)
     {
         _host = context;
-        var window = context.Window;
         var renderer = context.Renderer;
+        ContentLoader.LoadInput(context);
         var atlas = context.Atlas;
         _masks = context.Masks;
         var manifest = ContentLoader.LoadSprites(context);
@@ -140,7 +140,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         _pose = new EntityPose(defs, _store.Capacity);
         _modelBuilder.Pose = _pose;
         // --fly moves the camera itself, so it must not follow the player.
-        _playerInput = new PlayerInput(window, _options.Automation) { Follow = !_options.Fly };
+        _playerInput = new PlayerInput(context.Input, _options.Automation) { Follow = !_options.Fly };
         if (!_stress)
         {
             _player = SpawnEntities(_world, _sim, person, wanderer, _options.Entities, _options.Seed, _options.Spread, _options.StartX, _options.StartY, _scenario?.Level ?? 0);
@@ -153,9 +153,9 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
             ItemScatter.Around(_sim, stacks, items, _options.StartX, _options.StartY, 30, 3, _options.Seed);
         }
 
-        _inventoryControls = new InventoryControls(window, _sim, stacks, _player, inventory, items);
+        _inventoryControls = new InventoryControls(context.Input, _sim, stacks, _player, inventory, items);
 
-        _dayClock = new DayClock(window, _options.Hour, _options.DaySeconds, _options.Automation);
+        _dayClock = new DayClock(context.Input, _options.Hour, _options.DaySeconds, _options.Automation);
         _entityLight = new EntityLight(_world);
         _driver = new SimulationDriver(_sim, _player, _playerInput, _worldStats, _tuning, tiles);
         var camera = context.Camera;
@@ -166,9 +166,9 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         // Scenarios start already settled on the player's chest, so frame N does not depend on how the follow converged.
         camera.CenterY = _scenario is null && !_options.Tour ? centerY : centerY - PlayerOccluder.CHEST_HEIGHT;
         // Default: 1.5 device pixels per art pixel per point of content scale (3 on Retina), close to the player like Project Zomboid.
-        camera.SetZoom(_options.Zoom > 0 ? _options.Zoom : DefaultZoom(window.ContentScale.X));
-        _controller = new CameraController(window);
-        _editor = new WorldEditor(window, _world, tiles, _worldStats);
+        camera.SetZoom(_options.Zoom > 0 ? _options.Zoom : DefaultZoom(context.ContentScale.X));
+        _controller = new CameraController(context);
+        _editor = new WorldEditor(context, _world, tiles, _worldStats);
 
         _visibilityPanel = new VisibilityPanel(_tuning);
         _personMask = _masks.Get(animationFrames[0][0]) ?? throw new InvalidOperationException("No mask for the person sprite");
@@ -178,7 +178,6 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
 
     public void Update(in GameFrame frame)
     {
-        var window = _host.Window;
         var camera = _host.Camera;
         var framebuffer = frame.Framebuffer;
         var deltaSeconds = frame.DeltaSeconds;
@@ -198,12 +197,12 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
             // World (x, y) = (right + down, down - right).
             _playerInput.Scripted = ((towardX - towardY) * 0.5f, (towardX + towardY) * 0.5f);
             if (_tour.Done)
-                window.ShouldClose = true;
+                _host.Close();
         }
         if (!_stress)
         {
             var mouse = _options.Automation ? new float2(float.NaN, float.NaN) : ImGui.GetIO().MousePos;
-            _driver.Advance(deltaSeconds, camera, mouse.X * window.ContentScale.X - framebuffer.X * 0.5f, mouse.Y * window.ContentScale.Y - framebuffer.Y * 0.5f, framebuffer.X, framebuffer.Y);
+            _driver.Advance(deltaSeconds, camera, mouse.X * frame.ContentScale.X - framebuffer.X * 0.5f, mouse.Y * frame.ContentScale.Y - framebuffer.Y * 0.5f, framebuffer.X, framebuffer.Y);
         }
         if (_options.Fly)
             FlyCamera(camera, deltaSeconds);
@@ -277,7 +276,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
             entityTotal += itemTotal;
             total += entityTotal;
             var (centerWorldX, centerWorldY) = IsoProjection.ToWorld(camera.CenterX, camera.CenterY, 0);
-            view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = _dayClock.Light, Hole = _driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0, Cursor = _tuning.CursorHole ? AimCursor(_playerInput, camera, originX, originY, _host.Window.ContentScale) : null, WallThickness = _tuning.WallThickness };
+            view = view with { DepthBias = IsoProjection.DepthBiasAround(centerWorldX, centerWorldY), Light = _dayClock.Light, Hole = _driver.Occluder(), DimBelow = viewCut.Enabled ? viewCut.Level : 0, Cursor = _tuning.CursorHole ? AimCursor(_playerInput, camera, originX, originY, _host.ContentScale) : null, WallThickness = _tuning.WallThickness };
             _worldStats.LoadedChunks = _world.ChunkCount;
             _worldStats.MeshCount = _meshes.MeshCount;
             if (frame.Index % 30 == 0)
@@ -301,7 +300,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
     public void DrawTools(in GameFrame frame)
     {
         if (!_stress)
-            _visibilityPanel.Draw(_host.Camera, frame.Framebuffer, _host.Window.ContentScale, _driver.Visibility);
+            _visibilityPanel.Draw(_host.Camera, frame.Framebuffer, _host.ContentScale, _driver.Visibility);
         if (!_stress)
             _inventoryControls.Draw();
     }
@@ -311,7 +310,7 @@ internal sealed class CharacterGame(SampleOptions options) : IGame
         if (_tour is null)
             return;
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"tour: {(_tour.Done ? "done" : "stopped")} at waypoint {_tour.Next}, skipped {_tour.Skipped.Count} ({string.Join(' ', _tour.Skipped)}), {_host.Frames} frames, {_host.Captures} captures, reached at frames {string.Join(' ', _tour.Reached)}"));
-        output.WriteLine(_trace!.Report(_host.Window.FramebufferSize.X, _host.Window.FramebufferSize.Y));
+        output.WriteLine(_trace!.Report(_host.FramebufferSize.X, _host.FramebufferSize.Y));
     }
 
     public void Dispose() => _modelRenderer?.Dispose();

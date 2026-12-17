@@ -1,23 +1,24 @@
-using Brutal.GlfwApi;
-using Brutal.ImGuiApi;
+using Isopixel.Runtime.Input;
 
 namespace Sample.Character;
 
 /// <summary>
-/// WASD or arrows move the player in screen directions (W is up on screen, which is -x, -y in the world). F toggles
-/// camera follow; with follow off the same keys pan the camera instead and the player stands still. With
-/// <paramref name="automation"/> no key is read: Follow and Occlusion keep their values, Aim and Run stay off and the intent
+/// The <c>move</c> axis (WASD or arrows) moves the player in screen directions (up on screen is -x, -y in the world). <c>follow</c> (F)
+/// toggles camera follow; with follow off the same keys pan the camera instead and the player stands still. With
+/// <paramref name="automation"/> no action is read: Follow and Occlusion keep their values, Aim and Run stay off and the intent
 /// comes only from <see cref="Scripted"/>.
 /// </summary>
-internal sealed class PlayerInput(GlfwWindow window, bool automation = false)
+internal sealed class PlayerInput(InputMap input, bool automation = false)
 {
-    private bool _followKeyDown;
-
-    private bool _occlusionKeyDown;
+    private readonly InputAxis2 _move = input.Axis("move");
+    private readonly InputButton _run = input.Button("run");
+    private readonly InputButton _aim = input.Button("aim");
+    private readonly InputButton _follow = input.Button("follow");
+    private readonly InputButton _occlusion = input.Button("occlusion");
 
     public bool Follow { get; set; } = true;
 
-    /// <summary>O toggles the see-through hole around the player (for comparing).</summary>
+    /// <summary><c>occlusion</c> (O) toggles the see-through hole around the player (for comparing).</summary>
     public bool Occlusion { get; private set; } = true;
 
     public (float X, float Y) Intent { get; private set; }
@@ -25,10 +26,10 @@ internal sealed class PlayerInput(GlfwWindow window, bool automation = false)
     /// <summary>When set, replaces the keys as the movement intent (screen right, screen down), for scripted smoke runs.</summary>
     public (float Right, float Down)? Scripted { get; set; }
 
-    /// <summary>Space held: aiming (the player faces the cursor, the camera pans toward it).</summary>
+    /// <summary><c>aim</c> (Space) held: aiming (the player faces the cursor, the camera pans toward it).</summary>
     public bool Aim { get; private set; }
 
-    /// <summary>Shift held: running instead of walking.</summary>
+    /// <summary><c>run</c> (Shift) held: running instead of walking.</summary>
     public bool Run { get; private set; }
 
     public void Update()
@@ -42,31 +43,24 @@ internal sealed class PlayerInput(GlfwWindow window, bool automation = false)
             return;
         }
 
-        var f = IsDown(GlfwKey.F);
-        if (f && !_followKeyDown && !ImGui.GetIO().WantCaptureKeyboard)
+        if (_follow.Pressed)
             Follow = !Follow;
-        _followKeyDown = f;
-
-        var o = IsDown(GlfwKey.O);
-        if (o && !_occlusionKeyDown && !ImGui.GetIO().WantCaptureKeyboard)
+        if (_occlusion.Pressed)
             Occlusion = !Occlusion;
-        _occlusionKeyDown = o;
 
-        Aim = Follow && IsDown(GlfwKey.Space) && !ImGui.GetIO().WantCaptureKeyboard;
-        Run = Follow && (IsDown(GlfwKey.LeftShift) || IsDown(GlfwKey.RightShift)) && !ImGui.GetIO().WantCaptureKeyboard;
+        Aim = Follow && _aim.Down;
+        Run = Follow && _run.Down;
         if (!Follow)
         {
             Intent = default;
             return;
         }
 
-        var right = (IsDown(GlfwKey.D) || IsDown(GlfwKey.Right) ? 1f : 0f) - (IsDown(GlfwKey.A) || IsDown(GlfwKey.Left) ? 1f : 0f);
-        var down = (IsDown(GlfwKey.S) || IsDown(GlfwKey.Down) ? 1f : 0f) - (IsDown(GlfwKey.W) || IsDown(GlfwKey.Up) ? 1f : 0f);
+        var right = _move.X;
+        var down = _move.Y;
         if (Scripted is { } scripted)
             (right, down) = scripted;
         // Screen right is world (+1, -1), screen down is world (+1, +1).
         Intent = (right + down, down - right);
     }
-
-    private bool IsDown(GlfwKey key) => (int)window.GetKey(key) == Glfw.Constants.GLFW_PRESS;
 }

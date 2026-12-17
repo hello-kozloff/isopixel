@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "actions": {
+    "move": { "axis": { "up": ["W", "Up"], "down": ["S", "Down"], "left": ["A", "Left"], "right": ["D", "Right"] } },
+    "run": ["LeftShift", "RightShift"],
+    "aim": ["Space"],
+    "follow": ["F"],
+    "occlusion": ["O"],
+    "time": ["T"],
+    "grab": ["G"],
+    "drop": ["H"],
+    "slot": { "axis1": { "prev": ["Comma"], "next": ["Period"] } }
+  }
+}

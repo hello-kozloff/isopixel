@@ -1,18 +1,20 @@
-using Brutal.GlfwApi;
 using Brutal.ImGuiApi;
 using Isopixel.Core.Iso;
+using Isopixel.Runtime.Input;
 
 namespace Isopixel.Runtime;
 
 /// <summary>
-/// Pan with WASD or arrows (or drag with the left or middle mouse button), zoom with the scroll wheel in whole
-/// steps. Ignores the mouse while ImGui wants it. Works in device pixels so the camera snaps correctly.
+/// Pan with the <c>tools.pan</c> axis (WASD or arrows) or drag with <c>tools.drag</c> (left or middle mouse button), zoom with the scroll
+/// wheel in whole steps. Ignores the mouse while ImGui wants it. Works in device pixels so the camera snaps correctly.
 /// </summary>
 public sealed class CameraController
 {
     private const float KEY_PAN_DEVICE_PIXELS_PER_SECOND = 900f;
 
-    private readonly GlfwWindow _window;
+    private readonly GameContext _context;
+    private readonly InputAxis2 _pan;
+    private readonly InputButton _drag;
     private float _scrollSteps;
 
     /// <summary>Whether WASD and arrows pan the camera (off while they drive the player).</summary>
@@ -25,20 +27,24 @@ public sealed class CameraController
     private float _lastX;
     private float _lastY;
 
-    public CameraController(GlfwWindow window)
+    /// <summary>Registers the <c>tools.pan</c> and <c>tools.drag</c> actions: create it at load.</summary>
+    public CameraController(GameContext context)
     {
-        _window = window;
-        window.OnScroll += (_, offset) => _scrollSteps += (float)offset.Y;
+        _context = context;
+        _pan = context.Input.Axis("tools.pan");
+        _drag = context.Input.Button("tools.drag");
     }
 
     public void Update(IsoCamera camera, float deltaSeconds)
     {
-        var framebuffer = _window.FramebufferSize;
-        var scale = framebuffer.X / (float)Math.Max(1, _window.Size.X);
-        var cursorX = (float)_window.CursorX * scale;
-        var cursorY = (float)_window.CursorY * scale;
+        var window = _context.Window;
+        var framebuffer = window.FramebufferSize;
+        var scale = framebuffer.X / (float)Math.Max(1, window.Size.X);
+        var cursorX = (float)window.CursorX * scale;
+        var cursorY = (float)window.CursorY * scale;
         var uiWantsMouse = ImGui.GetIO().WantCaptureMouse;
 
+        _scrollSteps += _context.Input.Scroll;
         var steps = (int)MathF.Truncate(_scrollSteps);
         if (steps != 0 && !uiWantsMouse)
         {
@@ -53,7 +59,7 @@ public sealed class CameraController
             _scrollSteps = 0;
         }
 
-        var held = !uiWantsMouse && (IsPressed((int)_window.GetMouseButton(GlfwMouseButton.Left)) || IsPressed((int)_window.GetMouseButton(GlfwMouseButton.Middle)));
+        var held = _drag.Down;
         if (held && _dragging)
             camera.PanByDevicePixels(cursorX - _lastX, cursorY - _lastY);
         _dragging = held;
@@ -64,21 +70,9 @@ public sealed class CameraController
             return;
 
         var move = KEY_PAN_DEVICE_PIXELS_PER_SECOND * deltaSeconds;
-        var dx = 0f;
-        var dy = 0f;
-        if (IsDown(GlfwKey.A) || IsDown(GlfwKey.Left))
-            dx += move;
-        if (IsDown(GlfwKey.D) || IsDown(GlfwKey.Right))
-            dx -= move;
-        if (IsDown(GlfwKey.W) || IsDown(GlfwKey.Up))
-            dy += move;
-        if (IsDown(GlfwKey.S) || IsDown(GlfwKey.Down))
-            dy -= move;
+        var dx = -_pan.X * move;
+        var dy = -_pan.Y * move;
         if (dx != 0 || dy != 0)
             camera.PanByDevicePixels(dx, dy);
     }
-
-    private static bool IsPressed(int action) => action == Glfw.Constants.GLFW_PRESS;
-
-    private bool IsDown(GlfwKey key) => IsPressed((int)_window.GetKey(key));
 }

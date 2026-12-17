@@ -1,17 +1,20 @@
 using Brutal.GlfwApi;
+using Brutal.Numerics;
 using Isopixel.Core.Iso;
+using Isopixel.Runtime.Input;
 using Isopixel.Render;
 using Isopixel.World;
 
 namespace Isopixel.Runtime;
 
-/// <summary>What the host gives the game at load: the window (raw GLFW input until E1), the GPU objects, the atlas and the shared state.</summary>
+/// <summary>What the host gives the game at load: input actions, the GPU objects, the atlas and the shared state. The window stays inside the runtime.</summary>
 public sealed class GameContext
 {
-    internal GameContext(HostOptions options, GlfwWindow window, VulkanContext vulkan, FrameRenderer renderer, SpriteAtlas atlas, SpriteMasks masks, IsoCamera camera, FrameStats frameStats, WorldStats worldStats)
+    internal GameContext(HostOptions options, GlfwWindow window, InputMap input, VulkanContext vulkan, FrameRenderer renderer, SpriteAtlas atlas, SpriteMasks masks, IsoCamera camera, FrameStats frameStats, WorldStats worldStats)
     {
         Options = options;
         Window = window;
+        Input = input;
         Vulkan = vulkan;
         Renderer = renderer;
         Atlas = atlas;
@@ -23,7 +26,19 @@ public sealed class GameContext
 
     public HostOptions Options { get; }
 
-    public GlfwWindow Window { get; }
+    internal GlfwWindow Window { get; }
+
+    /// <summary>Named input actions; register the ones the game reads at load (see <see cref="InputMap"/>).</summary>
+    public InputMap Input { get; }
+
+    /// <summary>Device pixels per window point (2 on Retina).</summary>
+    public float2 ContentScale => Window.ContentScale;
+
+    /// <summary>The framebuffer size in device pixels.</summary>
+    public int2 FramebufferSize => Window.FramebufferSize;
+
+    /// <summary>Asks the host to close the window after this frame.</summary>
+    public void Close() => Window.ShouldClose = true;
 
     public VulkanContext Vulkan { get; }
 

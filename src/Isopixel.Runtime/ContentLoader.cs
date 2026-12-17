@@ -1,6 +1,7 @@
 using Isopixel.Core.Atlas;
 using Isopixel.Core.Content;
 using Isopixel.Core.Imaging;
+using Isopixel.Runtime.Input;
 
 namespace Isopixel.Runtime;
 
@@ -36,6 +37,23 @@ public static class ContentLoader
         }
 
         return sprites;
+    }
+
+    /// <summary>The game's input bindings, <c>assets/input.json</c> by default.</summary>
+    public const string INPUT = "input.json";
+
+    /// <summary>
+    /// Reads the game's input bindings and has <see cref="GameContext.Input"/> use them (over the runtime's tool defaults). Call at load,
+    /// before registering actions.
+    /// </summary>
+    public static InputBindings LoadInput(GameContext context, string file = INPUT)
+    {
+        var path = GameContext.ContentPath(file);
+        if (!File.Exists(path))
+            throw new ContentException(file, "", "file not found");
+        var bindings = InputBindings.Parse(File.ReadAllText(path), file);
+        context.Input.Use(bindings);
+        return bindings;
     }
 
     /// <summary>The full path of the model of this name in <paramref name="manifest"/>.</summary>

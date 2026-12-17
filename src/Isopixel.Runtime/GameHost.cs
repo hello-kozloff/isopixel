@@ -10,6 +10,7 @@ using Isopixel.Core.Imaging;
 using Isopixel.Core.Iso;
 using Isopixel.Core.Timing;
 using Isopixel.Render;
+using Isopixel.Runtime.Input;
 using Isopixel.Sim;
 using Microsoft.Extensions.Logging;
 
@@ -70,9 +71,12 @@ public static class GameHost
 
         // Declared first so it is disposed last, after everything that renders to its surface.
         using var window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = options.Title, Size = options.WindowSize });
-        window.OnKey += static (handle, key, _, _, _) =>
+        var input = new InputMap(new GlfwKeySource(window), options.Automation);
+        window.OnScroll += (_, offset) => input.AddScroll((float)offset.Y);
+        // Quit is an event (also during the splash and in automation runs), matched against the host.quit binding.
+        window.OnKey += (handle, key, _, _, _) =>
         {
-            if (key == GlfwKey.Escape)
+            if (input.IsBound(InputMap.QUIT, (int)key))
                 handle.ShouldClose = true;
         };
 
@@ -94,7 +98,7 @@ public static class GameHost
         var stats = new FrameStats();
         var worldStats = new WorldStats();
         var camera = new IsoCamera();
-        var host = new GameContext(options, window, context, renderer, atlas, masks, camera, stats, worldStats);
+        var host = new GameContext(options, window, input, context, renderer, atlas, masks, camera, stats, worldStats);
         try
         {
             game.Load(host);
@@ -172,6 +176,7 @@ public static class GameHost
             var deltaSeconds = options.FixedStep ? 1f / 120f : (float)Math.Min(paced, 0.1);
             var auditFrame = options.CapturePath is not null && frames + 1 == options.CaptureFrame;
             var frame = new GameFrame(frames, deltaSeconds, period, framebuffer, window.ContentScale, runStart, auditFrame);
+            host.Input.Update();
             game.Update(frame);
 
             if (streamer is not null)

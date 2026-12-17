@@ -26,7 +26,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Ahwoo.BRUTAL.Glfw" />
     <PackageReference Include="Ahwoo.BRUTAL.ImGui" />
     <PackageReference Include="Ahwoo.BRUTAL.Numerics" />
   </ItemGroup>

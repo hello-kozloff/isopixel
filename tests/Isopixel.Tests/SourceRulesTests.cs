@@ -37,6 +37,23 @@ public sealed class SourceRulesTests
     }
 
     [Fact]
+    public void OnlyRuntimeAndRenderUseGlfw()
+    {
+        // Games and modules read input through Isopixel.Runtime's actions; the Vulkan surface needs the window in Render.
+        var offenders = new List<string>();
+        foreach (var (path, text) in Sources("src", "samples", "tests"))
+        {
+            if (path.StartsWith("src/Isopixel.Runtime/", StringComparison.Ordinal) || path.StartsWith("src/Isopixel.Render/", StringComparison.Ordinal)
+                || path.EndsWith("SourceRulesTests.cs", StringComparison.Ordinal))
+                continue;
+            if (text.Contains("Brutal.GlfwApi", StringComparison.Ordinal) || text.Contains("GlfwKey", StringComparison.Ordinal))
+                offenders.Add(path);
+        }
+
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
     public void ContentIsNotFoundByScanningFolders()
     {
         var offenders = new List<string>();
