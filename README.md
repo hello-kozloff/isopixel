@@ -57,7 +57,7 @@ eng/run.sh --smoke-frames 600 --smoke-resize --validation   # prints a timing an
 CONFIG=Release eng/run.sh --smoke-frames 900 --stress 100000 --stack 32 --zoom 1   # 100k sprites on screen
 eng/run.sh --tour                  # scripted walk-through with motion metrics
 eng/capture-scenarios.sh           # frame captures and occlusion audit of the named viewpoints
-eng/regression.sh [--quick]        # E0 regression gate against docs/milestones/E0-baseline: PASS or the first difference
+eng/regression.sh [--quick]        # regression gate against docs/milestones/vis-baseline: PASS or the first difference
 ```
 
 Host flags (`--smoke-frames`, `--validation`, `--no-splash`, `--capture`, ...) are parsed by `HostOptions` in

@@ -1,0 +1,46 @@
+== text rules
+== restore
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+== build (Release)
+  Isopixel.Core -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Core/bin/Release/net10.0/Isopixel.Core.dll
+  Isopixel.World -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.World/bin/Release/net10.0/Isopixel.World.dll
+  Isopixel.Modules.CharacterCamera -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Modules.CharacterCamera/bin/Release/net10.0/Isopixel.Modules.CharacterCamera.dll
+  Isopixel.Modules.FogOfWar -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Modules.FogOfWar/bin/Release/net10.0/Isopixel.Modules.FogOfWar.dll
+  Isopixel.Modules.BuildingInteriors -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Modules.BuildingInteriors/bin/Release/net10.0/Isopixel.Modules.BuildingInteriors.dll
+  Isopixel.Sim -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Sim/bin/Release/net10.0/Isopixel.Sim.dll
+  Isopixel.Modules.Items -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Modules.Items/bin/Release/net10.0/Isopixel.Modules.Items.dll
+  Isopixel.Persistence -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Persistence/bin/Release/net10.0/Isopixel.Persistence.dll
+  Isopixel.Render -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Render/bin/Release/net10.0/Isopixel.Render.dll
+  Isopixel.Modules.CharacterVisibility -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Modules.CharacterVisibility/bin/Release/net10.0/Isopixel.Modules.CharacterVisibility.dll
+  Isopixel.Modules.FogOfWar.Render -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Modules.FogOfWar.Render/bin/Release/net10.0/Isopixel.Modules.FogOfWar.Render.dll
+  Isopixel.Modules.Items.Render -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Modules.Items.Render/bin/Release/net10.0/Isopixel.Modules.Items.Render.dll
+  Isopixel.Runtime -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Runtime/bin/Release/net10.0/Isopixel.Runtime.dll
+  Isopixel.Modules.BuildingInteriors.Render -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Modules.BuildingInteriors.Render/bin/Release/net10.0/Isopixel.Modules.BuildingInteriors.Render.dll
+  Isopixel.Modules.CharacterVisibility.Render -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/src/Isopixel.Modules.CharacterVisibility.Render/bin/Release/net10.0/Isopixel.Modules.CharacterVisibility.Render.dll
+  Sample.Character.Sim -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/samples/Sample.Character/Sample.Character.Sim/bin/Release/net10.0/Sample.Character.Sim.dll
+  Isopixel.Tests -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/tests/Isopixel.Tests/bin/Release/net10.0/Isopixel.Tests.dll
+  Sample.Character -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/samples/Sample.Character/Sample.Character/bin/Release/net10.0/Sample.Character.dll
+  Sample.Character.Tests -> /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/tests/Sample.Character.Tests/bin/Release/net10.0/Sample.Character.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.37
+== format (whitespace)
+== test
+Running tests from /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/tests/Sample.Character.Tests/bin/Release/net10.0/Sample.Character.Tests.dll (net10.0|arm64)
+Running tests from /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/tests/Isopixel.Tests/bin/Release/net10.0/Isopixel.Tests.dll (net10.0|arm64)
+/Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/tests/Isopixel.Tests/bin/Release/net10.0/Isopixel.Tests.dll (net10.0|arm64) passed (678ms)
+/Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/tests/Sample.Character.Tests/bin/Release/net10.0/Sample.Character.Tests.dll (net10.0|arm64) passed (3s 250ms)
+
+Test run summary: Passed!
+  /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/tests/Sample.Character.Tests/bin/Release/net10.0/Sample.Character.Tests.dll (net10.0|arm64) passed (3s 250ms)
+  /Users/rave_prince_traxx/orca/workspaces/isopixel/Data-Collection/tests/Isopixel.Tests/bin/Release/net10.0/Isopixel.Tests.dll (net10.0|arm64) passed (678ms)
+
+  total: 272
+  failed: 0
+  succeeded: 272
+  skipped: 0
+  duration: 4s 070ms

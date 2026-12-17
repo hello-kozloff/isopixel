@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# E0 regression gate (docs/plans/E0-engine-sample-split.md, section 4): runs the build, the tour, the scenario captures and
-# the smoke runs, and diffs them against docs/milestones/E0-baseline/. Prints PASS or the first difference; exits 1 on failure.
+# Regression gate (docs/plans/E0-engine-sample-split.md, section 4): runs the build, the tour, the scenario captures and
+# the smoke runs, and diffs them against $BASELINE (default docs/milestones/vis-baseline/). Prints PASS or the first difference; exits 1 on failure.
 # Usage: eng/regression.sh [--quick]   (quick: build, tour, scenarios). Logs stay in a temporary directory (named in the output) for the timing comparison.
 # Needs the display awake (vsync) and a window; never run two at once.
 set -uo pipefail
@@ -8,8 +8,8 @@ cd "$(dirname "$0")/.."
 
 quick=false
 [[ "${1:-}" == "--quick" ]] && quick=true
-base=docs/milestones/E0-baseline
-min_tests=245
+base="${BASELINE:-docs/milestones/vis-baseline}"
+min_tests="${MIN_TESTS:-272}"
 out="$(mktemp -d "${TMPDIR:-/tmp}/isopixel-regression.XXXXXX")"
 
 fail() {

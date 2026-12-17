@@ -1,0 +1,29 @@
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.24
+info: Vulkan[0]
+      GPU Apple M1 Pro (IntegratedGpu), Vulkan 1.3.357, driver MoltenVK 1.4.2, validation on
+== isopixel smoke report ==
+gpu: Apple M1 Pro (IntegratedGpu) vendor 0x106b device 0x1a060207
+vulkan: 1.3.357, driver: MoltenVK 1.4.2
+validation: on, errors 0, warnings 0
+swapchain: 2560x1440, 3 images, B8G8R8A8UNorm, FIFO, rebuilds 1
+frames: 600 (stats over last 240)
+period ms: avg 8.331 p99 12.693 max 13.222
+cpu work ms: avg 1.430 p99 3.506 max 7.044
+sprites: 1924 drawn of 1927 in scene, dropped 0, capacity 262144, scene build ms avg 0.441 p99 0.902
+world: 25 chunks loaded, 0 generated, 0 evicted, generate ms/batch avg 0.000 max 0.000
+entities: 136, tick ms avg 0.143 p99 0.377 max 0.505 (60 Hz, budget 17 ms)
+  collect ms avg 0.068 max 0.351, visibility ms avg 0.107 max 5.417
+  vision recomputes: 1 over the run, ms avg 0.255 p50 0.255 max 0.255, sight window ms avg 0.975 p50 0.975 max 0.975
+  structure relabels: 1 in window, ms avg 0.403 max 0.403
+  meshes: 5 cached, 640 KiB, rebuilds 5 total, edits 0
+  platform ms: avg 0.005 p99 0.027, ui build ms: avg 0.396 p99 0.996, record ms: avg 0.589 p99 1.525
+submit ms: avg 6.185 p99 8.813
+fence wait ms avg 0.093, acquire ms avg 0.089 p99 0.364, present ms avg 0.167
+steady-state allocations: 417904 B over 370 frames, 370 frames allocated (first: 231 232 233 234 235 236 237 238)
+gc collections: gen0 2 gen1 1 gen2 1
+
