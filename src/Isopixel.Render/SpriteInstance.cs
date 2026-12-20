@@ -184,7 +184,7 @@ public struct SpriteInstance
     public static WallSlot CellSlot(uint cell) => cell >> 31 != 0 ? (WallSlot)((cell >> 28) & 3) : WallSlot.None;
 
     /// <summary>Art pixels from a wall sprite's anchor (its cell's top corner, <see cref="Isopixel.Core.Iso.IsoProjection.ToScreen(float, float, float)"/>) down to the base of its front face at the anchor's column.</summary>
-    public const float CUT_BASE_OFFSET = 3.84f;
+    public const float CUT_BASE_OFFSET = 1.6f;
 
     /// <summary>
     /// Screen y of the base of a wall's front face at art x <paramref name="x"/> (sprite.frag repeats this): a north wall runs down to the

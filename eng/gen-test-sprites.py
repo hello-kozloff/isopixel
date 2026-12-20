@@ -252,10 +252,12 @@ def faced(side, top=None, top_as="v"):
 
 
 WALL = "wall_brick_sand_center"
+# Depth of a wall slab in tiles. On screen its top face is 32 * WALL_THICK art px deep: SpriteInstance.CUT_BASE_OFFSET must match.
+WALL_THICK = 0.05
 WOOD = "floor_wood_planks"
 
 
-def wall_sprites(prefix, texture, thick=0.12):
+def wall_sprites(prefix, texture, thick=WALL_THICK):
     def n(u, v, h):
         return 0 <= h < 96 and v < thick
 
@@ -268,7 +270,7 @@ def wall_sprites(prefix, texture, thick=0.12):
     joint_sprites(prefix, west, faced(texture, None, "u"), faced(texture, None, "u"), thick)
 
 
-def joint_sprites(prefix, west, paint_west, paint_post, thick=0.12):
+def joint_sprites(prefix, west, paint_west, paint_post, thick=WALL_THICK):
     """The two sprites the mesher joins wall corners with (tile fields spriteCorner and spritePost):
     <prefix>_w_corner: the west slab without the corner square, drawn when the same cell also has a north wall (the inner corner; the
     square belongs to the north slab, and the full west slab's inner face inside it would paint over the north wall);
@@ -309,10 +311,10 @@ def door_sprites():
         return paint
 
     def n(u, v, h):
-        return 0 <= h < 96 and v < 0.12 and not (0.08 < u < 0.92 and h < 82)
+        return 0 <= h < 96 and v < WALL_THICK and not (0.08 < u < 0.92 and h < 82)
 
     def west(u, v, h):
-        return 0 <= h < 96 and u < 0.12 and not (0.08 < v < 0.92 and h < 82)
+        return 0 <= h < 96 and u < WALL_THICK and not (0.08 < v < 0.92 and h < 82)
 
     solid_sprite("wall_door_n.png", n, painter("v"), 0.62, side="v")
     solid_sprite("wall_door_w.png", west, painter("u"), 0.8, side="u")
@@ -320,35 +322,44 @@ def door_sprites():
 
 
 def window_sprites():
-    """Wall with a window: an opening (no glass drawn, sight passes) split by a cross bar, 0.7 m wide, sill at 36 px (0.92 m), lintel
-    at 80 px (2.04 m). Scale: 1 tile = 1 m, 1 m of height = 39.2 px (a 96 px storey is 2.45 m, the person 1.83 m = 72 px).
-    Kenney's divided window is laid over the opening and a 0.05 m border of the wall around it: its frame lands on that border,
-    its cross on the bars."""
+    """Wall with a window: a dark wooden frame 20 px (0.62 m) wide, centred on the edge, from 38 px (0.97 m) to 74 px (1.89 m) above the
+    floor, split in four panes by a cross (no glass drawn, sight passes), with a pale roller blind over its top 10 px.
+    Scale: 1 tile = 1 m = 32 px along a wall, 1 m of height = 39.2 px (a 96 px storey is 2.45 m, the person 1.83 m = 72 px).
+    tiles.json repeats the outline as the tile's opening."""
+    left, right, bottom, top = 6 / 32.0, 26 / 32.0, 38, 74
+    frame, half_bar, sill, blind = 2 / 32.0, 0.5 / 32.0, 4, 64.5  # a bar also shows its side, 1 to 2 px more
+    wood, cloth = (44, 34, 30), (250, 238, 222)
 
     def opening(along, h):
-        inside = 0.15 < along < 0.85 and 36 <= h < 80
-        bar = abs(along - 0.5) < 0.03 or 56 <= h < 60
+        inside = left + frame <= along < right - frame and bottom + sill <= h < blind
+        bar = abs(along - 0.5) < half_bar or 55.5 <= h < 57
         return inside and not bar
+
+    def blind_shade(h):
+        if h >= 72:
+            return 1.0  # the roller, lit from above
+        if h >= 70.5:
+            return 0.74  # its shadow on the cloth
+        if h >= 66:
+            return 0.82 + (70.5 - h) / 4.5 * 0.14
+        return 0.74  # the hem
 
     def painter(top_as):
         def paint(u, v, h, face):
             if face == "top":
                 face = top_as
             along = u if face == "v" else v
-            if 0.10 <= along < 0.90 and 33 <= h < 83:
-                t = tex("window_square_divided")
-                texel = t.box((along - 0.10) / 0.80 * t.w, (83 - h) / 50.0 * t.h, 1.6, 1.4, wrap=False)
-                if texel[3] >= 128:
-                    return texel
+            if left <= along < right and bottom <= h < top:
+                return shade(cloth, blind_shade(h)) if h >= blind else wood
             return wall_texel(WALL, along, h)
 
         return paint
 
     def n(u, v, h):
-        return 0 <= h < 96 and v < 0.12 and not opening(u, h)
+        return 0 <= h < 96 and v < WALL_THICK and not opening(u, h)
 
     def west(u, v, h):
-        return 0 <= h < 96 and u < 0.12 and not opening(v, h)
+        return 0 <= h < 96 and u < WALL_THICK and not opening(v, h)
 
     solid_sprite("wall_window_n.png", n, painter("v"), 0.62, side="v")
     solid_sprite("wall_window_w.png", west, painter("u"), 0.8, side="u")
@@ -360,7 +371,7 @@ def wall_head():
     (both sprites draw the same cell, and the west slab's inner face inside the corner square would paint over the north wall)."""
 
     def head(u, v, h):
-        return 0 <= h < 96 and u < 0.12 and v >= 0.12
+        return 0 <= h < 96 and u < WALL_THICK and v >= WALL_THICK
 
     solid_sprite("wall_brick_w_head.png", head, faced(WALL, None, "u"), 0.8)
 
@@ -369,7 +380,7 @@ def wall_post():
     """The corner square of two walls, for the house corner that has no wall of its own."""
 
     def post(u, v, h):
-        return 0 <= h < 96 and u < 0.12 and v < 0.12
+        return 0 <= h < 96 and u < WALL_THICK and v < WALL_THICK
 
     solid_sprite("wall_post.png", post, faced(WALL, None, "u"), 0.8)
 

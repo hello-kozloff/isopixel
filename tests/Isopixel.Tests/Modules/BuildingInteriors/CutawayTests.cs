@@ -214,9 +214,9 @@ public sealed class CutawayTests
     }
 
     [Theory]
-    [InlineData("wall_brick_n.png", WallSlot.North, 29, 59)]
-    [InlineData("wall_brick_w.png", WallSlot.West, 5, 35)]
-    [InlineData("wall_post.png", WallSlot.Post, 29, 35)]
+    [InlineData("wall_brick_n.png", WallSlot.North, 31, 59)]
+    [InlineData("wall_brick_w.png", WallSlot.West, 5, 32)]
+    [InlineData("wall_post.png", WallSlot.Post, 31, 33)]
     public void TheCutBaseMatchesTheWallSprite(string file, WallSlot slot, int fromX, int toX)
     {
         var image = PngReader.Decode(File.ReadAllBytes(Path.Combine(RepoRoot.SampleAssets, "test", file)));
