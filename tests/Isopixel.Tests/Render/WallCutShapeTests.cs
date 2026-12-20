@@ -53,8 +53,9 @@ public sealed class WallCutShapeTests
     public void TheCapIsABandAsDeepAsTheSlabAboveTheCutLine()
     {
         // In the middle: a band CUT_BASE_OFFSET deep above the stub, removed above it.
-        var d = Distance(100f, STUB + 2f);
-        Assert.True(SpriteInstance.CutCap(WallSlot.North, 100f, STUB + 2f, STUB, RADIUS, 0f, 200f, d));
+        var inBand = STUB + SpriteInstance.CUT_BASE_OFFSET / 2f;
+        var d = Distance(100f, inBand);
+        Assert.True(SpriteInstance.CutCap(WallSlot.North, 100f, inBand, STUB, RADIUS, 0f, 200f, d));
         d = Distance(100f, STUB + SpriteInstance.CUT_BASE_OFFSET + 0.5f);
         Assert.False(SpriteInstance.CutCap(WallSlot.North, 100f, STUB + SpriteInstance.CUT_BASE_OFFSET + 0.5f, STUB, RADIUS, 0f, 200f, d));
         // Along the vertical edges: a north slab shows its end face at the window's left end only, a west slab at the right end only.
@@ -69,7 +70,7 @@ public sealed class WallCutShapeTests
     public void AnOpeningIsOutlinedOnePixelOutsideItsRectangle()
     {
         var opening = SpriteInstance.PackOpening(new WallOpening(0.25f, 0.75f, 36f, 80f));
-        // A north face starts CUT_BASE_OFFSET left of its anchor: along 8..24 art px is anchor x + 4.16 .. 20.16.
+        // A north face starts CUT_BASE_OFFSET left of its anchor: along 8..24 art px is anchor x + 6.4 .. 22.4.
         var off = SpriteInstance.CUT_BASE_OFFSET;
         Assert.True(SpriteInstance.OpeningOutline(opening, WallSlot.North, 0f, 8f - off - 0.5f, 50f), "left side");
         Assert.True(SpriteInstance.OpeningOutline(opening, WallSlot.North, 0f, 16f - off, 80.5f), "top");

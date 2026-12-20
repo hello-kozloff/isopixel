@@ -147,7 +147,7 @@ public sealed class VisibilityPanel(VisibilityTuning tuning)
         f = tuning.WallThickness;
         if (Slide("Wall thickness"u8, ref f, 1f, 16f, "%.1f px"u8))
             tuning.WallThickness = f;
-        ImGui.SetItemTooltip("How thick walls show: the depth of their top face on screen (3.84 px is the art's), also the cut's cap"u8);
+        ImGui.SetItemTooltip("How thick walls show: the depth of their top face on screen (1.6 px is the art's), also the cut's cap"u8);
 
         ImGui.Spacing();
         b = tuning.LevelCut;

@@ -49,7 +49,7 @@ public sealed class VisibilityTuning
     public float WallThickness { get; set; } = WALL_THICKNESS;
 
     /// <summary>The art's wall slab on screen, art pixels (the renderer's SpriteInstance.CUT_BASE_OFFSET).</summary>
-    public const float WALL_THICKNESS = 3.84f;
+    public const float WALL_THICKNESS = 1.6f;
 
     /// <summary>Seconds a storey takes to fade in or out after a level change (a collapse is instant).</summary>
     public float LevelFadeSeconds { get; set; } = LEVEL_FADE;
