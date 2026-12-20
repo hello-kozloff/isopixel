@@ -89,9 +89,15 @@ public static class GameHost
         var input = new InputMap(keys, options.Automation);
         window.OnScroll += (_, offset) => input.AddScroll((float)offset.Y);
         // Quit is an event (also during the splash and in automation runs), matched against the host.quit binding.
-        window.OnKey += (handle, key, _, _, _) =>
+        // In an interactive world it opens the confirmation; a key pressed while typing belongs to the text field.
+        var quit = new QuitDialog();
+        probeRegistry.Expose("quitDialog", quit);
+        window.OnKey += (handle, key, _, action, _) =>
         {
-            if (input.IsBound(InputMap.QUIT, (int)key))
+            if (action != GlfwKeyAction.Press || !input.IsBound(InputMap.QUIT, (int)key) || (quit.Enabled && ImGui.GetIO().WantTextInput))
+                return;
+            quit.Press();
+            if (quit.Confirmed)
                 handle.ShouldClose = true;
         };
 
@@ -118,7 +124,7 @@ public static class GameHost
         {
             probe?.Attach(host);
             game.Load(host);
-            Loop(game, host, platform, probe);
+            Loop(game, host, platform, probe, quit);
             if (options.SmokeFrames > 0)
                 Console.WriteLine(BuildReport(context, renderer, stats, worldStats, host.Frames));
             game.WriteReport(Console.Out);
@@ -144,7 +150,7 @@ public static class GameHost
         }
     }
 
-    private static void Loop(IGame game, GameContext host, ImGuiPlatform platform, ProbeHost? probe)
+    private static void Loop(IGame game, GameContext host, ImGuiPlatform platform, ProbeHost? probe, QuitDialog quit)
     {
         var options = host.Options;
         var window = host.Window;
@@ -201,6 +207,7 @@ public static class GameHost
                 runStart = Stopwatch.GetTimestamp(); // Warmup and the game's clock start with the world, not the splash.
             }
 
+            quit.Enabled = !options.Automation && options.SmokeFrames == 0;
             var sceneStart = Stopwatch.GetTimestamp();
             var paced = pacer.Step(period / 1000.0);
             var deltaSeconds = options.FixedStep ? 1f / 120f : (float)Math.Min(paced, 0.1);
@@ -248,6 +255,9 @@ public static class GameHost
             ImString.SharedStorage.Reset();
             overlay.Draw(stats, host.WorldStats, streamer is not null, renderer, camera, window.Size, window.FramebufferSize, window.ContentScale);
             game.DrawTools(frame);
+            quit.Draw();
+            if (quit.Confirmed)
+                window.ShouldClose = true;
             ImGui.Render();
             var uiMs = Stopwatch.GetElapsedTime(uiStart).TotalMilliseconds;
             var probeCapture = probe is not null && renderer.CaptureRequested; // a probe screenshot copies the frame and allocates
