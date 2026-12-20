@@ -13,10 +13,10 @@ namespace Sample.Character;
 /// --walk (the player walks a scripted loop: up, right, down, left on screen, 1.5 s each, for smoke runs of the visibility and camera features),
 /// --tour (the scripted walk-through of the demo town, see DemoTown.Tour: fixed 1/120 s frame step, zoom 2, no NPCs, quits at the end and prints
 /// camera metrics), --builder (god mode over flat grass: build with the editor, no player; see BuilderGame), --map PATH (the builder's map file,
-/// default maps/builder.ipxmap; without --builder the character walks that map on flat grass instead of the generated world).
+/// default maps/builder.ipxmap), --menu (start menu: player or builder; see MenuGame; without --builder the character walks that map on flat grass instead of the generated world).
 /// </summary>
 internal sealed record SampleOptions(int StressSprites, int Stack, int Zoom, bool Fly, int EditsPerFrame, uint Seed, int Entities, bool KeepChunks, bool Town, bool EntitySprites, int Spread, int StartX, int StartY, float Hour, float DaySeconds,
-    string? Scenario = null, bool Walk = false, bool Tour = false, bool Builder = false, string? Map = null)
+    string? Scenario = null, bool Walk = false, bool Tour = false, bool Builder = false, string? Map = null, bool Menu = false)
 {
     /// <summary>
     /// Automation runs (--tour, --scenario) are hermetic: they read no live keyboard or mouse and stream chunks without a
@@ -47,6 +47,7 @@ internal sealed record SampleOptions(int StressSprites, int Stack, int Zoom, boo
         var tour = false;
         var builder = false;
         string? map = null;
+        var menu = false;
 
         for (var i = 0; i < args.Count; i++)
         {
@@ -111,6 +112,9 @@ internal sealed record SampleOptions(int StressSprites, int Stack, int Zoom, boo
                 case "--map" when i + 1 < args.Count:
                     map = args[++i];
                     break;
+                case "--menu":
+                    menu = true;
+                    break;
                 default:
                     throw new ArgumentException($"Unknown argument '{args[i]}'", nameof(args));
             }
@@ -120,6 +124,9 @@ internal sealed record SampleOptions(int StressSprites, int Stack, int Zoom, boo
             throw new ArgumentException("--builder does not combine with --tour, --scenario or --stress", nameof(args));
         if (map is not null && (tour || scenario is not null || stress > 0 || town))
             throw new ArgumentException("--map does not combine with --tour, --scenario, --stress or --town", nameof(args));
+
+        if (menu && (builder || town || map is not null || tour || scenario is not null || stress > 0))
+            throw new ArgumentException("--menu picks the mode itself: it does not combine with --builder, --town, --map, --tour, --scenario or --stress", nameof(args));
 
         if (scenario is not null)
         {
@@ -137,6 +144,6 @@ internal sealed record SampleOptions(int StressSprites, int Stack, int Zoom, boo
         }
 
         return new SampleOptions(stress, stack, zoom, fly, edits, seed, entities, keepChunks, town, entitySprites, spread, startX, startY, hour, daySeconds,
-            scenario, walk, tour, builder, map);
+            scenario, walk, tour, builder, map, menu);
     }
 }

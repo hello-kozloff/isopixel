@@ -157,7 +157,6 @@ public static class GameHost
         var renderer = host.Renderer;
         var stats = host.FrameStats;
         var camera = host.Camera;
-        var streamer = host.Streamer;
         var logoRegion = host.Atlas.Get(LOGO_SPRITE);
         // Smoke runs measure the world, so they skip the splash.
         var splash = !options.NoSplash && options.SmokeFrames == 0;
@@ -219,6 +218,8 @@ public static class GameHost
             probe?.AfterInputRead();
             game.Update(frame);
 
+            // Read every frame: a start menu registers its world after the loop has begun.
+            var streamer = host.Streamer;
             if (streamer is not null)
             {
                 // The game's view of this frame: SnappedOrigin is pure, so this is the origin the game builds the scene at.
@@ -253,7 +254,8 @@ public static class GameHost
             ImGui.NewFrame();
             // Recycle the scratch memory of interpolated ImGui strings once per frame (samples/Hello/HelloImGui.cs).
             ImString.SharedStorage.Reset();
-            overlay.Draw(stats, host.WorldStats, streamer is not null, renderer, camera, window.Size, window.FramebufferSize, window.ContentScale);
+            if (game.ShowOverlay)
+                overlay.Draw(stats, host.WorldStats, streamer is not null, renderer, camera, window.Size, window.FramebufferSize, window.ContentScale);
             game.DrawTools(frame);
             quit.Draw();
             if (quit.Confirmed)

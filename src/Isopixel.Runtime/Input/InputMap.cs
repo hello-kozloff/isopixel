@@ -163,6 +163,12 @@ public sealed class InputMap
         _game = bindings;
     }
 
+    /// <summary>
+    /// Lets a game be loaded after the loop has started: a start menu calls it right before that game's load, which may then use its
+    /// bindings and register its actions. The next frame closes registration again.
+    /// </summary>
+    public void ReopenRegistration() => _started = false;
+
     /// <summary>The button action <paramref name="name"/>; the same handle for every call.</summary>
     public InputButton Button(string name) => Register(name, InputActionKind.Button, b => new InputButton(name, b.Codes[0]), ref _buttons);
 

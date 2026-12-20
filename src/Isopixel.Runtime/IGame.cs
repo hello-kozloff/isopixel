@@ -21,6 +21,9 @@ public interface IGame : IDisposable
     /// <summary>Writes the frame's sprites into <paramref name="output"/> and sets the view.</summary>
     void BuildScene(in GameFrame frame, ref SceneOutput output);
 
+    /// <summary>Whether the host draws its debug overlay this frame (a start menu turns it off).</summary>
+    bool ShowOverlay => true;
+
     /// <summary>ImGui windows, after the host's overlay.</summary>
     void DrawTools(in GameFrame frame);
 
