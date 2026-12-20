@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Isopixel.Probe;
 
-// isopixel-probe: the client of the engine's debug probe (ADR 0012, docs/tools/probe.md).
+// isopixel-probe: the client of the engine's debug probe (ADR 0012, docs/engine/runtime/probe.md).
 //   call CMD [key=value ... | JSON object]   one command, prints the result as JSON (any unknown first word is a command too)
 //   shot [--ui] [--max-width N] [--out PATH]  screenshot, prints the PNG path
 //   launch [GAME ARGS]                        builds and starts the game with the probe (default --town), waits until it answers

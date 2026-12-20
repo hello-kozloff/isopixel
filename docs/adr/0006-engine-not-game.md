@@ -17,14 +17,11 @@ code: a closed `EntityKind {Player, Wanderer, Item}`, a visibility pipeline and 
 - The engine core holds what every isometric game needs. Genre or play-style rules (character visibility, building
   interiors, fog of war, items, follow camera) are modules a game opts into. Game rules live in samples and games.
 - A feature enters the core only when at least two genres need it.
-- Engine milestones E0 onward ([ROADMAP](../ROADMAP.md)) replace the game milestones M8 to M10. A milestone is done only
+- Engine milestones E0 onward ([roadmap](../roadmap.md)) replace the game milestones M8 to M10. A milestone is done only
   when a sample uses the feature and headless tests cover it.
-- Prototype reports stay in `docs/history/prototype/` unchanged except for a banner: their measurements and findings stay
-  valid.
-
-## Consequences
-
+- Prototype measurements and findings stay valid. The reports were kept with a banner at first; on 2026-12-20 their lasting
+  content moved into the knowledge base and the reports were removed (git history keeps them).
 - E0 renames `Game.*` to `Isopixel.*`, moves the demo to `samples/`, introduces an app host and modules. No new features
   until the split is done.
-- Single-player assumptions in the engine (listed in [ARCHITECTURE](../ARCHITECTURE.md)) are debts with a milestone each.
+- Single-player assumptions in the engine (listed in [architecture](../overview/architecture.md)) are debts with a milestone each.
 - Every new genre gets a sample, which keeps the engine honest about genre neutrality.

@@ -35,7 +35,7 @@ public sealed class ArchitectureTests
         "Isopixel.Modules.Items.Render",
     ];
 
-    /// <summary>Upper bound of each project's references (docs/plans/E0-engine-sample-split.md, 2.1 and 2.3).</summary>
+    /// <summary>Upper bound of each project's references (docs/overview/architecture.md).</summary>
     private static readonly Dictionary<string, string[]> _allowed = new()
     {
         ["Isopixel.Core"] = [],

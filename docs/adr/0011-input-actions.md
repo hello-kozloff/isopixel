@@ -1,6 +1,6 @@
 # 0011: Input actions owned by Isopixel.Runtime
 
-Status: accepted (2026-12-17, decision 4 of docs/plans/E1-data-driven-content.md; implemented in E1)
+Status: accepted (2026-12-17, decision 4 of the E1 plan; implemented in E1)
 
 ## Context
 

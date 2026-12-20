@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Downloads the Project Zomboid reference images listed in docs/research/pz-camera/README.md into
-# docs/research/pz-camera/img/ (ignored by git: the images belong to their authors). Skips files that exist.
+# Downloads the Project Zomboid reference images listed in docs/modules/character-visibility/pz-references.md into
+# docs/modules/character-visibility/img/ (ignored by git: the images belong to their authors). Skips files that exist.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-out=docs/research/pz-camera/img
+out=docs/modules/character-visibility/img
 mkdir -p "$out"
 ua="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 
