@@ -12,8 +12,9 @@ public readonly record struct Building(int MinX, int MinY, int MaxX, int MaxY, i
 /// <summary>
 /// Buildings and rooms in a window of 5x5 chunks (160x160 cells) around the player, the data the cutaway, the level cut and
 /// the collapse rules work on (M7.5). A building is a 4-connected set of columns that hold a tile above level 0 (a roof or
-/// an upper floor); houses that touch merge into one. Rooms are the building cells of the player's level that have
-/// something above them, split by every wall edge (doors and posts too). Walls on the south and east sides of a house lie on
+/// an upper floor) or stand in a space closed off by walls on the player's level: a house without a roof is cut like one with it
+/// (see <see cref="RoofEnclosures"/>). Houses that touch merge into one. Rooms are the building cells of the player's level that have
+/// something (or such a missing roof) above them, split by every wall edge (doors and posts too). Walls on the south and east sides of a house lie on
 /// cells outside it, so ownership of an edge looks at both cells it separates (see <see cref="EdgeOwner"/>).
 /// Everything is allocated up front; <see cref="Update"/> relabels only when the window, the level or a chunk changes.
 /// Pure CPU, deterministic.
@@ -38,6 +39,7 @@ public sealed class StructureMap
     private readonly int[] _roomBounds = new int[(MAX_ROOMS + 1) * 4];
     private readonly Chunk?[] _chunks = new Chunk?[CHUNKS * CHUNKS];
     private readonly int[] _versions = new int[CHUNKS * CHUNKS];
+    private readonly bool[] _touched = new bool[MAX_BUILDINGS + 1];
     private readonly bool[]? _splitsRooms;
     private int _framesSinceLabel = int.MaxValue / 2;
     private bool _valid;
@@ -102,7 +104,10 @@ public sealed class StructureMap
         return (uint)gx < SIDE && (uint)gy < SIDE ? _building[gy * SIDE + gx] : 0;
     }
 
-    /// <summary>Highest level holding a tile in a column (0 also for empty columns and outside the window).</summary>
+    /// <summary>
+    /// Highest level holding a tile in a column (0 also for empty columns and outside the window). A column closed off by walls on
+    /// <see cref="Level"/> with nothing above counts as roofed: <see cref="Level"/> + 1.
+    /// </summary>
     public int TopAt(int x, int y)
     {
         var gx = x - OriginX;
@@ -205,7 +210,106 @@ public sealed class StructureMap
         }
 
         LabelBuildings();
+        if (RoofEnclosures(level))
+        {
+            Array.Clear(_building);
+            LabelBuildings();
+        }
+
         LabelRooms(level);
+    }
+
+    /// <summary>
+    /// Gives the open cells closed off by walls on <paramref name="level"/> a roof one level up, so a building without one is a building
+    /// with rooms like any other. What a flood from the window's border reaches without crossing a wall (doors and windows are walls,
+    /// a gap is not) is outdoors. A yard, an enclosure around a separate roofed building, stays outdoors too: as one building with it,
+    /// the house would lose its roof whenever the player walks in the yard. Returns true when it roofed a cell. Needs the buildings
+    /// labelled; uses the room labels as its visited marks and leaves them clear.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private bool RoofEnclosures(int level)
+    {
+        var tail = 0;
+        for (var i = 0; i < SIDE; i++)
+        {
+            Reach(i, ref tail);
+            Reach((SIDE - 1) * SIDE + i, ref tail);
+            Reach(i * SIDE, ref tail);
+            Reach(i * SIDE + SIDE - 1, ref tail);
+        }
+
+        FloodOpen(level, ref tail);
+
+        var roofed = false;
+        for (var start = 0; start < SIDE * SIDE; start++)
+        {
+            if (_room[start] != 0)
+                continue;
+            tail = 0;
+            Reach(start, ref tail);
+            FloodOpen(level, ref tail);
+            if (SurroundsBuilding(tail))
+                continue;
+            for (var i = 0; i < tail; i++)
+            {
+                if (_top[_queue[i]] > level)
+                    continue;
+                _top[_queue[i]] = (byte)(level + 1);
+                roofed = true;
+            }
+        }
+
+        Array.Clear(_room);
+        return roofed;
+    }
+
+    /// <summary>Extends the first <paramref name="tail"/> queued cells to every cell they reach without crossing a wall, roofed or not.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void FloodOpen(int level, ref int tail)
+    {
+        for (var head = 0; head < tail; head++)
+        {
+            var cell = _queue[head];
+            var gx = cell % SIDE;
+            var gy = cell / SIDE;
+            if (gx < SIDE - 1 && _room[cell + 1] == 0 && !HasWall(gx + 1, gy, level, WallEdge.West)) Reach(cell + 1, ref tail);
+            if (gx > 0 && _room[cell - 1] == 0 && !HasWall(gx, gy, level, WallEdge.West)) Reach(cell - 1, ref tail);
+            if (gy < SIDE - 1 && _room[cell + SIDE] == 0 && !HasWall(gx, gy + 1, level, WallEdge.North)) Reach(cell + SIDE, ref tail);
+            if (gy > 0 && _room[cell - SIDE] == 0 && !HasWall(gx, gy, level, WallEdge.North)) Reach(cell - SIDE, ref tail);
+        }
+    }
+
+    private void Reach(int cell, ref int tail)
+    {
+        if (_room[cell] != 0)
+            return;
+        _room[cell] = 1;
+        _queue[tail++] = cell;
+    }
+
+    /// <summary>Whether a roofed building with no cell among the first <paramref name="count"/> queued ones lies strictly inside their bounds.</summary>
+    private bool SurroundsBuilding(int count)
+    {
+        Array.Clear(_touched);
+        int minX = SIDE, minY = SIDE, maxX = -1, maxY = -1;
+        for (var i = 0; i < count; i++)
+        {
+            var cell = _queue[i];
+            _touched[_building[cell]] = true;
+            minX = Math.Min(minX, cell % SIDE);
+            maxX = Math.Max(maxX, cell % SIDE);
+            minY = Math.Min(minY, cell / SIDE);
+            maxY = Math.Max(maxY, cell / SIDE);
+        }
+
+        for (var id = 1; id <= BuildingCount; id++)
+        {
+            ref readonly var b = ref _buildings[id];
+            if (!_touched[id] && b.MinX > OriginX + minX && b.MaxX < OriginX + maxX && b.MinY > OriginY + minY && b.MaxY < OriginY + maxY)
+                return true;
+        }
+
+        return false;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]

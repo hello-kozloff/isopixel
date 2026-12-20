@@ -190,4 +190,123 @@ public sealed class StructureMapTests
             }
         }));
     }
+
+    /// <summary>Walls around the cells x0..x1, y0..y1 of a level.</summary>
+    private static void Enclose(WorldMap world, int x0, int y0, int x1, int y1, int level, ushort wall)
+    {
+        for (var x = x0; x <= x1; x++)
+        {
+            world.SetWall(x, y0, level, WallEdge.North, wall);
+            world.SetWall(x, y1 + 1, level, WallEdge.North, wall);
+        }
+
+        for (var y = y0; y <= y1; y++)
+        {
+            world.SetWall(x0, y, level, WallEdge.West, wall);
+            world.SetWall(x1 + 1, y, level, WallEdge.West, wall);
+        }
+    }
+
+    private static WorldMap Field()
+    {
+        var world = new WorldMap(new Ground(1));
+        for (var cy = -2; cy <= 2; cy++)
+        {
+            for (var cx = -2; cx <= 2; cx++)
+                world.GetOrCreate(new ChunkCoord(cx, cy), out _);
+        }
+
+        return world;
+    }
+
+    private static void Roof(WorldMap world, int x0, int y0, int x1, int y1, int level)
+    {
+        for (var y = y0; y <= y1; y++)
+        {
+            for (var x = x0; x <= x1; x++)
+                world.SetTile(x, y, level, 1);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AHouseWithoutARoofIsLabelledAndCutLikeOneWithIt(int level)
+    {
+        var (_, _, tiles) = Town.Build();
+        var wall = tiles.IdOf("wall_brick");
+        var maps = new StructureMap[2];
+        var cuts = new Cutaway[2];
+        for (var i = 0; i < 2; i++)
+        {
+            var world = Field();
+            if (level > 0)
+                Roof(world, 4, 4, 9, 7, level);
+            Enclose(world, 4, 4, 9, 7, level, wall);
+            for (var y = 4; y <= 7; y++)
+                world.SetWall(7, y, level, WallEdge.West, y == 5 ? tiles.IdOf("wall_door") : wall);
+            if (i == 1)
+                Roof(world, 4, 4, 9, 7, level + 1);
+            maps[i] = new StructureMap(tiles);
+            maps[i].Update(world, 5, 5, level);
+            cuts[i] = new Cutaway(tiles);
+            cuts[i].Update(world, maps[i], 5, 5, level, 0, 1);
+            cuts[i].Step();
+        }
+
+        Assert.Equal(1, maps[0].BuildingCount);
+        Assert.Equal(maps[1][1], maps[0][1]);
+        Assert.Equal(2, maps[0].RoomCount);
+        Assert.Equal(0, maps[0].RoomAt(10, 5));
+        Assert.True(cuts[0].IsCut(WallEdge.North, 5, 8), "the front wall");
+        Assert.False(cuts[0].IsCut(WallEdge.North, 5, 4), "the back wall");
+        for (var y = 3; y <= 9; y++)
+        {
+            for (var x = 3; x <= 11; x++)
+            {
+                Assert.Equal(maps[1].RoomAt(x, y), maps[0].RoomAt(x, y));
+                Assert.Equal(cuts[1].HeightAt(WallEdge.North, x, y), cuts[0].HeightAt(WallEdge.North, x, y));
+                Assert.Equal(cuts[1].HeightAt(WallEdge.West, x, y), cuts[0].HeightAt(WallEdge.West, x, y));
+            }
+        }
+    }
+
+    [Fact]
+    public void WallsWithAGapEncloseNothing()
+    {
+        var world = Field();
+        Enclose(world, 4, 4, 9, 7, 0, 9);
+        world.SetWall(6, 8, 0, WallEdge.North, TileRegistry.EMPTY);
+        var map = new StructureMap();
+        map.Update(world, 5, 5, 0);
+        Assert.Equal(0, map.BuildingCount);
+        Assert.Equal(0, map.RoomAt(5, 5));
+    }
+
+    [Fact]
+    public void AHalfRoofedRoomIsOneRoom()
+    {
+        var world = Field();
+        Enclose(world, 4, 4, 9, 7, 0, 9);
+        Roof(world, 6, 5, 7, 6, 1);
+        var map = new StructureMap();
+        map.Update(world, 5, 5, 0);
+        Assert.Equal((1, 1), (map.BuildingCount, map.RoomCount));
+        Assert.Equal(24, map.RoomSize(map.RoomAt(5, 5)));
+    }
+
+    [Fact]
+    public void AWalledYardAroundAHouseStaysOutdoors()
+    {
+        var world = Field();
+        Enclose(world, 0, 0, 14, 14, 0, 9);
+        Enclose(world, 4, 4, 9, 7, 0, 9);
+        Roof(world, 4, 4, 9, 7, 1);
+        var map = new StructureMap();
+        map.Update(world, 5, 5, 0);
+        Assert.Equal(1, map.BuildingCount);
+        Assert.Equal(24, map[1].Cells);
+        Assert.Equal(0, map.RoomAt(1, 1));
+        Assert.NotEqual(0, map.RoomAt(5, 5));
+    }
 }
