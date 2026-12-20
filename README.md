@@ -66,7 +66,7 @@ Host flags (`--smoke-frames`, `--validation`, `--no-splash`, `--capture`, ...) a
 `Isopixel.Runtime`; the rest (`--town`, `--tour`, `--scenario`, `--walk`, ...) by the sample's `SampleOptions`.
 
 Sample controls: WASD/arrows move the character, F toggles camera follow, mouse drag pans, the wheel zooms in whole steps,
-right click edits tiles. Smoke runs skip the BRUTAL logo splash.
+right click edits tiles, Escape asks before quitting (Enter confirms, Escape again cancels). Smoke runs skip the BRUTAL logo splash.
 
 `eng/run.sh` sets `DYLD_FALLBACK_LIBRARY_PATH` on macOS: Homebrew's validation layer manifest names its dylib
 without a path, so dyld must search `/opt/homebrew/lib`. Without it the client still runs, with validation off.

@@ -56,7 +56,7 @@ Commands run on the main thread between frames, in arrival order. `frame` is the
 ## Paths (inspect, set, invoke)
 
 `root.Member.Member[index]`: roots are what the host and the game exposed (`inspect` with no path lists them:
-`camera`, `frameStats`, `worldStats`, `renderer`, `input`, `options`, `world`, `tiles`, `sim`, `store`, and in the
+`camera`, `frameStats`, `worldStats`, `renderer`, `input`, `options`, `quitDialog`, `world`, `tiles`, `sim`, `store`, and in the
 character sample `game`, `tuning`, `driver`, `visibility`, `playerInput`, `dayClock`, `editor`, `sampleOptions`).
 Members are properties and fields (public; private ones with `all: true`), indexes work on arrays, lists and dictionaries
 (`store.X[0]`, `store.X[-1]`). `set` converts the JSON value to the member's type (numbers, booleans, strings, enum names,

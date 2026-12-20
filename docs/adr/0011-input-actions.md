@@ -32,7 +32,8 @@ action neutral and scroll 0, so tours and scenarios stay hermetic; the sample's 
 
 **The window stays inside the runtime.** `GameContext.Window` is internal; games get `ContentScale`, `FramebufferSize` and
 `Close()`. Quit stays a key event (it works during the splash and in automation runs, as before) matched against the
-`host.quit` binding. The ImGui platform glue keeps raw GLFW. A source rule allows `Brutal.GlfwApi` and `GlfwKey` only in
+`host.quit` binding. In an interactive world it opens a confirmation (`QuitDialog`: Enter quits, Escape again cancels); during
+the splash and in smoke and automation runs it quits at once. The ImGui platform glue keeps raw GLFW. A source rule allows `Brutal.GlfwApi` and `GlfwKey` only in
 `Isopixel.Runtime` and `Isopixel.Render` (the Vulkan surface needs the window); the sample dropped its direct GLFW package.
 `InputMap` reads through an internal `IKeySource`, so tests drive it without a window. No allocation per frame.
 
