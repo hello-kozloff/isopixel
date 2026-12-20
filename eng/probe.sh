@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Client of the engine's debug probe (ADR 0012, docs/tools/probe.md). Builds tools/Isopixel.Probe when its sources changed (build
+# Client of the engine's debug probe (ADR 0012, docs/engine/runtime/probe.md). Builds tools/Isopixel.Probe when its sources changed (build
 # output goes to stderr, so stdout stays clean for "mcp"), then runs it:
 #   eng/probe.sh call help | eng/probe.sh stats | eng/probe.sh world.tile x=20 y=39 | eng/probe.sh shot --ui | eng/probe.sh mcp
 # The game must run with --probe (eng/run.sh --town --probe) or be started by "eng/probe.sh launch [args]".

@@ -8,7 +8,7 @@ The prototype (M0 to M7.7) grew one test scene into the code: `Game.*` assemblie
 assembly, the wander AI inside the simulation tick, character visibility inside the renderer and a 571-line client that
 wired everything by hand. Isopixel is an engine ([ADR 0006](0006-engine-not-game.md)), so genre code has to sit outside the
 core, and the rule has to be checked by the compiler, not by convention. The owner delegated the layout questions of E0
-("the way an engine architect at a large studio would"); the plan is `docs/plans/E0-engine-sample-split.md`.
+("the way an engine architect at a large studio would"); the resulting layout is described in [architecture](../overview/architecture.md).
 
 ## Decision
 
@@ -83,4 +83,4 @@ engine projects only Render and Runtime use presentation packages; the runtime o
   one sight window (E2 makes holes and viewers data). `EntityKind` and the item columns of `EntityStore` stay closed
   until E1.
 - Every gate stayed byte-identical through the split (tour, motion, audit lines, capture hashes, Release allocations):
-  see [E0 report](../milestones/E0.md).
+  see the E0 entry in the [roadmap](../roadmap.md).

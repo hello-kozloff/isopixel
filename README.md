@@ -22,19 +22,21 @@ Milestone E0 (2026-12-12) split the engine from the sample: engine assemblies `I
 `Isopixel.Modules.*`, an app host (`Isopixel.Runtime`, a game is one `IGame` class) and the character sample under
 `samples/`. Milestone E1 (2026-12-17) made content data: entity definitions, tile shapes and tags, a sprite manifest, schema
 versions and input actions. The engine still assumes one viewer: E2 removes it. See
-[docs/milestones/E0.md](docs/milestones/E0.md), [docs/milestones/E1.md](docs/milestones/E1.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+[docs/roadmap.md](docs/roadmap.md).
 
 ## Documentation
 
+The knowledge base starts at [docs/README.md](docs/README.md): one article per part of the engine, with what it is, how it
+is built and why.
+
 | Document | What |
 | --- | --- |
-| [docs/VISION.md](docs/VISION.md) | What the engine is for, the target genres, the principles. |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The assemblies, the module graph, the engine contracts, the frame loop, what still couples to one player. |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Engine milestones E0 onward and their gates. |
+| [docs/overview/](docs/overview/) | Vision, architecture, principles, glossary. |
+| [docs/engine/](docs/engine/) | Core, world, simulation, persistence, render, runtime. |
+| [docs/modules/](docs/modules/) | Camera, fog of war, building interiors, character visibility, items. |
+| [docs/samples/](docs/samples/) and [docs/tooling/](docs/tooling/) | The sample; build, tests, gates and the probe client. |
 | [docs/adr/](docs/adr/) | Architecture decisions. |
-| [docs/tools/probe.md](docs/tools/probe.md) | The engine probe: read and drive a running game from scripts or Claude (MCP). |
-| [docs/history/prototype/](docs/history/prototype/) | Reports and plans of the prototype phase (measurements stay valid). |
-| [docs/research/](docs/research/) | Reference research behind modules. |
+| [docs/roadmap.md](docs/roadmap.md) | Engine milestones, open items, their gates. |
 
 ## Setup (macOS, Apple silicon)
 
@@ -61,7 +63,7 @@ eng/run.sh --smoke-frames 600 --smoke-resize --validation   # prints a timing an
 CONFIG=Release eng/run.sh --smoke-frames 900 --stress 100000 --stack 32 --zoom 1   # 100k sprites on screen
 eng/run.sh --tour                  # scripted walk-through with motion metrics
 eng/capture-scenarios.sh           # frame captures and occlusion audit of the named viewpoints
-eng/regression.sh [--quick]        # regression gate against docs/milestones/vis-baseline: PASS or the first difference
+eng/regression.sh [--quick]        # regression gate against eng/baseline: PASS or the first difference
 ```
 
 Host flags (`--smoke-frames`, `--validation`, `--no-splash`, `--capture`, ...) are parsed by `HostOptions` in
@@ -96,7 +98,7 @@ there are unsaved edits. `eng/run.sh --map maps/builder.ipxmap` walks the same m
 lists the commands: stats and profiles, screenshots with or without the overlay, pause and step, injected input, camera,
 world cells and regions, entities, reflection over exposed objects (`inspect`, `set`, `invoke`), the console log.
 Claude Code reaches the same through the MCP server in `.mcp.json` (`isopixel_*` tools). See
-[docs/tools/probe.md](docs/tools/probe.md) and [ADR 0012](docs/adr/0012-engine-probe.md).
+[docs/engine/runtime/probe.md](docs/engine/runtime/probe.md) and [ADR 0012](docs/adr/0012-engine-probe.md).
 
 ## Layout
 
@@ -105,7 +107,7 @@ Claude Code reaches the same through the MCP server in `.mcp.json` (`isopixel_*`
 | `src/Isopixel.Core` | Iso projection and cameras, frame pacing, PNG and glb readers, atlas packing, hashing. No rendering, no I/O policy. |
 | `src/Isopixel.World` | Chunked multi-level world, tile registry, lighting, the visibility query contract. |
 | `src/Isopixel.Sim` | Entity store with registered columns, entity definitions, fixed-tick simulation (movement, collision, stairs, animation), behaviours bound by name. |
-| `src/Isopixel.Persistence` | Placeholder (no code yet). |
+| `src/Isopixel.Persistence` | Map files: snapshots of edited world chunks (`WorldSave`). |
 | `src/Isopixel.Render` | Vulkan renderer. Reads world and entity state, never mutates it. Contracts for cuts, holes, sight and fades. |
 | `src/Isopixel.Runtime` | App host: `GameHost.Run(IGame, HostOptions)` owns the window, Vulkan, ImGui platform, BRUTAL logo splash (`assets/brand/`), frame loop, world streaming, debug overlay, captures and the smoke report. |
 | `src/Isopixel.Modules.*` | Optional modules, one assembly each (a `.Render` twin for GPU or ImGui code): CharacterCamera, FogOfWar, BuildingInteriors, CharacterVisibility, Items. The engine never references them. |
@@ -122,7 +124,7 @@ Dependencies point one way: Core, World, Sim, Persistence; Render reads Core, Wo
 `Sample.Character.Sim`) ban wall-clock time, `System.Random`, `Parallel` and LINQ at compile time
 (`eng/BannedSymbols.Deterministic.txt`).
 
-Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [ADR 0008](docs/adr/0008-engine-modules-samples-layout.md),
+Details: [architecture](docs/overview/architecture.md), [ADR 0008](docs/adr/0008-engine-modules-samples-layout.md),
 [ADR 0009](docs/adr/0009-app-host-and-splash.md).
 
 ## Content
@@ -139,14 +141,15 @@ entry and the property. Ids in definition files are stable (saves store them): n
 | `sprites.json` | Every sprite and model; atlas order is this file's order. |
 | `input.json` | Bindings of the game's input actions (GLFW key names, `MouseLeft`, `MouseRight`, `MouseMiddle`). |
 
-Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (content files), [ADR 0010](docs/adr/0010-content-definitions.md),
+Details: [content](docs/engine/runtime/content.md), [ADR 0010](docs/adr/0010-content-definitions.md),
 [ADR 0011](docs/adr/0011-input-actions.md).
 
 ## Conventions
 
 - Conventional Commits, scope = assembly: `feat(render): ...`. A `BRUTAL-Ref:` trailer names the BRUTAL file an API use is based on.
 - No long dashes anywhere (checked by `eng/check-text.sh` and the commit hook).
-- Engine milestone reports go to `docs/milestones/E*.md`, plans to `docs/plans/`, decisions to `docs/adr/`.
+- A change that alters how a module works updates its article under `docs/`; decisions go to `docs/adr/`. Milestone plans and
+  reports are temporary: on close, what lasts moves into the articles and [docs/roadmap.md](docs/roadmap.md).
 - Genre rules live in modules or samples, never in the engine core ([ADR 0006](docs/adr/0006-engine-not-game.md)).
 
 ## Licences

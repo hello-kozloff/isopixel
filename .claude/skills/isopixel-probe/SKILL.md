@@ -5,7 +5,7 @@ description: Read, drive and debug a running isopixel game through the engine pr
 
 # isopixel probe
 
-The engine serves a debug port with `--probe` (ADR 0012, docs/tools/probe.md). Two ways in:
+The engine serves a debug port with `--probe` (ADR 0012, docs/engine/runtime/probe.md). Two ways in:
 
 - **MCP** (from .mcp.json): `isopixel_launch` {args: ["--town"]} builds and starts the game and waits;
   `isopixel_commands` lists live commands; `isopixel_call` {cmd, args}; `isopixel_screenshot` {ui, maxWidth} returns the image;

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Client of the engine's debug probe (ADR 0012, docs/tools/probe.md): a command line tool and an MCP server over stdio
+  <!-- Client of the engine's debug probe (ADR 0012, docs/engine/runtime/probe.md): a command line tool and an MCP server over stdio
        (eng/probe.sh mcp, registered in .mcp.json). Speaks the probe's line protocol over TCP; references no engine project. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

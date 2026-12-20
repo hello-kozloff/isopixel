@@ -8,7 +8,7 @@ After E0 the engine still had closed kinds and folder scans: `EntityKind { Playe
 and item rules inside `EntitySimulation`; `EntityStore` carried item and wanderer columns; `TileKind` mixed geometry with
 meaning (a door was "a wall that is neither solid nor a post", water was a flag); the sample loaded every PNG of a folder,
 so atlas pages depended on the file system; no definition file had a version. The questions are in
-[the E0 report](../milestones/E0.md) ("Questions for E1"); the owner accepted the strict, enforceable defaults.
+the E0 milestone report ("Questions for E1", see git history); the owner accepted the strict, enforceable defaults.
 
 ## Decision
 
@@ -53,7 +53,7 @@ manifest does not list is a test failure, not a runtime error (shipped games may
 (`sim.BindBehaviour("wanderer", behaviour)`); `sim.Validate()` fails with the definition and file when a named behaviour is
 unbound (`SampleSim.Create` calls it). `IEntityBehaviour` keeps its two calls. Ordered systems wait for E5.
 
-Deviations from the plan's sketch (docs/plans/E1-data-driven-content.md, section 3):
+Deviations from the plan's sketch (the E1 plan, see git history):
 
 - `JsonContent` is public (World, Sim, modules and Runtime use it), and the file name is `ContentException.File`
   (`Exception.Source` exists).

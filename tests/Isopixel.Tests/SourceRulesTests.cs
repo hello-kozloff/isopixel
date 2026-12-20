@@ -1,7 +1,7 @@
 namespace Isopixel.Tests;
 
 /// <summary>
-/// Rules checked on the C# sources themselves (E1, docs/plans/E1-data-driven-content.md section 6): content is listed by
+/// Rules checked on the C# sources themselves (E1, docs/engine/runtime/content.md): content is listed by
 /// manifests, not by folder scans; removed types stay removed.
 /// </summary>
 public sealed class SourceRulesTests

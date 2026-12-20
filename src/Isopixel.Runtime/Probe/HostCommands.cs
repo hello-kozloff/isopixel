@@ -17,7 +17,7 @@ using Isopixel.World;
 namespace Isopixel.Runtime.Probe;
 
 /// <summary>
-/// The host's probe commands (ADR 0012, docs/tools/probe.md): introspection (help, info, stats, profile, log, inspect), control (pause, step,
+/// The host's probe commands (ADR 0012, docs/engine/runtime/probe.md): introspection (help, info, stats, profile, log, inspect), control (pause, step,
 /// time scale, input, mouse, camera, window, quit), capture (screenshot) and the engine's world and entity state. All run on the main thread.
 /// </summary>
 internal static class HostCommands
