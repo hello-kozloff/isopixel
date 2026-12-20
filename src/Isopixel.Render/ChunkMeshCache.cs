@@ -25,7 +25,7 @@ public sealed class ChunkMeshCache
         /// <summary>Screen box of each row's instances, art pixels: min x, min y, max x, max y (empty rows: min &gt; max).</summary>
         public readonly float[] RowBox = new float[ROWS * 4];
 
-        /// <summary>Per instance: local x | local y &lt;&lt; 5 | <see cref="WallSlot"/> &lt;&lt; 10 | door &lt;&lt; 12, so the cutaway and the view cut can find walls and their owners.</summary>
+        /// <summary>Per instance: local x | local y &lt;&lt; 5 | <see cref="WallSlot"/> &lt;&lt; 10 | door &lt;&lt; 12 | joint &lt;&lt; 13, so the cutaway and the view cut can find walls and their owners.</summary>
         public ushort[] Cell = [];
     }
 
@@ -33,6 +33,9 @@ public sealed class ChunkMeshCache
 
     /// <summary>Bit of &lt;c&gt;Mesh.Cell&lt;/c&gt; marking a door (a wall that is neither solid nor a post).</summary>
     private const int DOOR = 1 << 12;
+
+    /// <summary>Bit of <c>Mesh.Cell</c> marking a post the mesher added to close an outer corner (see <see cref="PostAt"/>): no wall stands on its own edge.</summary>
+    private const int JOINT = 1 << 13;
 
     private readonly TileRegistry _tiles;
     private readonly TileTag _door;
@@ -309,7 +312,7 @@ public sealed class ChunkMeshCache
                 var wx = x0 + (meta & Chunk.MASK);
                 var wy = y0 + ((meta >> Chunk.SHIFT) & Chunk.MASK);
                 var alpha = fading ? levels.Alpha(slot, wx, wy, level) : 1f;
-                var cut = cutting ? walls.CutAt(slot, wx, wy) : WallCutState.Uncut;
+                var cut = !cutting ? WallCutState.Uncut : (meta & JOINT) != 0 ? JointCut(walls, wx, wy) : walls.CutAt(slot, wx, wy);
                 var height = cut.Height;
                 if (alpha >= 1f && height >= WallCut.FULL)
                     continue;
@@ -355,6 +358,20 @@ public sealed class ChunkMeshCache
 
             Flush(mesh.Instances, run, end, output, ref written);
         }
+    }
+
+    /// <summary>
+    /// The cut of a post the mesher added in cell (x, y): the world has no wall there, so it follows the two walls it joins. It is cut
+    /// when both are (at the higher of their stubs, across both their windows), and stands whole beside a standing wall.
+    /// </summary>
+    private static WallCutState JointCut<TWall>(in TWall walls, int x, int y)
+        where TWall : struct, IWallCut
+    {
+        var north = walls.CutAt(WallSlot.North, x - 1, y);
+        var west = walls.CutAt(WallSlot.West, x, y - 1);
+        if (north.Height >= WallCut.FULL || west.Height >= WallCut.FULL)
+            return WallCutState.Uncut;
+        return new WallCutState(MathF.Max(north.Height, west.Height), MathF.Min(north.Left, west.Left), MathF.Max(north.Right, west.Right));
     }
 
     /// <summary>Whether the front face of a wall in <paramref name="slot"/> anchored at <paramref name="anchorX"/> lies inside the cut window (a north wall runs right of its anchor, a west wall left of it).</summary>
@@ -585,7 +602,7 @@ public sealed class ChunkMeshCache
     {
         var def = _tiles[id];
         var door = !joint && def.Has(_door);
-        cells[written] = (ushort)(lx | ly << Chunk.SHIFT | (int)slot << 10 | (door ? DOOR : 0));
+        cells[written] = (ushort)(lx | ly << Chunk.SHIFT | (int)slot << 10 | (door ? DOOR : 0) | (joint ? JOINT : 0));
         var (sx, sy) = IsoProjection.ToScreen(wx, wy, level);
         output[written++] = new SpriteInstance
         {

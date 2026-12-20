@@ -81,6 +81,43 @@ public sealed class WallJoinTests
         Assert.Equal(0u, post.Opening);
     }
 
+    /// <summary>Cuts only the listed wall edges, as the cutaway does: it knows nothing of the posts the mesher adds.</summary>
+    private readonly struct CutEdges(params (WallSlot Slot, int X, int Y)[] edges) : IWallCut
+    {
+        public bool Active => true;
+
+        public int Level => 0;
+
+        public float CornerRadius => 8f;
+
+        public bool Touches(int x0, int y0, int size) => true;
+
+        public WallCutState CutAt(WallSlot slot, int x, int y) =>
+            edges.Contains((slot, x, y)) ? new WallCutState(10f, -500f, 500f) : WallCutState.Uncut;
+    }
+
+    [Theory]
+    [InlineData(true, true, 10u)]
+    [InlineData(true, false, SpriteInstance.UNCUT)]
+    [InlineData(false, true, SpriteInstance.UNCUT)]
+    public void PostIsCutWithTheTwoWallsItJoins(bool cutNorth, bool cutWest, uint stub)
+    {
+        var (world, cache) = Setup();
+        world.SetWall(4, 6, 0, WallEdge.North, 1);
+        world.SetWall(5, 5, 0, WallEdge.West, 1);
+        var edges = new List<(WallSlot, int, int)>();
+        if (cutNorth)
+            edges.Add((WallSlot.North, 4, 6));
+        if (cutWest)
+            edges.Add((WallSlot.West, 5, 5));
+
+        var output = new SpriteInstance[16];
+        var count = cache.Collect(world, output, -100000f, -100000f, 200000f, 200000f, 7, new CutEdges([.. edges]), out _);
+
+        var post = output[..count].Single(i => i.Layer == POST);
+        Assert.Equal(stub, post.Cut & 0xFF);
+    }
+
     [Fact]
     public void NoPostWhereTheCellsOwnWallCoversTheCorner()
     {
