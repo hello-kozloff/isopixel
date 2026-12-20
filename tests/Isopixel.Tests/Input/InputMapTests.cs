@@ -202,6 +202,19 @@ public sealed class InputMapTests
     }
 
     [Fact]
+    public void ReopenedRegistrationLetsAGameLoadAfterTheLoopStarted()
+    {
+        var (map, keys) = Map();
+        map.Update();
+        Assert.Throws<InvalidOperationException>(() => map.Button("follow"));
+        map.ReopenRegistration();
+        var follow = map.Button("follow");
+        map.Update();
+        Assert.False(follow.Down);
+        Assert.Throws<InvalidOperationException>(() => map.Button("fire"));
+    }
+
+    [Fact]
     public void AFrameDoesNotAllocate()
     {
         var (map, keys) = Map();

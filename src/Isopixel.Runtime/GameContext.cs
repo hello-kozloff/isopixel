@@ -42,6 +42,9 @@ public sealed class GameContext
     /// <summary>Asks the host to close the window after this frame.</summary>
     public void Close() => Window.ShouldClose = true;
 
+    /// <summary>Brings the window to the front: an app started from a launcher script can open behind the active one.</summary>
+    public void Focus() => Window.Focus();
+
     public VulkanContext Vulkan { get; }
 
     public FrameRenderer Renderer { get; }

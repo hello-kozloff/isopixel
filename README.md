@@ -54,6 +54,8 @@ Optional, in `~/.zshrc`: `export DOTNET_ROOT="$HOME/.dotnet"; export PATH="$DOTN
 ```sh
 ./build.sh                         # text rules, restore, build (warnings as errors), format check, tests
 eng/run.sh                         # Debug sample client, validation on
+eng/run.sh --menu                  # start menu: Player (demo town or your builder map) or Builder
+eng/make-shortcut.sh               # macOS: Isopixel.app on the desktop, builds Release and opens the start menu
 CONFIG=Release eng/run.sh --no-validation
 eng/run.sh --smoke-frames 600 --smoke-resize --validation   # prints a timing and allocation report
 CONFIG=Release eng/run.sh --smoke-frames 900 --stress 100000 --stack 32 --zoom 1   # 100k sprites on screen
